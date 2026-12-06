@@ -14,6 +14,10 @@ Default triage vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `rea
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
+## Layers
+
+Read ADR-0001, ADR-0002 and ADR-0003 in `docs/adr/` before adding a file or an import. Code lives in a Nuxt layer on top of `base`, and root is the composition shell. Imports point from root down through the layers to `base`, and `pnpm lint` fails on an import against that direction. Auto-imported components and composables cross layers without an import, so check those by hand.
+
 ## Design
 
 Read `docs/agents/design.md` before changing how anything looks, and when something visual fails once built. Read ADR-0004 in `docs/adr/` before adding a font, an image or script from another host, a cookie or a storage entry.
