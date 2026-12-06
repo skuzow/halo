@@ -3,12 +3,12 @@ import { describe, expect, it } from 'vitest';
 
 const eslint = new ESLint();
 
-const lintImport = async (filePath: string, code: string) => {
+const lint = async (filePath: string, code: string) => {
   const [result] = await eslint.lintText(code, { filePath });
 
   return result!.messages
     .filter(({ ruleId }) => ruleId !== '@typescript-eslint/no-unused-vars')
-    .map(({ message }) => message);
+    .map(({ ruleId, message }) => ({ ruleId, message }));
 };
 
 const LAYER_FILE = 'layers/base/server/infrastructure/fixture.ts';
@@ -16,7 +16,10 @@ const LAYER_FILE = 'layers/base/server/infrastructure/fixture.ts';
 const LAYER_TEST_FILE = 'layers/base/server/infrastructure/fixture.test.ts';
 
 const rootImportRejected = [
-  expect.stringContaining('Layers cannot import the root app')
+  {
+    ruleId: expect.any(String),
+    message: expect.stringContaining('Layers cannot import the root app')
+  }
 ];
 
 describe('layer boundaries', () => {
@@ -26,7 +29,7 @@ describe('layer boundaries', () => {
     "const page = import('../../../../app/pages/index.vue');",
     "import { setupTestServer } from '../../../../server/testing/server';"
   ])('rejects a relative import into root: %s', async (code) => {
-    expect(await lintImport(LAYER_FILE, code)).toEqual(rootImportRejected);
+    expect(await lint(LAYER_FILE, code)).toEqual(rootImportRejected);
   });
 
   it.each([
@@ -38,11 +41,11 @@ describe('layer boundaries', () => {
     "import { capture } from '#server/application/capture';",
     "import { setupTestServer } from '~~/server/testing/server';"
   ])('rejects a root alias: %s', async (code) => {
-    expect(await lintImport(LAYER_FILE, code)).toEqual(rootImportRejected);
+    expect(await lint(LAYER_FILE, code)).toEqual(rootImportRejected);
   });
 
   it('allows relative imports inside the own layer', async () => {
-    const messages = await lintImport(
+    const messages = await lint(
       LAYER_FILE,
       [
         "import { palette } from './palette';",
@@ -60,12 +63,12 @@ describe('layer boundaries', () => {
   ])(
     'allows a layer test to import the root test harness: %s',
     async (code) => {
-      expect(await lintImport(LAYER_TEST_FILE, code)).toEqual([]);
+      expect(await lint(LAYER_TEST_FILE, code)).toEqual([]);
     }
   );
 
   it('rejects a layer test importing root outside the test harness', async () => {
-    const messages = await lintImport(
+    const messages = await lint(
       LAYER_TEST_FILE,
       "import config from '../../../../app/app.config';"
     );
@@ -74,7 +77,7 @@ describe('layer boundaries', () => {
   });
 
   it('leaves root free to import a layer', async () => {
-    const messages = await lintImport(
+    const messages = await lint(
       'app/fixture.ts',
       "import { cn } from '../layers/base/app/lib/utils';"
     );
@@ -82,12 +85,6 @@ describe('layer boundaries', () => {
     expect(messages).toEqual([]);
   });
 });
-
-const lintMessages = async (filePath: string, code: string) => {
-  const [result] = await eslint.lintText(code, { filePath });
-
-  return result!.messages.map(({ ruleId, message }) => ({ ruleId, message }));
-};
 
 const commentBanned = {
   ruleId: 'halo-comments/no-comments',
@@ -105,16 +102,13 @@ describe('comments', () => {
     ['a block comment', '/* the answer */\nexport const answer = 42;\n'],
     ['a JSDoc block', '/**\n * The answer.\n */\nexport const answer = 42;\n']
   ])('rejects %s in a TypeScript file', async (_, code) => {
-    const messages = await lintMessages(
-      'layers/base/app/utils/fixture.ts',
-      code
-    );
+    const messages = await lint('layers/base/app/utils/fixture.ts', code);
 
     expect(messages).toEqual([commentBanned]);
   });
 
   it('allows a why: comment in a TypeScript file', async () => {
-    const messages = await lintMessages(
+    const messages = await lint(
       'layers/base/app/utils/fixture.ts',
       '// why: Safari rounds canvas sizes down\nexport const answer = 42;\n'
     );
@@ -127,7 +121,7 @@ describe('comments', () => {
     ['a script', 'scripts/new-tool/fixture.mjs'],
     ['a root config', 'fixture.config.ts']
   ])('rejects a comment in %s', async (_, filePath) => {
-    const messages = await lintMessages(
+    const messages = await lint(
       filePath,
       '// the answer\nexport const answer = 42;\n'
     );
@@ -136,7 +130,7 @@ describe('comments', () => {
   });
 
   it('rejects an HTML comment in a Vue template', async () => {
-    const messages = await lintMessages(
+    const messages = await lint(
       'app/components/FixtureCard.vue',
       '<template>\n  <!-- the answer -->\n  <p>42</p>\n</template>\n'
     );
@@ -145,7 +139,7 @@ describe('comments', () => {
   });
 
   it('rejects a comment in a Vue script block', async () => {
-    const messages = await lintMessages(
+    const messages = await lint(
       'app/components/FixtureCard.vue',
       '<script lang="ts" setup>\n// the answer\nconst answer = 42;\n</script>\n\n<template>\n  <p>{{ answer }}</p>\n</template>\n'
     );
@@ -154,7 +148,7 @@ describe('comments', () => {
   });
 
   it('allows a why: comment in a Vue template', async () => {
-    const messages = await lintMessages(
+    const messages = await lint(
       'app/components/FixtureCard.vue',
       '<template>\n  <!-- why: Safari drops the gap otherwise -->\n  <p>42</p>\n</template>\n'
     );
@@ -163,7 +157,7 @@ describe('comments', () => {
   });
 
   it('rejects a comment in a CSS file', async () => {
-    const messages = await lintMessages(
+    const messages = await lint(
       'layers/base/app/assets/css/fixture.css',
       '/* the brand colour */\n.brand {\n  color: red;\n}\n'
     );
@@ -172,7 +166,7 @@ describe('comments', () => {
   });
 
   it('allows a why: comment in a CSS file', async () => {
-    const messages = await lintMessages(
+    const messages = await lint(
       'layers/base/app/assets/css/fixture.css',
       '/* why: contrast stays above 4.5:1 on the card */\n.brand {\n  color: red;\n}\n'
     );
@@ -181,7 +175,7 @@ describe('comments', () => {
   });
 
   it('parses Tailwind at-rules in a CSS file', async () => {
-    const messages = await lintMessages(
+    const messages = await lint(
       'layers/base/app/assets/css/fixture.css',
       "@import 'tailwindcss';\n\n@theme {\n  --color-brand: red;\n}\n\n.brand {\n  @apply text-brand;\n}\n"
     );
@@ -192,7 +186,7 @@ describe('comments', () => {
 
 describe('tool directives', () => {
   it('allows a directive that gives its reason', async () => {
-    const messages = await lintMessages(
+    const messages = await lint(
       'layers/base/app/utils/fixture.ts',
       '// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the payload is untyped JSON\nexport const payload: any = {};\n'
     );
@@ -201,7 +195,7 @@ describe('tool directives', () => {
   });
 
   it('rejects a directive without a reason', async () => {
-    const messages = await lintMessages(
+    const messages = await lint(
       'layers/base/app/utils/fixture.ts',
       '// eslint-disable-next-line @typescript-eslint/no-explicit-any\nexport const payload: any = {};\n'
     );
@@ -209,8 +203,35 @@ describe('tool directives', () => {
     expect(messages).toEqual([reasonMissing]);
   });
 
+  it('allows a TypeScript directive that gives its reason', async () => {
+    const messages = await lint(
+      'layers/base/app/utils/fixture.ts',
+      '// @ts-expect-error -- the fixture checks a wrong type\nexport const answer: string = 42;\n'
+    );
+
+    expect(messages).toEqual([]);
+  });
+
+  it('allows prettier-ignore, which cannot carry a reason', async () => {
+    const messages = await lint(
+      'layers/base/app/utils/fixture.ts',
+      '// prettier-ignore\nexport const grid = [1,0,\n  0,1];\n'
+    );
+
+    expect(messages).toEqual([]);
+  });
+
+  it('rejects a TypeScript directive that gives its reason without --', async () => {
+    const messages = await lint(
+      'layers/base/app/utils/fixture.ts',
+      '// @ts-expect-error the fixture checks a wrong type\nexport const answer: string = 42;\n'
+    );
+
+    expect(messages).toEqual([reasonMissing]);
+  });
+
   it('rejects a Vue template directive without a reason', async () => {
-    const messages = await lintMessages(
+    const messages = await lint(
       'app/components/FixtureCard.vue',
       '<!-- eslint-disable vue/require-default-prop -->\n<script lang="ts" setup>\ndefineProps<{ label?: string }>();\n</script>\n\n<template>\n  <p>{{ label }}</p>\n</template>\n'
     );
@@ -219,7 +240,7 @@ describe('tool directives', () => {
   });
 
   it('treats a line comment that starts with global as a comment', async () => {
-    const messages = await lintMessages(
+    const messages = await lint(
       'layers/base/app/utils/fixture.ts',
       '// global $fetch drops cookies\nexport const answer = 42;\n'
     );
@@ -228,7 +249,7 @@ describe('tool directives', () => {
   });
 
   it('rejects a directive that suppresses nothing', async () => {
-    const messages = await lintMessages(
+    const messages = await lint(
       'layers/base/app/utils/fixture.ts',
       '// eslint-disable-next-line no-console -- logs on purpose\nexport const answer = 42;\n'
     );
@@ -244,7 +265,7 @@ describe('tool directives', () => {
 
 describe('Vue style blocks', () => {
   it('rejects a style block, whose comments the comment rule cannot read', async () => {
-    const messages = await lintMessages(
+    const messages = await lint(
       'app/components/FixtureCard.vue',
       '<template>\n  <p class="brand">42</p>\n</template>\n\n<style>\n/* the brand colour */\n.brand {\n  color: red;\n}\n</style>\n'
     );

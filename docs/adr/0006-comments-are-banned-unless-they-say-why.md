@@ -6,7 +6,7 @@ A local ESLint rule fails `pnpm lint` on any comment in TypeScript, JavaScript, 
 
 Two kinds of comment pass:
 
-- A tool directive passes when it gives its reason after `--`. An unused directive fails.
+- An ESLint or TypeScript (`@ts-*`) directive passes when it gives its reason after `--`. An unused ESLint directive fails. `prettier-ignore` and a `/// <reference>` directive pass without a reason, because they cannot carry text after them.
 - A comment that starts with `why:` passes. It is kept only for a reason that no name, type, test or ADR can hold, such as a quirk of a browser, the canvas, Cloudflare Workers or a library, and the PR that adds it lists it for review.
 
 JSDoc falls under the same rule. Generated files that are linted get a `why:` header from their generator.
