@@ -1,0 +1,36 @@
+# Ignore build output directories
+.nuxt/
+.output/
+dist/
+
+# Ignore node modules
+node_modules/
+
+# Ignore lock file
+pnpm-lock.yaml
+
+# Ignore logs
+*.log
+
+# Ignore compiled files
+*.min.js
+*.min.css
+
+# Ignore specific file types
+*.png
+*.jpg
+*.jpeg
+*.avif
+*.webp
+*.gif
+*.svg
+*.woff2
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example
+worker-configuration.d.ts
+
+# coverage
+tests/coverage
