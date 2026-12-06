@@ -10,4 +10,5 @@
 ## Consequences
 
 - Never run `shadcn-vue add --overwrite` on an installed component. Use `add` only for a new component, then swap its icons and restyle it to the design system.
+- SonarCloud excludes `ui/` from analysis, as skuz.link does. The files are not generated: they derive from the registry and are restyled by hand, so most of what Sonar would flag there is the registry's code, not ours.
 - Fixes in the registry no longer arrive through a reinstall, so they have to be ported by hand. Fixes in reka-ui still arrive through pnpm.
