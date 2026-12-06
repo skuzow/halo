@@ -38,7 +38,7 @@ const isAllowedComment = (comment) => {
 
 const onEveryLanguage = (check) => ({ Program: check, StyleSheet: check });
 
-export const noCommentsRule = {
+const noCommentsRule = {
   meta: { type: 'suggestion', schema: [] },
   create: (context) =>
     onEveryLanguage(() => {
@@ -48,7 +48,7 @@ export const noCommentsRule = {
     })
 };
 
-export const directiveReasonRule = {
+const directiveReasonRule = {
   meta: { type: 'problem', schema: [] },
   create: (context) =>
     onEveryLanguage(() => {
@@ -61,7 +61,18 @@ export const directiveReasonRule = {
     })
 };
 
-export const commentConfigs = [
+export const comments = [
+  {
+    name: 'halo/comments/plugin',
+    plugins: {
+      'halo-comments': {
+        rules: {
+          'no-comments': noCommentsRule,
+          'directive-reason': directiveReasonRule
+        }
+      }
+    }
+  },
   {
     name: 'halo/comments',
     files: ['**/*.{js,mjs,cjs,ts,mts,cts,vue,css}'],
@@ -70,12 +81,12 @@ export const commentConfigs = [
       reportUnusedInlineConfigs: 'error'
     },
     rules: {
-      'halo/directive-reason': 'error',
-      'halo/no-comments': 'error'
+      'halo-comments/directive-reason': 'error',
+      'halo-comments/no-comments': 'error'
     }
   },
   {
-    name: 'halo/vue-style-blocks',
+    name: 'halo/comments/vue-style-blocks',
     files: ['**/*.vue'],
     rules: {
       'vue/no-restricted-block': [
@@ -89,7 +100,7 @@ export const commentConfigs = [
     }
   },
   {
-    name: 'halo/css',
+    name: 'halo/comments/css',
     files: ['**/*.css'],
     language: 'css/css',
     // why: tailwind-csstree cannot parse @keyframes nested in @theme, which Tailwind 4 documents

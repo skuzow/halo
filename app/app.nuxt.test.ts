@@ -3,18 +3,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from './app.vue';
 import { script as colorModeScript } from '#build/color-mode-options.mjs';
 
-const runColorModeScriptInBrowserWithoutColorScheme = () => {
+const runColorModeScriptInBrowserPreferringLight = () => {
   vi.stubGlobal('matchMedia', (media: string) => ({
-    media: 'not all',
-    matches: false,
-    query: media,
+    media,
+    matches: /prefers-color-scheme:\s*light/.test(media),
     addEventListener: () => {},
     removeEventListener: () => {}
   }));
   new Function(colorModeScript)();
 };
 
-runColorModeScriptInBrowserWithoutColorScheme();
+runColorModeScriptInBrowserPreferringLight();
 
 let mounted: Awaited<ReturnType<typeof mountSuspended>> | undefined;
 
@@ -37,7 +36,7 @@ describe('app', () => {
     expect(app.find('main').exists()).toBe(true);
   });
 
-  it('falls back to the dark colour mode with no stored or system preference', async () => {
+  it('starts in the dark colour mode with no stored preference on a light system', async () => {
     await mountApp('/');
 
     expect(useColorMode().value).toBe('dark');

@@ -22,10 +22,9 @@ export default defineConfig({
           include: [
             '{app,shared}/**/*.test.ts',
             'layers/*/{app,shared}/**/*.test.ts',
-            'eslint.comments.test.ts'
+            'eslint.config.test.ts'
           ],
-          exclude: [...configDefaults.exclude, '**/*.nuxt.test.ts'],
-          passWithNoTests: true
+          exclude: [...configDefaults.exclude, '**/*.nuxt.test.ts']
         }
       },
       await defineVitestProject({
