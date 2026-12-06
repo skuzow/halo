@@ -16,4 +16,4 @@ There is no `server` project yet. It comes with the first server feature (Captur
 
 ## Helpers
 
-Test helpers live in the `testing/` folder of root `app/` or a layer's `app/`, and later in root `server/testing/`. There is no `server/utils/` folder in root or in any layer, because Nitro would auto-import it (see the explicit-imports ADR in `docs/adr/`): server code imports what it uses.
+Test helpers live in the `testing/` folder of root `app/` or a layer's `app/`, and later in root `server/testing/`. There is no `server/utils/` folder in root or in any layer, because Nitro would auto-import it (see ADR-0003 in `docs/adr/`): server code imports what it uses.
