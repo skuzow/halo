@@ -10,6 +10,13 @@ export default defineNuxtConfig({
     plugins: [tailwindcss()]
   },
 
+  modules: ['shadcn-nuxt'],
+
+  shadcn: {
+    prefix: 'Ui',
+    componentDir: join(currentDir, './app/components/ui')
+  },
+
   i18n: {
     locales: [
       {
@@ -21,5 +28,9 @@ export default defineNuxtConfig({
         file: 'es-ES.json'
       }
     ]
+  },
+
+  imports: {
+    dirs: ['lib']
   }
 });

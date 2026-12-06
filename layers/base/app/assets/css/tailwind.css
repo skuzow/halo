@@ -1,1 +1,226 @@
 @import 'tailwindcss';
+@import 'tw-animate-css';
+
+/* why: Tailwind's automatic detection only scans the root app, so scan every layer too */
+@source '../../../../*/app/**/*';
+
+@font-face {
+  font-family: 'Bricolage Grotesque';
+  src: url('/fonts/BricolageGrotesque-Variable.woff2') format('woff2');
+  font-weight: 500 800;
+  font-display: swap;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'Instrument Sans';
+  src: url('/fonts/InstrumentSans-Variable.woff2') format('woff2');
+  font-weight: 400 600;
+  font-display: swap;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('/fonts/JetBrainsMono-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('/fonts/JetBrainsMono-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-display: swap;
+  font-style: normal;
+}
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-heading: 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif;
+  --font-sans:
+    'Instrument Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-primary-hi: var(--primary-hi);
+  --color-primary-lo: var(--primary-lo);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-ink: var(--primary-ink);
+  --color-primary-soft: var(--primary-soft);
+  --color-contrast-hi: var(--contrast-hi);
+  --color-contrast-lo: var(--contrast-lo);
+  --color-contrast-foreground: var(--contrast-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary-hover: var(--secondary-hover);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-prose: var(--prose);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-knob: var(--knob);
+  --color-thumb: var(--thumb);
+  --color-overlay: var(--overlay);
+  --color-bevel-hi-soft: var(--bevel-hi-soft);
+  --color-bevel-sheen: var(--bevel-sheen);
+  --color-frame-dark: var(--frame-dark);
+  --color-frame-dark-field: var(--frame-dark-field);
+  --color-frame-dark-text: var(--frame-dark-text);
+  --color-frame-light: var(--frame-light);
+  --color-frame-light-field: var(--frame-light-field);
+  --color-frame-light-text: var(--frame-light-text);
+  --color-dot-close: var(--dot-close);
+  --color-dot-min: var(--dot-min);
+  --color-dot-max: var(--dot-max);
+  --color-checker-a: var(--checker-a);
+  --color-checker-b: var(--checker-b);
+  /* why: a --shadow-* variable set in the theme blocks below would reference itself here */
+  --shadow-raised: var(--raised-shadow);
+  --shadow-well: var(--well-shadow);
+  --shadow-primary: var(--primary-shadow);
+  --shadow-panel: var(--panel-shadow);
+  --shadow-field: var(--well-shadow), inset 0 0 0 1px var(--input);
+}
+
+:root,
+.dark {
+  --radius: 16px;
+  color-scheme: dark;
+  --background: #000000;
+  --foreground: #ffffff;
+  --card: #0c0d0e;
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --primary: #d4f53c;
+  --brand: #d4f53c;
+  --brand-foreground: #151800;
+  --primary-hi: #e6fb86;
+  --primary-lo: #b4d324;
+  --primary-foreground: #151800;
+  --primary-ink: #d4f53c;
+  --primary-soft: #1d2208;
+  --contrast-hi: #f6f7f8;
+  --contrast-lo: #c5c9cc;
+  --contrast-foreground: #000000;
+  --secondary: #16181a;
+  --secondary-foreground: var(--foreground);
+  --secondary-hover: #1f2225;
+  --muted: var(--secondary);
+  --muted-foreground: #a6a6ab;
+  --prose: #d6d6da;
+  --faint: #8a8a90;
+  --accent: #ffffff12;
+  --accent-foreground: var(--foreground);
+  --destructive: #ff7a6b;
+  --border: #ffffff24;
+  --input: #ffffff5c;
+  --ring: var(--primary-ink);
+  --knob: var(--card);
+  --thumb: #f6f7f8;
+  --overlay: #000000b3;
+  --bevel-hi-soft: #ffffff0b;
+  --bevel-sheen: #ffffff07;
+  --frame-dark: #1c1c1f;
+  --frame-dark-field: #2c2c30;
+  --frame-dark-text: #c7c7cc;
+  --frame-light: #ececee;
+  --frame-light-field: #ffffff;
+  --frame-light-text: #4a4a50;
+  --dot-close: #ff5f57;
+  --dot-min: #febc2e;
+  --dot-max: #28c840;
+  --checker-a: #1a1a1d;
+  --checker-b: #111113;
+  --raised-shadow:
+    inset 0 1px 0 #ffffff17, inset 0 -1px 0 #00000080, 0 0 0 1px #00000080;
+  --well-shadow: inset 0 1px 2px #000000e6, inset 0 -1px 0 #ffffff0b;
+  --primary-shadow:
+    inset 0 1px 0 #ffffff4d, inset 0 -1px 0 #00000014, 0 2px 6px #0000004d;
+  --panel-shadow:
+    inset 0 1px 0 #ffffff17, inset 0 -1px 0 #00000080, 0 0 0 1px #ffffff0f,
+    0 24px 48px -12px #000000cc;
+}
+
+.light {
+  color-scheme: light;
+  --background: #ffffff;
+  --foreground: #0b1015;
+  --card: #f2f3f3;
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --primary: #c8e636;
+  --brand: #c8e636;
+  --primary-hi: #dcf27a;
+  --primary-lo: #b0cd1e;
+  --primary-ink: #4c5c00;
+  --primary-soft: #eef6c9;
+  --contrast-hi: #2b3036;
+  --contrast-lo: #0b1015;
+  --contrast-foreground: #ffffff;
+  --secondary: #e4e7e8;
+  --secondary-foreground: var(--foreground);
+  --secondary-hover: #d8dcde;
+  --muted: var(--secondary);
+  --muted-foreground: #4b4e52;
+  --prose: #2b3036;
+  --faint: #5f6265;
+  --accent: #0b10150f;
+  --accent-foreground: var(--foreground);
+  --destructive: #c02418;
+  --border: #0b101524;
+  --input: #0b101575;
+  --ring: var(--primary-ink);
+  --knob: var(--background);
+  --thumb: #ffffff;
+  --overlay: #0b101566;
+  --bevel-hi-soft: #ffffff7a;
+  --bevel-sheen: #ffffff47;
+  --checker-a: #e6e6e2;
+  --checker-b: #f6f6f3;
+  --raised-shadow:
+    inset 0 1px 0 #fffffff2, inset 0 -1px 0 #0b10151a, 0 0 0 1px #0b101524,
+    0 1px 2px #0b10151a;
+  --well-shadow: inset 0 1px 2px #0b101533, inset 0 -1px 0 #ffffff7a;
+  --primary-shadow:
+    inset 0 1px 0 #ffffff99, inset 0 -1px 0 #0000001a, 0 1px 3px #0b101533;
+  --panel-shadow:
+    inset 0 1px 0 #fffffff2, inset 0 -1px 0 #0b10151a, 0 0 0 1px #0b101514,
+    0 24px 48px -16px #0b101540;
+}
+
+@utility sheen {
+  background-image: linear-gradient(var(--bevel-hi-soft), transparent 70%);
+}
+
+@utility sheen-panel {
+  background-image: linear-gradient(var(--bevel-sheen), transparent 45%);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+}
