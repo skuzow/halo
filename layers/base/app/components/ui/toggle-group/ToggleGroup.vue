@@ -18,8 +18,12 @@ const props = defineProps<
 const emits = defineEmits<ToggleGroupRootEmits>();
 
 provide('toggleGroup', {
-  variant: props.variant,
-  size: props.size
+  get variant() {
+    return props.variant;
+  },
+  get size() {
+    return props.size;
+  }
 });
 
 const delegatedProps = reactiveOmit(props, 'class', 'size', 'variant');
