@@ -4,12 +4,24 @@
     "github": "Halo en GitHub",
     "copyright": "© {year} Halo",
     "open": "Abrir Halo",
-    "nav": "Principal"
+    "nav": "Principal",
+    "footerNav": "Pie de página"
   },
   "theme": {
     "label": "Tema",
     "system": "Tema del sistema",
     "light": "Tema claro",
     "dark": "Tema oscuro"
+  },
+  "legal": {
+    "documents": "Documentos legales",
+    "updated": "Última actualización: {date}",
+    "translation": "Esto es una traducción. Si difiere de la versión en español, prevalece la española.",
+    "index": "En esta página",
+    "anchor": "Enlace a esta sección",
+    "legalNotice": {
+      "title": "Aviso legal",
+      "link": "Aviso legal"
+    }
   }
 }

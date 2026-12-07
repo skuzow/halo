@@ -9,5 +9,10 @@
       "description": "An unexpected error occurred. Please try again later."
     },
     "home": "Back home"
+  },
+  "legal": {
+    "legalNotice": {
+      "description": "Who runs Halo, what it is, where its source code lives and which law applies."
+    }
   }
 }

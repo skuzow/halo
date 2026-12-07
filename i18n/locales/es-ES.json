@@ -9,5 +9,10 @@
       "description": "Ha ocurrido un error inesperado. Inténtalo de nuevo más tarde."
     },
     "home": "Volver al inicio"
+  },
+  "legal": {
+    "legalNotice": {
+      "description": "Quién gestiona Halo, qué es, dónde está su código fuente y qué ley se aplica."
+    }
   }
 }
