@@ -4,7 +4,8 @@
     "github": "Halo on GitHub",
     "copyright": "© {year} Halo",
     "open": "Open Halo",
-    "nav": "Main"
+    "nav": "Main",
+    "footerNav": "Footer"
   },
   "theme": {
     "label": "Theme",
@@ -14,5 +15,16 @@
   },
   "language": {
     "label": "Language"
+  },
+  "legal": {
+    "documents": "Legal documents",
+    "updated": "Last updated: {date}",
+    "translation": "This is a translation. If it differs from the Spanish version, the Spanish one prevails.",
+    "index": "On this page",
+    "anchor": "Link to this section",
+    "legalNotice": {
+      "title": "Legal notice",
+      "link": "Legal notice"
+    }
   }
 }
