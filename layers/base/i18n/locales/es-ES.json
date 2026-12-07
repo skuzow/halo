@@ -1,1 +1,13 @@
-{}
+{
+  "site": {
+    "tagline": "Mockups para enlaces y capturas de pantalla.",
+    "github": "Halo en GitHub",
+    "copyright": "© {year} Halo"
+  },
+  "theme": {
+    "label": "Tema",
+    "system": "Tema del sistema",
+    "light": "Tema claro",
+    "dark": "Tema oscuro"
+  }
+}

@@ -1,4 +1,5 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime';
+import { DOMWrapper } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from './app.vue';
 import { script as colorModeScript } from '#build/color-mode-options.mjs';
@@ -15,6 +16,13 @@ const runColorModeScriptInBrowserPreferringLight = () => {
 
 runColorModeScriptInBrowserPreferringLight();
 
+const preferenceAfterReload = () => {
+  runColorModeScriptInBrowserPreferringLight();
+
+  return (window as { __NUXT_COLOR_MODE__?: { preference: string } })
+    .__NUXT_COLOR_MODE__?.preference;
+};
+
 let mounted: Awaited<ReturnType<typeof mountSuspended>> | undefined;
 
 const mountApp = async (route: string) => {
@@ -23,7 +31,17 @@ const mountApp = async (route: string) => {
   return mounted;
 };
 
+const themeSwitch = (label: string) =>
+  new DOMWrapper(document.querySelector(`footer [aria-label="${label}"]`));
+
+const themeItem = (name: string) =>
+  new DOMWrapper(
+    document.querySelector<HTMLElement>(`footer button[aria-label="${name}"]`)
+  );
+
 afterEach(() => {
+  useColorMode().preference = 'system';
+  localStorage.clear();
   mounted?.unmount();
   mounted = undefined;
   document.body.innerHTML = '';
@@ -36,11 +54,81 @@ describe('app', () => {
     expect(app.find('main').exists()).toBe(true);
   });
 
-  it('starts in the dark colour mode with no stored preference on a light system', async () => {
+  it.each([
+    ['/', '/'],
+    ['/es', '/es']
+  ])(
+    'renders the header and footer on %s with the logo linking to %s',
+    async (route, home) => {
+      const app = await mountApp(route);
+
+      expect(app.find('header a').attributes('href')).toBe(home);
+      expect(app.find('footer').exists()).toBe(true);
+    }
+  );
+
+  it.each([
+    ['/', 'Halo on GitHub'],
+    ['/es', 'Halo en GitHub']
+  ])(
+    'links the footer on %s to the public repo and shows the copyright',
+    async (route, githubName) => {
+      const app = await mountApp(route);
+
+      const github = app.find(`footer a[aria-label="${githubName}"]`);
+
+      expect(github.attributes('href')).toBe('https://github.com/skuzow/halo');
+      expect(app.find('footer').text()).toMatch(/© \d{4} Halo/);
+    }
+  );
+
+  it('follows a light system with no stored preference', async () => {
     await mountApp('/');
 
-    expect(useColorMode().value).toBe('dark');
-    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(useColorMode().preference).toBe('system');
+    expect(useColorMode().value).toBe('light');
+    expect(document.documentElement.classList.contains('light')).toBe(true);
+  });
+
+  it.each([
+    ['light', 'Light theme'],
+    ['dark', 'Dark theme'],
+    ['system', 'System theme']
+  ])(
+    'keeps the %s theme chosen in the theme switch across a reload',
+    async (theme, name) => {
+      await mountApp('/');
+
+      await themeItem(name).trigger('click');
+
+      expect(useColorMode().preference).toBe(theme);
+      expect(themeItem(name).attributes('aria-pressed')).toBe('true');
+      expect(preferenceAfterReload()).toBe(theme);
+    }
+  );
+
+  it.each([
+    ['/', 'Theme', ['System theme', 'Light theme', 'Dark theme']],
+    ['/es', 'Tema', ['Tema del sistema', 'Tema claro', 'Tema oscuro']]
+  ])(
+    'names the theme switch and its items on %s',
+    async (route, label, names) => {
+      await mountApp(route);
+
+      const items = themeSwitch(label).findAll('button');
+
+      expect(items.map((item) => item.attributes('aria-label'))).toEqual(names);
+    }
+  );
+
+  it('moves between theme items with the arrow keys', async () => {
+    await mountApp('/');
+
+    const system = themeItem('System theme');
+    (system.element as HTMLElement).focus();
+    await system.trigger('keydown', { key: 'ArrowRight' });
+
+    expect(document.activeElement).toBe(themeItem('Light theme').element);
   });
 
   it.each([
