@@ -1,1 +1,13 @@
-{}
+{
+  "error": {
+    "notFound": {
+      "title": "Página no encontrada",
+      "description": "La página que buscas no existe."
+    },
+    "generic": {
+      "title": "Algo salió mal",
+      "description": "Ha ocurrido un error inesperado. Inténtalo de nuevo más tarde."
+    },
+    "home": "Volver al inicio"
+  }
+}

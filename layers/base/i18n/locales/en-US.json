@@ -2,7 +2,9 @@
   "site": {
     "tagline": "Mockups for links and screenshots.",
     "github": "Halo on GitHub",
-    "copyright": "© {year} Halo"
+    "copyright": "© {year} Halo",
+    "open": "Open Halo",
+    "nav": "Main"
   },
   "theme": {
     "label": "Theme",
