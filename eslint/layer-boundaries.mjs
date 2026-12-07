@@ -18,7 +18,7 @@ const higherLayersMessage = (higherLayers) =>
 const rootAliasesPattern = ({ allowTestHarness }) => ({
   regex: `^(${ROOT_APP_ALIASES.map((alias) =>
     allowTestHarness && alias === '~~'
-      ? `~~(?!/${TEST_HARNESS_PATH.join('/')}/)`
+      ? `~~(?!/${TEST_HARNESS_PATH.join('/')}/(?!(?:.*/)?\\.\\.(?:/|$)))`
       : alias
   ).join('|')})(/|$)`,
   message: ROOT_IMPORT_MESSAGE
@@ -74,9 +74,26 @@ const relativeImportsRule = {
         });
     };
 
+    const aliasPatterns = [
+      rootAliasesPattern({ allowTestHarness }),
+      ...(higherLayers.length ? [higherLayersPattern(higherLayers)] : [])
+    ];
+
+    const checkDynamicAlias = (source) => {
+      if (typeof source?.value !== 'string') return;
+
+      const pattern = aliasPatterns.find(({ regex }) =>
+        new RegExp(regex).test(source.value)
+      );
+      if (pattern) context.report({ node: source, message: pattern.message });
+    };
+
     return {
       ImportDeclaration: (node) => check(node.source),
-      ImportExpression: (node) => check(node.source),
+      ImportExpression: (node) => {
+        check(node.source);
+        checkDynamicAlias(node.source);
+      },
       ExportNamedDeclaration: (node) => check(node.source),
       ExportAllDeclaration: (node) => check(node.source)
     };

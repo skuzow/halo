@@ -39,7 +39,10 @@ describe('layer boundaries', () => {
     "import config from '@@/app/app.config';",
     "import type { Mockup } from '#shared/types/mockup';",
     "import { capture } from '#server/application/capture';",
-    "import { setupTestServer } from '~~/server/testing/server';"
+    "import { setupTestServer } from '~~/server/testing/server';",
+    "const app = import('~/app.vue');",
+    "const page = import('~~/app/pages/index.vue');",
+    "const types = import('#shared/types/mockup');"
   ])('rejects a root alias: %s', async (code) => {
     expect(await lint(LAYER_FILE, code)).toEqual(rootImportRejected);
   });
@@ -59,7 +62,8 @@ describe('layer boundaries', () => {
 
   it.each([
     "import { setupTestServer } from '../../../../server/testing/server';",
-    "import { setupTestServer } from '~~/server/testing/server';"
+    "import { setupTestServer } from '~~/server/testing/server';",
+    "const harness = import('~~/server/testing/server');"
   ])(
     'allows a layer test to import the root test harness: %s',
     async (code) => {
@@ -67,14 +71,17 @@ describe('layer boundaries', () => {
     }
   );
 
-  it('rejects a layer test importing root outside the test harness', async () => {
-    const messages = await lint(
-      LAYER_TEST_FILE,
-      "import config from '../../../../app/app.config';"
-    );
-
-    expect(messages).toEqual(rootImportRejected);
-  });
+  it.each([
+    "import config from '../../../../app/app.config';",
+    "import app from '~~/server/testing/../../app/app.vue';",
+    "import app from '~~/server/testing/fixtures/../../../app/app.vue';",
+    "const app = import('~~/server/testing/../../app/app.vue');"
+  ])(
+    'rejects a layer test importing root outside the test harness: %s',
+    async (code) => {
+      expect(await lint(LAYER_TEST_FILE, code)).toEqual(rootImportRejected);
+    }
+  );
 
   it('leaves root free to import a layer', async () => {
     const messages = await lint(
