@@ -27,6 +27,7 @@ describe('layer boundaries', () => {
     "import config from '../../../../app/app.config';",
     "export * from '../../../../shared/types';",
     "const page = import('../../../../app/pages/index.vue');",
+    'const page = import(`../../../../app/pages/index.vue`);',
     "import { setupTestServer } from '../../../../server/testing/server';"
   ])('rejects a relative import into root: %s', async (code) => {
     expect(await lint(LAYER_FILE, code)).toEqual(rootImportRejected);
@@ -42,7 +43,8 @@ describe('layer boundaries', () => {
     "import { setupTestServer } from '~~/server/testing/server';",
     "const app = import('~/app.vue');",
     "const page = import('~~/app/pages/index.vue');",
-    "const types = import('#shared/types/mockup');"
+    "const types = import('#shared/types/mockup');",
+    'const app = import(`~/app.vue`);'
   ])('rejects a root alias: %s', async (code) => {
     expect(await lint(LAYER_FILE, code)).toEqual(rootImportRejected);
   });

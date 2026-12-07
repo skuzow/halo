@@ -15,10 +15,12 @@ const ROOT_IMPORT_MESSAGE =
 const higherLayersMessage = (higherLayers) =>
   `Dependencies point root → ${[...LAYERS_LOWEST_FIRST].reverse().join(' → ')}, so this layer cannot import ${higherLayers.join(' or ')} (ADR-0001).`;
 
+const NO_PARENT_SEGMENT_AHEAD = '(?!(?:.*/)?\\.\\.(?:/|$))';
+
 const rootAliasesPattern = ({ allowTestHarness }) => ({
   regex: `^(${ROOT_APP_ALIASES.map((alias) =>
     allowTestHarness && alias === '~~'
-      ? `~~(?!/${TEST_HARNESS_PATH.join('/')}/(?!(?:.*/)?\\.\\.(?:/|$)))`
+      ? `~~(?!/${TEST_HARNESS_PATH.join('/')}/${NO_PARENT_SEGMENT_AHEAD})`
       : alias
   ).join('|')})(/|$)`,
   message: ROOT_IMPORT_MESSAGE
@@ -29,10 +31,21 @@ const higherLayersPattern = (higherLayers) => ({
   message: higherLayersMessage(higherLayers)
 });
 
+const aliasPatterns = ({ higherLayers, allowTestHarness }) => [
+  rootAliasesPattern({ allowTestHarness }),
+  ...(higherLayers.length ? [higherLayersPattern(higherLayers)] : [])
+];
+
 const isTestHarness = (targetPath) =>
   TEST_HARNESS_PATH.every((segment, index) => targetPath[index] === segment);
 
-const relativeImportsRule = {
+const staticSpecifier = (source) => {
+  if (typeof source?.value === 'string') return source.value;
+  if (source?.type === 'TemplateLiteral' && source.expressions.length === 0)
+    return source.quasis[0].value.cooked;
+};
+
+const importBoundariesRule = {
   meta: {
     type: 'problem',
     schema: [
@@ -52,13 +65,13 @@ const relativeImportsRule = {
       LAYERS_LOWEST_FIRST.indexOf(importerPath[1]) + 1
     );
 
-    const check = (source) => {
-      if (typeof source?.value !== 'string' || !source.value.startsWith('.'))
-        return;
+    const checkRelativePath = (source) => {
+      const specifier = staticSpecifier(source);
+      if (!specifier?.startsWith('.')) return;
 
       const targetPath = relative(
         ROOT_DIR,
-        resolve(dirname(context.filename), source.value)
+        resolve(dirname(context.filename), specifier)
       ).split(sep);
 
       if (targetPath[0] !== 'layers' || targetPath.length < 3) {
@@ -74,42 +87,38 @@ const relativeImportsRule = {
         });
     };
 
-    const aliasPatterns = [
-      rootAliasesPattern({ allowTestHarness }),
-      ...(higherLayers.length ? [higherLayersPattern(higherLayers)] : [])
-    ];
+    const compiledAliasPatterns = aliasPatterns({
+      higherLayers,
+      allowTestHarness
+    }).map(({ regex, message }) => ({ regex: new RegExp(regex), message }));
 
     const checkDynamicAlias = (source) => {
-      if (typeof source?.value !== 'string') return;
+      const specifier = staticSpecifier(source);
+      if (specifier === undefined) return;
 
-      const pattern = aliasPatterns.find(({ regex }) =>
-        new RegExp(regex).test(source.value)
+      const pattern = compiledAliasPatterns.find(({ regex }) =>
+        regex.test(specifier)
       );
       if (pattern) context.report({ node: source, message: pattern.message });
     };
 
     return {
-      ImportDeclaration: (node) => check(node.source),
+      ImportDeclaration: (node) => checkRelativePath(node.source),
       ImportExpression: (node) => {
-        check(node.source);
+        checkRelativePath(node.source);
         checkDynamicAlias(node.source);
       },
-      ExportNamedDeclaration: (node) => check(node.source),
-      ExportAllDeclaration: (node) => check(node.source)
+      ExportNamedDeclaration: (node) => checkRelativePath(node.source),
+      ExportAllDeclaration: (node) => checkRelativePath(node.source)
     };
   }
 };
 
 const boundaryRules = ({ higherLayers, allowTestHarness }) => ({
-  'halo-layers/relative-imports': ['error', { allowTestHarness }],
+  'halo-layers/import-boundaries': ['error', { allowTestHarness }],
   'no-restricted-imports': [
     'error',
-    {
-      patterns: [
-        rootAliasesPattern({ allowTestHarness }),
-        ...(higherLayers.length ? [higherLayersPattern(higherLayers)] : [])
-      ]
-    }
+    { patterns: aliasPatterns({ higherLayers, allowTestHarness }) }
   ]
 });
 
@@ -117,7 +126,7 @@ export const layerBoundaries = [
   {
     name: 'halo/layer-boundaries/plugin',
     plugins: {
-      'halo-layers': { rules: { 'relative-imports': relativeImportsRule } }
+      'halo-layers': { rules: { 'import-boundaries': importBoundariesRule } }
     }
   },
   ...LAYERS_LOWEST_FIRST.flatMap((layer, index) => {

@@ -11,7 +11,7 @@ Each bounded context is a Nuxt layer under `layers/` that owns its own `app/`, `
 
 - Dependencies point one way: root, then the context layers from highest to lowest, then `base`. `LAYERS_LOWEST_FIRST` in `eslint/layer-boundaries.mjs` is the one ordered list of layers, so adding a context is a one-line change there.
 - An ESLint `no-restricted-imports` rule stops a layer importing a higher layer through `#layers/<name>`. The same rule bans `@/` and `~/` inside layers, because those aliases resolve to the root app, not to the layer; it bans the other root aliases (`~~/`, `@@/`, `#shared`, `#server`) too.
-- A second rule resolves each relative import against its file, so `../` paths that climb into root or into a higher layer fail too.
-- Test files inside a layer may still import root's test harness from `~~/server/testing/` or its relative path. That harness arrives with the first server feature.
+- A second rule, `halo-layers/import-boundaries`, resolves each relative import against its file, so `../` paths that climb into root or into a higher layer fail too. It also applies the alias bans to dynamic `import()`, which `no-restricted-imports` doesn't check.
+- Test files inside a layer may still import root's test harness from `~~/server/testing/` or its relative path, as long as the path has no `..` segment that leads back out. That harness arrives with the first server feature.
 - Auto-imported components and composables can still cross layers without an import, so code review has to catch those.
 - Nitro runs server middleware in layer order: root first, then layers in reverse alphabetical order. No middleware may rely on running before middleware from another layer.
