@@ -486,13 +486,24 @@ describe('app', () => {
       expect(entry.attributes('aria-current')).toBe('location');
     });
 
+    const scrollableTable = (caption: string) => {
+      const table = [
+        ...document.querySelectorAll<HTMLTableElement>('main table')
+      ].find((candidate) => candidate.caption?.textContent?.trim() === caption);
+      const region = table?.closest('[role="region"][tabindex="0"]');
+      const regionName = document.getElementById(
+        region?.getAttribute('aria-labelledby') ?? ''
+      );
+
+      return regionName === table?.caption ? table : undefined;
+    };
+
     const tableRows = (caption: string) =>
-      [
-        ...document.querySelectorAll(
-          `main [role="region"][aria-label="${caption}"][tabindex="0"] tbody tr`
-        )
-      ].map((row) =>
-        [...row.querySelectorAll('td')].map((cell) => cell.textContent?.trim())
+      [...(scrollableTable(caption)?.querySelectorAll('tbody tr') ?? [])].map(
+        (row) =>
+          [...row.querySelectorAll('td')].map((cell) =>
+            cell.textContent?.trim()
+          )
       );
 
     it.each([
