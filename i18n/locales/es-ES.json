@@ -13,6 +13,9 @@
   "legal": {
     "legalNotice": {
       "description": "Quién gestiona Halo, qué es, dónde está su código fuente y qué ley se aplica."
+    },
+    "privacy": {
+      "description": "Qué datos trata Halo sobre ti, para qué, quién más los recibe, qué guarda en tu navegador y tus derechos."
     }
   }
 }

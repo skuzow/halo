@@ -25,6 +25,10 @@
     "legalNotice": {
       "title": "Legal notice",
       "link": "Legal notice"
+    },
+    "privacy": {
+      "title": "Privacy policy",
+      "link": "Privacy policy"
     }
   }
 }

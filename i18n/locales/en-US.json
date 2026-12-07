@@ -13,6 +13,9 @@
   "legal": {
     "legalNotice": {
       "description": "Who runs Halo, what it is, where its source code lives and which law applies."
+    },
+    "privacy": {
+      "description": "What Halo processes about you, why, who else receives it, what it keeps in your browser and your rights."
     }
   }
 }

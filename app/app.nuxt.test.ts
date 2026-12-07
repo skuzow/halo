@@ -352,6 +352,249 @@ describe('app', () => {
     );
   });
 
+  describe('privacy policy', () => {
+    const translationNote =
+      'This is a translation. If it differs from the Spanish version, the Spanish one prevails.';
+
+    const sectionHeadings = () =>
+      [...document.querySelectorAll('main h2[id]')].map((heading) => [
+        heading.id,
+        heading.textContent?.trim()
+      ]);
+
+    it.each([
+      [
+        '/privacy',
+        'Privacy policy',
+        [
+          ['who-i-am', '01Who I am'],
+          ['what-i-process-and-why', '02What I process and why'],
+          ['legal-bases', '03Legal bases'],
+          ['cookies-and-browser-storage', '04Cookies and browser storage'],
+          ['who-else-receives-data', '05Who else receives data'],
+          ['how-long-i-keep-it', '06How long I keep it'],
+          ['your-rights', '07Your rights'],
+          ['changes', '08Changes']
+        ]
+      ],
+      [
+        '/es/privacidad',
+        'Política de privacidad',
+        [
+          ['quien-soy', '01Quién soy'],
+          ['que-datos-trato-y-para-que', '02Qué datos trato y para qué'],
+          ['bases-legales', '03Bases legales'],
+          [
+            'cookies-y-almacenamiento-del-navegador',
+            '04Cookies y almacenamiento del navegador'
+          ],
+          ['quien-mas-recibe-datos', '05Quién más recibe datos'],
+          ['cuanto-tiempo-los-conservo', '06Cuánto tiempo los conservo'],
+          ['tus-derechos', '07Tus derechos'],
+          ['cambios', '08Cambios']
+        ]
+      ]
+    ])(
+      'renders %s with its title and numbered sections',
+      async (route, title, sections) => {
+        const app = await mountApp(route);
+
+        expect(app.find('main h1').text()).toBe(title);
+        expect(sectionHeadings()).toEqual(sections);
+      }
+    );
+
+    it('renders the same number of sections in English and Spanish', async () => {
+      await mountApp('/privacy');
+      const english = sectionHeadings().length;
+      mounted?.unmount();
+      document.body.innerHTML = '';
+
+      await mountApp('/es/privacidad');
+
+      expect(english).toBeGreaterThan(0);
+      expect(sectionHeadings()).toHaveLength(english);
+    });
+
+    it.each([
+      ['/privacy', true],
+      ['/es/privacidad', false]
+    ])('shows the translation note on %s: %s', async (route, shown) => {
+      const app = await mountApp(route);
+
+      expect(app.find('main').text().includes(translationNote)).toBe(shown);
+    });
+
+    it.each([
+      [
+        '/privacy',
+        'Privacy policy',
+        'What Halo processes about you, why, who else receives it, what it keeps in your browser and your rights.'
+      ],
+      [
+        '/es/privacidad',
+        'Política de privacidad',
+        'Qué datos trata Halo sobre ti, para qué, quién más los recibe, qué guarda en tu navegador y tus derechos.'
+      ]
+    ])(
+      'sets the page title and description on %s',
+      async (route, title, description) => {
+        await mountApp(route);
+
+        await vi.waitFor(() => {
+          expect(document.title).toContain(title);
+          expect(
+            document
+              .querySelector('meta[name="description"]')
+              ?.getAttribute('content')
+          ).toBe(description);
+        });
+      }
+    );
+
+    it.each([
+      ['/privacy', 'Español', '/es/privacidad'],
+      ['/es/privacidad', 'English', '/privacy']
+    ])(
+      'moves %s to %s at %s with the language switch',
+      async (route, name, target) => {
+        await mountApp(route);
+        await openLanguageMenu();
+
+        await languageItem(name).trigger('click');
+
+        await vi.waitFor(() => expect(useRoute().path).toBe(target));
+      }
+    );
+
+    const tableRows = (caption: string) =>
+      [
+        ...document.querySelectorAll(
+          `main [role="region"][aria-label="${caption}"][tabindex="0"] tbody tr`
+        )
+      ].map((row) =>
+        [...row.querySelectorAll('td')].map((cell) => cell.textContent?.trim())
+      );
+
+    it.each([
+      [
+        '/privacy',
+        'Cookies and browser storage',
+        [
+          [
+            'i18n_redirected',
+            'Remembers your language (en or es)',
+            'On your first visit and when you switch language',
+            '1 year'
+          ],
+          [
+            'nuxt-color-mode',
+            'Remembers the theme (system, light or dark)',
+            'On your first visit and when you switch theme',
+            'Until you delete it'
+          ]
+        ]
+      ],
+      [
+        '/es/privacidad',
+        'Cookies y almacenamiento del navegador',
+        [
+          [
+            'i18n_redirected',
+            'Recuerda tu idioma (en o es)',
+            'En la primera visita y al cambiar de idioma',
+            '1 año'
+          ],
+          [
+            'nuxt-color-mode',
+            'Recuerda el tema (system, light o dark)',
+            'En la primera visita y al cambiar de tema',
+            'Hasta que la borres'
+          ]
+        ]
+      ]
+    ])(
+      'lists exactly the browser storage in a scrollable table on %s',
+      async (route, caption, rows) => {
+        const app = await mountApp(route);
+
+        expect(tableRows(caption)).toEqual(rows);
+        expect(app.find('main').text()).not.toMatch(/halo-theme|halo-locale/);
+      }
+    );
+
+    it.each([
+      [
+        '/privacy',
+        'Who else receives data',
+        [
+          ['Cloudflare, Inc.', 'US and global', 'EU-US Data Privacy Framework'],
+          ['Proton AG', 'Switzerland', 'EU adequacy decision']
+        ]
+      ],
+      [
+        '/es/privacidad',
+        'Quién más recibe datos',
+        [
+          [
+            'Cloudflare, Inc.',
+            'EE. UU. y global',
+            'Marco de Privacidad de Datos UE-EE. UU.'
+          ],
+          ['Proton AG', 'Suiza', 'Decisión de adecuación de la UE']
+        ]
+      ]
+    ])(
+      'names the recipients with their location and safeguard on %s',
+      async (route, caption, recipients) => {
+        await mountApp(route);
+
+        expect(
+          tableRows(caption).map(([recipient, , where, safeguard]) => [
+            recipient,
+            where,
+            safeguard
+          ])
+        ).toEqual(recipients);
+      }
+    );
+
+    it.each([
+      ['/privacy', 'Privacy policy', '/privacy'],
+      ['/es/privacidad', 'Política de privacidad', '/es/privacidad']
+    ])(
+      'links the footer and the switcher on %s to the %s as current',
+      async (route, label, href) => {
+        await mountApp(route);
+
+        const current = (selector: string) =>
+          links(selector).find((anchor) => anchor.text() === label);
+
+        for (const link of [
+          current('footer nav a'),
+          current('main nav a[aria-current]')
+        ]) {
+          expect(link?.attributes('href')).toBe(href);
+          expect(link?.attributes('aria-current')).toBe('page');
+        }
+      }
+    );
+
+    it.each([
+      ['/', 'Privacy policy', '/privacy'],
+      ['/es', 'Política de privacidad', '/es/privacidad']
+    ])('links the footer on %s to the %s at %s', async (route, label, href) => {
+      await mountApp(route);
+
+      const link = links('footer nav a').find(
+        (anchor) => anchor.text() === label
+      );
+
+      expect(link?.attributes('href')).toBe(href);
+      expect(link?.attributes('aria-current')).toBeUndefined();
+    });
+  });
+
   it.each([
     ['/', 'en', 'en-US'],
     ['/es', 'es', 'es-ES']
