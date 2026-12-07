@@ -62,7 +62,7 @@ onMounted(() => {
 
 <template>
   <div
-    class="mx-auto box-border grid max-w-[1200px] grid-cols-[minmax(0,640px)] justify-center px-6 pt-8 pb-24 min-[1100px]:grid-cols-[minmax(0,1fr)_minmax(0,640px)_minmax(0,1fr)] min-[1100px]:gap-x-12 min-[1100px]:pt-12"
+    class="site-container grid grid-cols-[minmax(0,640px)] justify-center pt-8 pb-24 min-[1100px]:grid-cols-[minmax(0,1fr)_minmax(0,640px)_minmax(0,1fr)] min-[1100px]:gap-x-12 min-[1100px]:pt-12"
   >
     <article :aria-labelledby="titleId" class="min-[1100px]:col-start-2">
       <nav :aria-label="$t('legal.documents')">
@@ -82,10 +82,7 @@ onMounted(() => {
       </nav>
 
       <header class="mb-2 grid gap-3">
-        <h1
-          :id="titleId"
-          class="font-heading text-foreground text-[44px]/12 font-[650] tracking-[-0.035em] text-balance"
-        >
+        <h1 :id="titleId" class="text-page-title text-foreground">
           {{ title }}
         </h1>
         <i18n-t
