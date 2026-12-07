@@ -8,7 +8,7 @@ Never run `shadcn-vue add --overwrite` on an installed component: it erases the 
 
 Use `add` only for a component we don't have yet. The CLI changes more than the component, and tests only catch part of the damage, so an addition is finished when every step below is done.
 
-1. From the repo root, add the component. If the CLI asks to overwrite a file that is already installed, say no. If `git status` still shows an installed component changed, restore that file.
+1. Commit your work first, so the working tree is clean and `git status` shows only what the CLI changes. From the repo root, add the component. If the CLI asks to overwrite a file that is already installed, say no. If `git status` still shows an installed component changed, restore that file with `git restore`.
 
    ```sh
    pnpm dlx shadcn-vue@latest add <component>
