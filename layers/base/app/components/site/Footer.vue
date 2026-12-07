@@ -1,8 +1,8 @@
 <script lang="ts" setup>
 const year = new Date().getFullYear();
 
-const route = useRoute();
-const localePath = useLocalePath();
+const { legal } = useAppConfig();
+const isCurrentPath = useIsCurrentPath();
 </script>
 
 <template>
@@ -37,12 +37,10 @@ const localePath = useLocalePath();
         </span>
         <nav class="flex flex-wrap gap-5" :aria-label="$t('site.footerNav')">
           <NuxtLinkLocale
-            v-for="document in legalDocuments"
+            v-for="document in legal.documents"
             :key="document.to"
             :to="document.to"
-            :aria-current="
-              route.path === localePath(document.to) ? 'page' : undefined
-            "
+            :aria-current="isCurrentPath(document.to) ? 'page' : undefined"
             class="text-muted-foreground hover:text-foreground aria-[current=page]:text-foreground focus-visible:outline-ring rounded-[6px] text-[13px]/5 focus-visible:outline-2 focus-visible:outline-offset-2"
           >
             {{ $t(`legal.${document.key}.link`) }}

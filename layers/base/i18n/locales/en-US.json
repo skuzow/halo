@@ -21,18 +21,6 @@
     "updated": "Last updated: {date}",
     "translation": "This is a translation. If it differs from the Spanish version, the Spanish one prevails.",
     "index": "On this page",
-    "anchor": "Link to this section",
-    "legalNotice": {
-      "title": "Legal notice",
-      "link": "Legal notice"
-    },
-    "privacy": {
-      "title": "Privacy policy",
-      "link": "Privacy policy"
-    },
-    "terms": {
-      "title": "Terms of use",
-      "link": "Terms of use"
-    }
+    "anchor": "Link to this section"
   }
 }

@@ -12,12 +12,18 @@
   },
   "legal": {
     "legalNotice": {
+      "title": "Legal notice",
+      "link": "Legal notice",
       "description": "Who runs Halo, what it is, where its source code lives and which law applies."
     },
     "privacy": {
+      "title": "Privacy policy",
+      "link": "Privacy policy",
       "description": "What Halo processes about you, why, who else receives it, what it keeps in your browser and your rights."
     },
     "terms": {
+      "title": "Terms of use",
+      "link": "Terms of use",
       "description": "What Halo is, who runs it and the terms for using it."
     }
   }

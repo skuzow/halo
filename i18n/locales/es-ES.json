@@ -12,12 +12,18 @@
   },
   "legal": {
     "legalNotice": {
+      "title": "Aviso legal",
+      "link": "Aviso legal",
       "description": "Quién gestiona Halo, qué es, dónde está su código fuente y qué ley se aplica."
     },
     "privacy": {
+      "title": "Política de privacidad",
+      "link": "Política de privacidad",
       "description": "Qué datos trata Halo sobre ti, para qué, quién más los recibe, qué guarda en tu navegador y tus derechos."
     },
     "terms": {
+      "title": "Términos de uso",
+      "link": "Términos de uso",
       "description": "Qué es Halo, quién lo gestiona y las condiciones para usarlo."
     }
   }

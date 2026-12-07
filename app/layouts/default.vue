@@ -1,10 +1,9 @@
 <script lang="ts" setup>
 const { errorPage = false } = defineProps<{ errorPage?: boolean }>();
 
-const route = useRoute();
-const localePath = useLocalePath();
+const isCurrentPath = useIsCurrentPath();
 
-const isHome = computed(() => !errorPage && route.path === localePath('/'));
+const isHome = computed(() => !errorPage && isCurrentPath('/'));
 </script>
 
 <template>
