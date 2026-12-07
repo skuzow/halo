@@ -38,15 +38,19 @@ const markSection = (id: string) => {
 };
 
 onMounted(() => {
+  const visibleHeadings = new Set<Element>();
+
   const observer = new IntersectionObserver(
     (entries) => {
-      const topmost = entries
-        .filter((entry) => entry.isIntersecting)
-        .sort(
-          (first, second) =>
-            first.boundingClientRect.top - second.boundingClientRect.top
-        )[0];
-      if (topmost) markSection(topmost.target.id);
+      entries.forEach(({ target, isIntersecting }) => {
+        if (isIntersecting) visibleHeadings.add(target);
+        else visibleHeadings.delete(target);
+      });
+      const topmost = [...visibleHeadings].sort(
+        (first, second) =>
+          first.getBoundingClientRect().top - second.getBoundingClientRect().top
+      )[0];
+      if (topmost) markSection(topmost.id);
     },
     { rootMargin: '0px 0px -70% 0px' }
   );

@@ -1,6 +1,6 @@
 ## 1. Qué es Halo y quién lo gestiona
 
-Halo es una herramienta gratuita que convierte una página web o una captura de pantalla en un mockup. La gestiono yo, Alejandro Porras, desde España. En el [Aviso legal](/es/aviso-legal) encontrarás quién soy y cómo contactarme.
+Halo es un sitio web gratuito que todavía está en construcción. Lo gestiono yo, Alejandro Porras, desde España. En el [Aviso legal](/es/aviso-legal) encontrarás quién soy y cómo contactarme.
 
 ## 2. Aceptación de estos términos
 

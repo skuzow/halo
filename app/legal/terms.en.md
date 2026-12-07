@@ -1,6 +1,6 @@
 ## 1. What Halo is and who runs it
 
-Halo is a free tool that turns a web page or a screenshot into a mockup. I, Alejandro Porras, run it from Spain. The [Legal notice](/legal-notice) says who I am and how to contact me.
+Halo is a free website that is still being built. I, Alejandro Porras, run it from Spain. The [Legal notice](/legal-notice) says who I am and how to contact me.
 
 ## 2. Accepting these terms
 

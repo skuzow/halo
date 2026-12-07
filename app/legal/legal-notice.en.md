@@ -6,7 +6,7 @@ Halo is a personal project.
 
 ## 2. What Halo is
 
-Halo is a free tool that turns a web page or a screenshot into a mockup ready to post. You don't need an account to use it.
+Halo is a free website that is still being built. You don't need an account to use it.
 
 ## 3. Source code
 
