@@ -103,7 +103,7 @@ onMounted(() => {
       </header>
 
       <div
-        class="text-prose [&_:is(p,li,td)_a]:text-foreground [&_:is(p,li,td)_a]:decoration-foreground/35 [&_:is(p,li,td)_a:hover]:decoration-foreground [&_li]:marker:text-faint [&_strong]:text-foreground font-sans text-base/[27px] [&_:is(p,li,td)_a]:underline [&_:is(p,li,td)_a]:decoration-1 [&_:is(p,li,td)_a]:underline-offset-4 [&_li]:mb-2 [&_li]:pl-1 [&_ol]:mb-4 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:mb-4 [&_p]:text-pretty [&_strong]:font-semibold [&_ul]:mb-4 [&_ul]:list-disc [&_ul]:pl-5"
+        class="text-prose [&_:is(p,li,td)_a]:text-foreground [&_:is(p,li,td)_a]:decoration-foreground/35 [&_:is(p,li,td)_a:hover]:decoration-foreground [&_li]:marker:text-faint [&_strong]:text-foreground [&_h3]:text-foreground [&_code]:bg-secondary [&_code]:text-foreground font-sans text-base/[27px] [&_:is(p,li,td)_a]:underline [&_:is(p,li,td)_a]:decoration-1 [&_:is(p,li,td)_a]:underline-offset-4 [&_code]:rounded-[7px] [&_code]:px-1.5 [&_code]:py-px [&_code]:font-mono [&_code]:text-[13px]/5 [&_code]:whitespace-nowrap [&_h2+h3]:mt-0 [&_h3]:mt-7 [&_h3]:mb-2 [&_h3]:text-base/6 [&_h3]:font-semibold [&_li]:mb-2 [&_li]:pl-1 [&_ol]:mb-4 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:mb-4 [&_p]:text-pretty [&_strong]:font-semibold [&_ul]:mb-4 [&_ul]:list-disc [&_ul]:pl-5"
       >
         <component :is="current?.body" />
       </div>

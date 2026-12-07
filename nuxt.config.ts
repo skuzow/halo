@@ -14,6 +14,16 @@ const slugifyHeading = (heading: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
 
+const tableColumns = (tokens: { type: string }[], tableOpen: number) => {
+  const rowClose = tokens.findIndex(
+    (token, index) => index > tableOpen && token.type === 'tr_close'
+  );
+
+  return tokens
+    .slice(tableOpen, rowClose)
+    .filter((token) => token.type === 'th_open').length;
+};
+
 export default defineNuxtConfig({
   compatibilityDate: '2026-10-23',
   devtools: { enabled: true },
@@ -40,7 +50,21 @@ export default defineNuxtConfig({
             /* why: unplugin-vue-markdown exports each frontmatter key, so pages import the section list as `sections` */
             state.env.frontmatter = { ...state.env.frontmatter, sections };
 
+            let sectionTitle = '';
+
             state.tokens.forEach((token, index) => {
+              if (token.type === 'table_open' || token.type === 'table_close') {
+                token.tag = 'LegalTable';
+              }
+              if (token.type === 'table_open') {
+                token.attrSet('caption', sectionTitle);
+                token.attrSet(
+                  ':columns',
+                  String(tableColumns(state.tokens, index))
+                );
+              }
+              if (token.type === 'th_open') token.attrSet('scope', 'col');
+
               const inline = state.tokens[index + 1];
               if (token.type !== 'heading_open' || !inline) return;
 
@@ -58,6 +82,7 @@ export default defineNuxtConfig({
                 .map((child) => child.content)
                 .join('');
               sections.push({ number: paddedNumber, title, id });
+              sectionTitle = title;
 
               token.tag = 'LegalHeading';
               token.attrSet('number', paddedNumber);
