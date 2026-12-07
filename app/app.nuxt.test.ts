@@ -67,6 +67,16 @@ describe('app', () => {
     }
   );
 
+  it.each(['/', '/es'])(
+    'keeps the plain header with only the logo on %s',
+    async (route) => {
+      const app = await mountApp(route);
+
+      expect(app.find('header').classes()).not.toContain('border-b');
+      expect(app.findAll('header a')).toHaveLength(1);
+    }
+  );
+
   it.each([
     ['/', 'Halo on GitHub'],
     ['/es', 'Halo en GitHub']
