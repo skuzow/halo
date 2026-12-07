@@ -1,0 +1,45 @@
+# Halo
+
+A tool that turns a web page or a screenshot into a post-ready **Mockup**: the person gives a **Source**, styles the **Mockup** in the editor and **Exports** it.
+
+## Language
+
+**Mockup**:
+The picture Halo makes: a **Shot** set in a **Frame** on a **Backdrop**, at one **Canvas** size.
+_Avoid_: image, render, post
+
+**Source**:
+What a **Mockup** starts from: either a web address the person pastes or a screenshot they upload.
+_Avoid_: input
+
+**Capture**:
+Halo's server opening a pasted web address and taking a screenshot of it, which becomes the **Shot**.
+_Avoid_: scrape, fetch
+
+**Shot**:
+The screenshot shown inside the **Frame**, whether it was captured or uploaded.
+_Avoid_: screenshot (for the one in the Mockup), preview
+
+**Frame**:
+The window drawn around the **Shot**: Dark or Light (both browser windows with an address bar) or Plain.
+_Avoid_: chrome, window, device
+
+**Backdrop**:
+The background painted behind the **Frame**, in one **Style**: Glow, Mesh, Blur, Solid or None.
+_Avoid_: background, wallpaper
+
+**Palette**:
+The colours read from the **Shot**. Each of them is a **Swatch**.
+_Avoid_: colours, theme
+
+**Accent**:
+The **Swatch** the person picked. It tints the **Backdrop** and the editor's controls.
+_Avoid_: primary, brand colour
+
+**Canvas**:
+The **Mockup**'s size: OG, 16:9, 1:1 or 4:5.
+_Avoid_: aspect, format
+
+**Export**:
+Downloading or copying a **Mockup** as PNG, JPEG or WebP, at 1×, 2× or 3×.
+_Avoid_: save, render
