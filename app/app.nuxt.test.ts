@@ -1,5 +1,5 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime';
-import { DOMWrapper } from '@vue/test-utils';
+import { DOMWrapper, flushPromises } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from './app.vue';
 import { script as colorModeScript } from '#build/color-mode-options.mjs';
@@ -38,6 +38,27 @@ const themeItem = (name: string) =>
   new DOMWrapper(
     document.querySelector<HTMLElement>(`footer button[aria-label="${name}"]`)
   );
+
+const languageSwitch = () =>
+  new DOMWrapper(
+    document.querySelector<HTMLElement>(
+      'footer button[aria-haspopup="menu"][aria-label^="Lang"], footer button[aria-haspopup="menu"][aria-label^="Idioma"]'
+    )
+  );
+
+const openLanguageMenu = async () => {
+  (languageSwitch().element as HTMLElement).focus();
+  await languageSwitch().trigger('keydown', { key: 'Enter' });
+  await flushPromises();
+};
+
+const languageItems = () =>
+  [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].map(
+    (item) => new DOMWrapper(item)
+  );
+
+const languageItem = (name: string) =>
+  languageItems().find((item) => item.text().includes(name))!;
 
 afterEach(() => {
   useColorMode().preference = 'system';
@@ -151,5 +172,75 @@ describe('app', () => {
 
     expect($i18n.locale.value).toBe(code);
     expect($i18n.localeProperties.value.language).toBe(language);
+  });
+
+  it.each([
+    ['/', 'Language: English'],
+    ['/es', 'Idioma: Español']
+  ])('names the language switch on %s', async (route, name) => {
+    await mountApp(route);
+
+    expect(languageSwitch().attributes('aria-label')).toBe(name);
+  });
+
+  it('lists each language in its own name, lang and code', async () => {
+    await mountApp('/');
+    await openLanguageMenu();
+
+    const items = languageItems();
+
+    expect(items.map((item) => item.find('[lang]').attributes('lang'))).toEqual(
+      ['en', 'es']
+    );
+    expect(items.map((item) => item.text())).toEqual([
+      'EnglishEN',
+      'EspañolES'
+    ]);
+    expect(languageItem('English').attributes('aria-checked')).toBe('true');
+  });
+
+  it.each([
+    ['/', 'Español', '/es', 'es'],
+    ['/es', 'English', '/', 'en']
+  ])(
+    'switches %s to %s at %s and remembers it in the i18n_redirected cookie',
+    async (route, name, target, code) => {
+      await mountApp(route);
+      await openLanguageMenu();
+
+      await languageItem(name).trigger('click');
+
+      await vi.waitFor(() => expect(useRoute().path).toBe(target));
+      expect(useNuxtApp().$i18n.locale.value).toBe(code);
+      expect(useCookie('i18n_redirected').value).toBe(code);
+      expect(localStorage.length).toBe(0);
+    }
+  );
+
+  it('moves with the arrow keys, chooses with Enter', async () => {
+    await mountApp('/');
+    await openLanguageMenu();
+
+    expect(document.activeElement).toBe(languageItem('English').element);
+
+    await languageItem('English').trigger('keydown', { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(languageItem('Español').element);
+
+    await languageItem('Español').trigger('keydown', { key: 'Enter' });
+
+    await vi.waitFor(() => expect(useRoute().path).toBe('/es'));
+  });
+
+  it('closes with Esc and returns focus to the trigger', async () => {
+    await mountApp('/');
+    await openLanguageMenu();
+
+    await languageItem('English').trigger('keydown', { key: 'Escape' });
+    await flushPromises();
+
+    await vi.waitFor(() => {
+      expect(languageItems()).toHaveLength(0);
+      expect(document.activeElement).toBe(languageSwitch().element);
+    });
   });
 });

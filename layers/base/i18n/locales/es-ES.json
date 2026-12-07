@@ -11,5 +11,8 @@
     "system": "Tema del sistema",
     "light": "Tema claro",
     "dark": "Tema oscuro"
+  },
+  "language": {
+    "label": "Idioma"
   }
 }

@@ -13,6 +13,7 @@ const year = new Date().getFullYear();
           </span>
         </div>
         <div class="flex flex-wrap items-center gap-2">
+          <LanguageSwitch />
           <ThemeSwitch />
           <UiButton as-child variant="ghost" size="icon-sm">
             <a
