@@ -1,26 +1,33 @@
 <script lang="ts" setup>
-import type { LegalDocumentLocale } from '../../types/legal';
+import type { LegalDocumentVersion } from '../../types/legal';
 
-const { title, updated, content } = defineProps<{
-  title: string;
+const { documentKey, updated, versions } = defineProps<{
+  documentKey: string;
   updated: string;
-  content: Record<string, LegalDocumentLocale>;
+  versions: Record<string, LegalDocumentVersion>;
 }>();
 
-const { locale } = useI18n();
-const route = useRoute();
-const localePath = useLocalePath();
+const { legal } = useAppConfig();
+const { locale, t } = useI18n();
+const isCurrentPath = useIsCurrentPath();
 
 const titleId = useId();
 
-const current = computed(() => content[locale.value]);
-const sections = computed(() => current.value?.sections ?? []);
+const title = computed(() => t(`legal.${documentKey}.title`));
+
+useSeoMeta({
+  title,
+  description: () => t(`legal.${documentKey}.description`)
+});
+
+const version = computed(() => versions[locale.value]);
+const sections = computed(() => version.value?.sections ?? []);
 
 const documents = computed(() =>
-  legalDocuments.map(({ to, key }) => ({
+  legal.documents.map(({ to, key }) => ({
     to,
     key,
-    current: route.path === localePath(to)
+    current: isCurrentPath(to)
   }))
 );
 
@@ -55,7 +62,7 @@ onMounted(() => {
 
 <template>
   <div
-    class="mx-auto box-border grid max-w-[1200px] grid-cols-[minmax(0,640px)] justify-center px-6 pt-8 pb-24 min-[1100px]:grid-cols-[minmax(0,1fr)_minmax(0,640px)_minmax(0,1fr)] min-[1100px]:gap-x-12 min-[1100px]:pt-12"
+    class="site-container grid grid-cols-[minmax(0,640px)] justify-center pt-8 pb-24 min-[1100px]:grid-cols-[minmax(0,1fr)_minmax(0,640px)_minmax(0,1fr)] min-[1100px]:gap-x-12 min-[1100px]:pt-12"
   >
     <article :aria-labelledby="titleId" class="min-[1100px]:col-start-2">
       <nav :aria-label="$t('legal.documents')">
@@ -75,10 +82,7 @@ onMounted(() => {
       </nav>
 
       <header class="mb-2 grid gap-3">
-        <h1
-          :id="titleId"
-          class="font-heading text-foreground text-[44px]/12 font-[650] tracking-[-0.035em] text-balance"
-        >
+        <h1 :id="titleId" class="text-page-title text-foreground">
           {{ title }}
         </h1>
         <i18n-t
@@ -95,7 +99,7 @@ onMounted(() => {
           </template>
         </i18n-t>
         <p
-          v-if="locale !== 'es'"
+          v-if="locale !== legal.bindingLocale"
           class="bg-secondary/60 text-muted-foreground mt-3 rounded-md px-4 py-3 text-sm/[22px] shadow-[inset_0_0_0_1px_var(--border)]"
         >
           {{ $t('legal.translation') }}
@@ -105,7 +109,7 @@ onMounted(() => {
       <div
         class="text-prose [&_:is(p,li,td)_a]:text-foreground [&_:is(p,li,td)_a]:decoration-foreground/35 [&_:is(p,li,td)_a:hover]:decoration-foreground [&_li]:marker:text-faint [&_strong]:text-foreground [&_h3]:text-foreground [&_code]:bg-secondary [&_code]:text-foreground font-sans text-base/[27px] [&_:is(p,li,td)_a]:underline [&_:is(p,li,td)_a]:decoration-1 [&_:is(p,li,td)_a]:underline-offset-4 [&_code]:rounded-[7px] [&_code]:px-1.5 [&_code]:py-px [&_code]:font-mono [&_code]:text-[13px]/5 [&_code]:whitespace-nowrap [&_h2+h3]:mt-0 [&_h3]:mt-7 [&_h3]:mb-2 [&_h3]:text-base/6 [&_h3]:font-semibold [&_li]:mb-2 [&_li]:pl-1 [&_ol]:mb-4 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:mb-4 [&_p]:text-pretty [&_strong]:font-semibold [&_ul]:mb-4 [&_ul]:list-disc [&_ul]:pl-5"
       >
-        <component :is="current?.body" />
+        <component :is="version?.default" />
       </div>
     </article>
 

@@ -224,3 +224,19 @@
     @apply bg-background text-foreground font-sans antialiased;
   }
 }
+
+@utility site-container {
+  margin-inline: auto;
+  box-sizing: border-box;
+  max-width: 1200px;
+  padding-inline: --spacing(6);
+}
+
+@utility text-page-title {
+  font-family: var(--font-heading);
+  font-size: 44px;
+  line-height: 48px;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}

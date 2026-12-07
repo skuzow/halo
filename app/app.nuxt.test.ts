@@ -165,7 +165,7 @@ describe('app', () => {
     expect(document.activeElement).toBe(themeItem('Light theme').element);
   });
 
-  describe('legal notice', () => {
+  describe('legal pages', () => {
     const translationNote =
       'This is a translation. If it differs from the Spanish version, the Spanish one prevails.';
 
@@ -175,56 +175,252 @@ describe('app', () => {
         heading.textContent?.trim()
       ]);
 
-    it.each([
-      [
-        '/legal-notice',
-        'Legal notice',
-        [
-          ['who-runs-halo', '01Who runs Halo'],
-          ['what-halo-is', '02What Halo is'],
-          ['source-code', '03Source code'],
-          ['applicable-law', '04Applicable law']
-        ]
-      ],
-      [
-        '/es/aviso-legal',
-        'Aviso legal',
-        [
-          ['quien-gestiona-halo', '01Quién gestiona Halo'],
-          ['que-es-halo', '02Qué es Halo'],
-          ['codigo-fuente', '03Código fuente'],
-          ['ley-aplicable', '04Ley aplicable']
-        ]
-      ]
-    ])(
-      'renders %s with its title and numbered sections',
-      async (route, title, sections) => {
-        const app = await mountApp(route);
+    const linkNamed = (selector: string, label: string) =>
+      links(selector).find((anchor) => anchor.text() === label);
 
-        expect(app.find('main h1').text()).toBe(title);
-        expect(sectionHeadings()).toEqual(sections);
+    const english = {
+      home: '/',
+      open: 'Open Halo',
+      switcher: 'Legal documents',
+      translated: true
+    };
+
+    const spanish = {
+      home: '/es',
+      open: 'Abrir Halo',
+      switcher: 'Documentos legales',
+      translated: false
+    };
+
+    describe.each([
+      {
+        name: 'legal notice',
+        versions: [
+          {
+            ...english,
+            route: '/legal-notice',
+            title: 'Legal notice',
+            description:
+              'Who runs Halo, what it is, where its source code lives and which law applies.',
+            sections: [
+              ['who-runs-halo', '01Who runs Halo'],
+              ['what-halo-is', '02What Halo is'],
+              ['source-code', '03Source code'],
+              ['applicable-law', '04Applicable law']
+            ]
+          },
+          {
+            ...spanish,
+            route: '/es/aviso-legal',
+            title: 'Aviso legal',
+            description:
+              'Quién gestiona Halo, qué es, dónde está su código fuente y qué ley se aplica.',
+            sections: [
+              ['quien-gestiona-halo', '01Quién gestiona Halo'],
+              ['que-es-halo', '02Qué es Halo'],
+              ['codigo-fuente', '03Código fuente'],
+              ['ley-aplicable', '04Ley aplicable']
+            ]
+          }
+        ]
+      },
+      {
+        name: 'privacy policy',
+        versions: [
+          {
+            ...english,
+            route: '/privacy',
+            title: 'Privacy policy',
+            description:
+              'What Halo processes about you, why, who else receives it, what it keeps in your browser and your rights.',
+            sections: [
+              ['who-i-am', '01Who I am'],
+              ['what-i-process-and-why', '02What I process and why'],
+              ['legal-bases', '03Legal bases'],
+              ['cookies-and-browser-storage', '04Cookies and browser storage'],
+              ['who-else-receives-data', '05Who else receives data'],
+              ['how-long-i-keep-it', '06How long I keep it'],
+              ['your-rights', '07Your rights'],
+              ['changes', '08Changes']
+            ]
+          },
+          {
+            ...spanish,
+            route: '/es/privacidad',
+            title: 'Política de privacidad',
+            description:
+              'Qué datos trata Halo sobre ti, para qué, quién más los recibe, qué guarda en tu navegador y tus derechos.',
+            sections: [
+              ['quien-soy', '01Quién soy'],
+              ['que-datos-trato-y-para-que', '02Qué datos trato y para qué'],
+              ['bases-legales', '03Bases legales'],
+              [
+                'cookies-y-almacenamiento-del-navegador',
+                '04Cookies y almacenamiento del navegador'
+              ],
+              ['quien-mas-recibe-datos', '05Quién más recibe datos'],
+              ['cuanto-tiempo-los-conservo', '06Cuánto tiempo los conservo'],
+              ['tus-derechos', '07Tus derechos'],
+              ['cambios', '08Cambios']
+            ]
+          }
+        ]
+      },
+      {
+        name: 'terms of use',
+        versions: [
+          {
+            ...english,
+            route: '/terms',
+            title: 'Terms of use',
+            description:
+              'What Halo is, who runs it and the terms for using it.',
+            sections: [
+              [
+                'what-halo-is-and-who-runs-it',
+                '01What Halo is and who runs it'
+              ],
+              ['accepting-these-terms', '02Accepting these terms'],
+              ['no-guarantees', '03No guarantees'],
+              ['changes', '04Changes'],
+              ['law-and-courts', '05Law and courts']
+            ]
+          },
+          {
+            ...spanish,
+            route: '/es/terminos',
+            title: 'Términos de uso',
+            description:
+              'Qué es Halo, quién lo gestiona y las condiciones para usarlo.',
+            sections: [
+              [
+                'que-es-halo-y-quien-lo-gestiona',
+                '01Qué es Halo y quién lo gestiona'
+              ],
+              [
+                'aceptacion-de-estos-terminos',
+                '02Aceptación de estos términos'
+              ],
+              ['sin-garantias', '03Sin garantías'],
+              ['cambios', '04Cambios'],
+              ['ley-y-tribunales', '05Ley y tribunales']
+            ]
+          }
+        ]
       }
-    );
+    ])('$name', ({ versions }) => {
+      const [englishVersion, spanishVersion] = versions;
 
-    it('renders the same number of sections in English and Spanish', async () => {
-      await mountApp('/legal-notice');
-      const english = sectionHeadings().length;
-      mounted?.unmount();
-      document.body.innerHTML = '';
+      it.each(versions)(
+        'renders $route with its title and numbered sections',
+        async ({ route, title, sections }) => {
+          const app = await mountApp(route);
 
-      await mountApp('/es/aviso-legal');
+          expect(app.find('main h1').text()).toBe(title);
+          expect(sectionHeadings()).toEqual(sections);
+        }
+      );
 
-      expect(english).toBeGreaterThan(0);
-      expect(sectionHeadings()).toHaveLength(english);
-    });
+      it.each(versions)(
+        'shows the bordered header with $open linking to $home on $route',
+        async ({ route, open, home }) => {
+          const app = await mountApp(route);
 
-    it.each([
-      ['/legal-notice', true],
-      ['/es/aviso-legal', false]
-    ])('shows the translation note on %s: %s', async (route, shown) => {
-      const app = await mountApp(route);
+          const header = app.find('header');
 
-      expect(app.find('main').text().includes(translationNote)).toBe(shown);
+          expect(header.classes()).toContain('border-b');
+          expect(linkNamed('header a', open)?.attributes('href')).toBe(home);
+          expect(app.find('footer').exists()).toBe(true);
+        }
+      );
+
+      it('renders the same number of sections in English and Spanish', async () => {
+        await mountApp(englishVersion!.route);
+        const englishSections = sectionHeadings().length;
+        mounted?.unmount();
+        document.body.innerHTML = '';
+
+        await mountApp(spanishVersion!.route);
+
+        expect(englishSections).toBeGreaterThan(0);
+        expect(sectionHeadings()).toHaveLength(englishSections);
+      });
+
+      it.each(versions)(
+        'shows the translation note on $route: $translated',
+        async ({ route, translated }) => {
+          const app = await mountApp(route);
+
+          expect(app.find('main').text().includes(translationNote)).toBe(
+            translated
+          );
+        }
+      );
+
+      it.each(versions)(
+        'sets the page title and description on $route',
+        async ({ route, title, description }) => {
+          await mountApp(route);
+
+          await vi.waitFor(() => {
+            expect(document.title).toContain(title);
+            expect(
+              document
+                .querySelector('meta[name="description"]')
+                ?.getAttribute('content')
+            ).toBe(description);
+          });
+        }
+      );
+
+      it.each([
+        [englishVersion!.route, 'Español', spanishVersion!.route],
+        [spanishVersion!.route, 'English', englishVersion!.route]
+      ])(
+        'moves %s to %s at %s with the language switch',
+        async (route, name, target) => {
+          await mountApp(route);
+          await openLanguageMenu();
+
+          await languageItem(name).trigger('click');
+
+          await vi.waitFor(() => expect(useRoute().path).toBe(target));
+        }
+      );
+
+      it.each(versions)(
+        'marks $title as current in the footer and the switcher on $route',
+        async ({ route, title, switcher }) => {
+          await mountApp(route);
+
+          const switcherLinks = `main nav[aria-label="${switcher}"] a`;
+
+          for (const link of [
+            linkNamed('footer nav a', title),
+            linkNamed(switcherLinks, title)
+          ]) {
+            expect(link?.attributes('href')).toBe(route);
+            expect(link?.attributes('aria-current')).toBe('page');
+          }
+          expect(
+            links(switcherLinks)
+              .filter((link) => link.attributes('aria-current'))
+              .map((link) => link.text())
+          ).toEqual([title]);
+        }
+      );
+
+      it.each(versions)(
+        'links the footer on $home to the $title at $route',
+        async ({ home, title, route }) => {
+          await mountApp(home);
+
+          const link = linkNamed('footer nav a', title);
+
+          expect(link?.attributes('href')).toBe(route);
+          expect(link?.attributes('aria-current')).toBeUndefined();
+        }
+      );
     });
 
     it.each([
@@ -290,190 +486,24 @@ describe('app', () => {
       expect(entry.attributes('aria-current')).toBe('location');
     });
 
-    it.each([
-      [
-        '/legal-notice',
-        'Legal notice',
-        'Who runs Halo, what it is, where its source code lives and which law applies.'
-      ],
-      [
-        '/es/aviso-legal',
-        'Aviso legal',
-        'Quién gestiona Halo, qué es, dónde está su código fuente y qué ley se aplica.'
-      ]
-    ])(
-      'sets the page title and description on %s',
-      async (route, title, description) => {
-        await mountApp(route);
+    const scrollableTable = (caption: string) => {
+      const table = [
+        ...document.querySelectorAll<HTMLTableElement>('main table')
+      ].find((candidate) => candidate.caption?.textContent?.trim() === caption);
+      const region = table?.closest('[role="region"][tabindex="0"]');
+      const regionName = document.getElementById(
+        region?.getAttribute('aria-labelledby') ?? ''
+      );
 
-        await vi.waitFor(() => {
-          expect(document.title).toContain(title);
-          expect(
-            document
-              .querySelector('meta[name="description"]')
-              ?.getAttribute('content')
-          ).toBe(description);
-        });
-      }
-    );
-
-    it.each([
-      ['/legal-notice', 'Español', '/es/aviso-legal'],
-      ['/es/aviso-legal', 'English', '/legal-notice']
-    ])(
-      'moves %s to %s at %s with the language switch',
-      async (route, name, target) => {
-        await mountApp(route);
-        await openLanguageMenu();
-
-        await languageItem(name).trigger('click');
-
-        await vi.waitFor(() => expect(useRoute().path).toBe(target));
-      }
-    );
-
-    it.each([
-      ['/', 'Legal notice', '/legal-notice', undefined],
-      ['/es', 'Aviso legal', '/es/aviso-legal', undefined],
-      ['/legal-notice', 'Legal notice', '/legal-notice', 'page'],
-      ['/es/aviso-legal', 'Aviso legal', '/es/aviso-legal', 'page']
-    ])(
-      'links the footer on %s to the %s at %s',
-      async (route, label, href, current) => {
-        await mountApp(route);
-
-        const link = links('footer nav a').find(
-          (anchor) => anchor.text() === label
-        );
-
-        expect(link?.attributes('href')).toBe(href);
-        expect(link?.attributes('aria-current')).toBe(current);
-      }
-    );
-  });
-
-  describe('privacy policy', () => {
-    const translationNote =
-      'This is a translation. If it differs from the Spanish version, the Spanish one prevails.';
-
-    const sectionHeadings = () =>
-      [...document.querySelectorAll('main h2[id]')].map((heading) => [
-        heading.id,
-        heading.textContent?.trim()
-      ]);
-
-    it.each([
-      [
-        '/privacy',
-        'Privacy policy',
-        [
-          ['who-i-am', '01Who I am'],
-          ['what-i-process-and-why', '02What I process and why'],
-          ['legal-bases', '03Legal bases'],
-          ['cookies-and-browser-storage', '04Cookies and browser storage'],
-          ['who-else-receives-data', '05Who else receives data'],
-          ['how-long-i-keep-it', '06How long I keep it'],
-          ['your-rights', '07Your rights'],
-          ['changes', '08Changes']
-        ]
-      ],
-      [
-        '/es/privacidad',
-        'Política de privacidad',
-        [
-          ['quien-soy', '01Quién soy'],
-          ['que-datos-trato-y-para-que', '02Qué datos trato y para qué'],
-          ['bases-legales', '03Bases legales'],
-          [
-            'cookies-y-almacenamiento-del-navegador',
-            '04Cookies y almacenamiento del navegador'
-          ],
-          ['quien-mas-recibe-datos', '05Quién más recibe datos'],
-          ['cuanto-tiempo-los-conservo', '06Cuánto tiempo los conservo'],
-          ['tus-derechos', '07Tus derechos'],
-          ['cambios', '08Cambios']
-        ]
-      ]
-    ])(
-      'renders %s with its title and numbered sections',
-      async (route, title, sections) => {
-        const app = await mountApp(route);
-
-        expect(app.find('main h1').text()).toBe(title);
-        expect(sectionHeadings()).toEqual(sections);
-      }
-    );
-
-    it('renders the same number of sections in English and Spanish', async () => {
-      await mountApp('/privacy');
-      const english = sectionHeadings().length;
-      mounted?.unmount();
-      document.body.innerHTML = '';
-
-      await mountApp('/es/privacidad');
-
-      expect(english).toBeGreaterThan(0);
-      expect(sectionHeadings()).toHaveLength(english);
-    });
-
-    it.each([
-      ['/privacy', true],
-      ['/es/privacidad', false]
-    ])('shows the translation note on %s: %s', async (route, shown) => {
-      const app = await mountApp(route);
-
-      expect(app.find('main').text().includes(translationNote)).toBe(shown);
-    });
-
-    it.each([
-      [
-        '/privacy',
-        'Privacy policy',
-        'What Halo processes about you, why, who else receives it, what it keeps in your browser and your rights.'
-      ],
-      [
-        '/es/privacidad',
-        'Política de privacidad',
-        'Qué datos trata Halo sobre ti, para qué, quién más los recibe, qué guarda en tu navegador y tus derechos.'
-      ]
-    ])(
-      'sets the page title and description on %s',
-      async (route, title, description) => {
-        await mountApp(route);
-
-        await vi.waitFor(() => {
-          expect(document.title).toContain(title);
-          expect(
-            document
-              .querySelector('meta[name="description"]')
-              ?.getAttribute('content')
-          ).toBe(description);
-        });
-      }
-    );
-
-    it.each([
-      ['/privacy', 'Español', '/es/privacidad'],
-      ['/es/privacidad', 'English', '/privacy']
-    ])(
-      'moves %s to %s at %s with the language switch',
-      async (route, name, target) => {
-        await mountApp(route);
-        await openLanguageMenu();
-
-        await languageItem(name).trigger('click');
-
-        await vi.waitFor(() => expect(useRoute().path).toBe(target));
-      }
-    );
+      return regionName === table?.caption ? table : undefined;
+    };
 
     const tableRows = (caption: string) =>
-      [
-        ...document.querySelectorAll(
-          `main [role="region"][aria-label="${caption}"][tabindex="0"] tbody tr`
-        )
-      ].map((row) =>
-        [...row.querySelectorAll('td')].map((cell) => cell.textContent?.trim())
+      [...(scrollableTable(caption)?.querySelectorAll('tbody tr') ?? [])].map(
+        (row) =>
+          [...row.querySelectorAll('td')].map((cell) =>
+            cell.textContent?.trim()
+          )
       );
 
     it.each([
@@ -556,195 +586,6 @@ describe('app', () => {
             safeguard
           ])
         ).toEqual(recipients);
-      }
-    );
-
-    it.each([
-      ['/privacy', 'Privacy policy', '/privacy'],
-      ['/es/privacidad', 'Política de privacidad', '/es/privacidad']
-    ])(
-      'links the footer and the switcher on %s to the %s as current',
-      async (route, label, href) => {
-        await mountApp(route);
-
-        const current = (selector: string) =>
-          links(selector).find((anchor) => anchor.text() === label);
-
-        for (const link of [
-          current('footer nav a'),
-          current('main nav a[aria-current]')
-        ]) {
-          expect(link?.attributes('href')).toBe(href);
-          expect(link?.attributes('aria-current')).toBe('page');
-        }
-      }
-    );
-
-    it.each([
-      ['/', 'Privacy policy', '/privacy'],
-      ['/es', 'Política de privacidad', '/es/privacidad']
-    ])('links the footer on %s to the %s at %s', async (route, label, href) => {
-      await mountApp(route);
-
-      const link = links('footer nav a').find(
-        (anchor) => anchor.text() === label
-      );
-
-      expect(link?.attributes('href')).toBe(href);
-      expect(link?.attributes('aria-current')).toBeUndefined();
-    });
-  });
-
-  describe('terms of use', () => {
-    const translationNote =
-      'This is a translation. If it differs from the Spanish version, the Spanish one prevails.';
-
-    const sectionHeadings = () =>
-      [...document.querySelectorAll('main h2[id]')].map((heading) => [
-        heading.id,
-        heading.textContent?.trim()
-      ]);
-
-    it.each([
-      [
-        '/terms',
-        'Terms of use',
-        [
-          ['what-halo-is-and-who-runs-it', '01What Halo is and who runs it'],
-          ['accepting-these-terms', '02Accepting these terms'],
-          ['no-guarantees', '03No guarantees'],
-          ['changes', '04Changes'],
-          ['law-and-courts', '05Law and courts']
-        ]
-      ],
-      [
-        '/es/terminos',
-        'Términos de uso',
-        [
-          [
-            'que-es-halo-y-quien-lo-gestiona',
-            '01Qué es Halo y quién lo gestiona'
-          ],
-          ['aceptacion-de-estos-terminos', '02Aceptación de estos términos'],
-          ['sin-garantias', '03Sin garantías'],
-          ['cambios', '04Cambios'],
-          ['ley-y-tribunales', '05Ley y tribunales']
-        ]
-      ]
-    ])(
-      'renders %s with its title and numbered sections',
-      async (route, title, sections) => {
-        const app = await mountApp(route);
-
-        expect(app.find('main h1').text()).toBe(title);
-        expect(sectionHeadings()).toEqual(sections);
-      }
-    );
-
-    it('renders the same number of sections in English and Spanish', async () => {
-      await mountApp('/terms');
-      const english = sectionHeadings().length;
-      mounted?.unmount();
-      document.body.innerHTML = '';
-
-      await mountApp('/es/terminos');
-
-      expect(english).toBeGreaterThan(0);
-      expect(sectionHeadings()).toHaveLength(english);
-    });
-
-    it.each([
-      ['/terms', true],
-      ['/es/terminos', false]
-    ])('shows the translation note on %s: %s', async (route, shown) => {
-      const app = await mountApp(route);
-
-      expect(app.find('main').text().includes(translationNote)).toBe(shown);
-    });
-
-    it.each([
-      [
-        '/terms',
-        'Terms of use',
-        'What Halo is, who runs it and the terms for using it.'
-      ],
-      [
-        '/es/terminos',
-        'Términos de uso',
-        'Qué es Halo, quién lo gestiona y las condiciones para usarlo.'
-      ]
-    ])(
-      'sets the page title and description on %s',
-      async (route, title, description) => {
-        await mountApp(route);
-
-        await vi.waitFor(() => {
-          expect(document.title).toContain(title);
-          expect(
-            document
-              .querySelector('meta[name="description"]')
-              ?.getAttribute('content')
-          ).toBe(description);
-        });
-      }
-    );
-
-    it.each([
-      ['/', 'footer nav a', 'Terms of use', '/terms', undefined],
-      ['/es', 'footer nav a', 'Términos de uso', '/es/terminos', undefined],
-      ['/terms', 'footer nav a', 'Terms of use', '/terms', 'page'],
-      [
-        '/es/terminos',
-        'footer nav a',
-        'Términos de uso',
-        '/es/terminos',
-        'page'
-      ],
-      [
-        '/legal-notice',
-        'main nav[aria-label="Legal documents"] a',
-        'Terms of use',
-        '/terms',
-        undefined
-      ],
-      [
-        '/terms',
-        'main nav[aria-label="Legal documents"] a',
-        'Terms of use',
-        '/terms',
-        'page'
-      ],
-      [
-        '/es/terminos',
-        'main nav[aria-label="Documentos legales"] a',
-        'Términos de uso',
-        '/es/terminos',
-        'page'
-      ]
-    ])(
-      'links %s through %s to the %s at %s',
-      async (route, selector, label, href, current) => {
-        await mountApp(route);
-
-        const link = links(selector).find((anchor) => anchor.text() === label);
-
-        expect(link?.attributes('href')).toBe(href);
-        expect(link?.attributes('aria-current')).toBe(current);
-      }
-    );
-
-    it.each([
-      ['/terms', 'Español', '/es/terminos'],
-      ['/es/terminos', 'English', '/terms']
-    ])(
-      'moves %s to %s at %s with the language switch',
-      async (route, name, target) => {
-        await mountApp(route);
-        await openLanguageMenu();
-
-        await languageItem(name).trigger('click');
-
-        await vi.waitFor(() => expect(useRoute().path).toBe(target));
       }
     );
   });

@@ -13,7 +13,7 @@ const languages = computed(() =>
   }))
 );
 
-const current = computed(
+const currentLanguage = computed(
   () =>
     languages.value.find((language) => language.code === locale.value) ??
     languages.value[0]!
@@ -34,10 +34,10 @@ const chooseLanguage = async (code: AcceptableValue) => {
         variant="outline"
         size="sm"
         class="group"
-        :aria-label="`${$t('language.label')}: ${current.name}`"
+        :aria-label="`${$t('language.label')}: ${currentLanguage.name}`"
       >
         <Languages />
-        {{ current.name }}
+        {{ currentLanguage.name }}
         <ChevronDown
           class="transition-transform duration-150 ease-[cubic-bezier(.2,0,0,1)] group-data-[state=open]:rotate-180 motion-reduce:transition-none"
         />

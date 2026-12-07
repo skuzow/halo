@@ -4,9 +4,7 @@ const { bordered = false } = defineProps<{ bordered?: boolean }>();
 
 <template>
   <header :class="{ 'border-border border-b': bordered }">
-    <div
-      class="mx-auto box-border flex min-h-16 max-w-[1200px] items-center gap-6 px-6"
-    >
+    <div class="site-container flex min-h-16 items-center gap-6">
       <SiteLogo />
       <nav
         v-if="bordered"

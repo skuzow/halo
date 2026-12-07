@@ -6,7 +6,12 @@ export interface LegalSection {
   id: string;
 }
 
-export interface LegalDocumentLocale {
-  body: Component;
+export interface LegalDocumentVersion {
+  default: Component;
   sections: LegalSection[];
+}
+
+export interface LegalDocumentLink {
+  to: string;
+  key: string;
 }

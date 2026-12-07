@@ -18,15 +18,13 @@ useSeoMeta({
   <NuxtRouteAnnouncer />
   <NuxtLayout error-page>
     <section
-      class="mx-auto box-border flex max-w-[1200px] flex-col items-center gap-6 px-6 py-24 text-center"
+      class="site-container flex flex-col items-center gap-6 py-24 text-center"
     >
       <p class="text-faint font-mono text-xs/4 font-medium tracking-[.06em]">
         {{ error.status }}
       </p>
       <div class="flex flex-col items-center gap-3">
-        <h1
-          class="font-heading text-foreground text-[44px]/12 font-[650] tracking-[-0.035em] text-balance"
-        >
+        <h1 class="text-page-title text-foreground">
           {{ $t(`error.${variant}.title`) }}
         </h1>
         <p class="text-muted-foreground max-w-md text-[17px]/[26px]">
