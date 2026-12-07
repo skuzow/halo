@@ -29,6 +29,10 @@
     "privacy": {
       "title": "Privacy policy",
       "link": "Privacy policy"
+    },
+    "terms": {
+      "title": "Terms of use",
+      "link": "Terms of use"
     }
   }
 }

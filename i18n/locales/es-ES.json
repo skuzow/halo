@@ -16,6 +16,9 @@
     },
     "privacy": {
       "description": "Qué datos trata Halo sobre ti, para qué, quién más los recibe, qué guarda en tu navegador y tus derechos."
+    },
+    "terms": {
+      "description": "Qué es Halo, quién lo gestiona y las condiciones para usarlo."
     }
   }
 }

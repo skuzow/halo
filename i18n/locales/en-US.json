@@ -16,6 +16,9 @@
     },
     "privacy": {
       "description": "What Halo processes about you, why, who else receives it, what it keeps in your browser and your rights."
+    },
+    "terms": {
+      "description": "What Halo is, who runs it and the terms for using it."
     }
   }
 }
