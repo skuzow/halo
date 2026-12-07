@@ -13,6 +13,9 @@
     "light": "Tema claro",
     "dark": "Tema oscuro"
   },
+  "language": {
+    "label": "Idioma"
+  },
   "legal": {
     "documents": "Documentos legales",
     "updated": "Última actualización: {date}",
