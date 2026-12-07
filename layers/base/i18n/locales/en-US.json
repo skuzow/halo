@@ -25,6 +25,10 @@
     "legalNotice": {
       "title": "Legal notice",
       "link": "Legal notice"
+    },
+    "terms": {
+      "title": "Terms of use",
+      "link": "Terms of use"
     }
   }
 }

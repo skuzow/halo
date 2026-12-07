@@ -352,6 +352,160 @@ describe('app', () => {
     );
   });
 
+  describe('terms of use', () => {
+    const translationNote =
+      'This is a translation. If it differs from the Spanish version, the Spanish one prevails.';
+
+    const sectionHeadings = () =>
+      [...document.querySelectorAll('main h2[id]')].map((heading) => [
+        heading.id,
+        heading.textContent?.trim()
+      ]);
+
+    it.each([
+      [
+        '/terms',
+        'Terms of use',
+        [
+          ['what-halo-is-and-who-runs-it', '01What Halo is and who runs it'],
+          ['accepting-these-terms', '02Accepting these terms'],
+          ['no-guarantees', '03No guarantees'],
+          ['changes', '04Changes'],
+          ['law-and-courts', '05Law and courts']
+        ]
+      ],
+      [
+        '/es/terminos',
+        'Términos de uso',
+        [
+          [
+            'que-es-halo-y-quien-lo-gestiona',
+            '01Qué es Halo y quién lo gestiona'
+          ],
+          ['aceptacion-de-estos-terminos', '02Aceptación de estos términos'],
+          ['sin-garantias', '03Sin garantías'],
+          ['cambios', '04Cambios'],
+          ['ley-y-tribunales', '05Ley y tribunales']
+        ]
+      ]
+    ])(
+      'renders %s with its title and numbered sections',
+      async (route, title, sections) => {
+        const app = await mountApp(route);
+
+        expect(app.find('main h1').text()).toBe(title);
+        expect(sectionHeadings()).toEqual(sections);
+      }
+    );
+
+    it('renders the same number of sections in English and Spanish', async () => {
+      await mountApp('/terms');
+      const english = sectionHeadings().length;
+      mounted?.unmount();
+      document.body.innerHTML = '';
+
+      await mountApp('/es/terminos');
+
+      expect(english).toBeGreaterThan(0);
+      expect(sectionHeadings()).toHaveLength(english);
+    });
+
+    it.each([
+      ['/terms', true],
+      ['/es/terminos', false]
+    ])('shows the translation note on %s: %s', async (route, shown) => {
+      const app = await mountApp(route);
+
+      expect(app.find('main').text().includes(translationNote)).toBe(shown);
+    });
+
+    it.each([
+      [
+        '/terms',
+        'Terms of use',
+        'What Halo is, who runs it and the terms for using it.'
+      ],
+      [
+        '/es/terminos',
+        'Términos de uso',
+        'Qué es Halo, quién lo gestiona y las condiciones para usarlo.'
+      ]
+    ])(
+      'sets the page title and description on %s',
+      async (route, title, description) => {
+        await mountApp(route);
+
+        await vi.waitFor(() => {
+          expect(document.title).toContain(title);
+          expect(
+            document
+              .querySelector('meta[name="description"]')
+              ?.getAttribute('content')
+          ).toBe(description);
+        });
+      }
+    );
+
+    it.each([
+      ['/', 'footer nav a', 'Terms of use', '/terms', undefined],
+      ['/es', 'footer nav a', 'Términos de uso', '/es/terminos', undefined],
+      ['/terms', 'footer nav a', 'Terms of use', '/terms', 'page'],
+      [
+        '/es/terminos',
+        'footer nav a',
+        'Términos de uso',
+        '/es/terminos',
+        'page'
+      ],
+      [
+        '/legal-notice',
+        'main nav[aria-label="Legal documents"] a',
+        'Terms of use',
+        '/terms',
+        undefined
+      ],
+      [
+        '/terms',
+        'main nav[aria-label="Legal documents"] a',
+        'Terms of use',
+        '/terms',
+        'page'
+      ],
+      [
+        '/es/terminos',
+        'main nav[aria-label="Documentos legales"] a',
+        'Términos de uso',
+        '/es/terminos',
+        'page'
+      ]
+    ])(
+      'links %s through %s to the %s at %s',
+      async (route, selector, label, href, current) => {
+        await mountApp(route);
+
+        const link = links(selector).find((anchor) => anchor.text() === label);
+
+        expect(link?.attributes('href')).toBe(href);
+        expect(link?.attributes('aria-current')).toBe(current);
+      }
+    );
+
+    it.each([
+      ['/terms', 'Español', '/es/terminos'],
+      ['/es/terminos', 'English', '/terms']
+    ])(
+      'moves %s to %s at %s with the language switch',
+      async (route, name, target) => {
+        await mountApp(route);
+        await openLanguageMenu();
+
+        await languageItem(name).trigger('click');
+
+        await vi.waitFor(() => expect(useRoute().path).toBe(target));
+      }
+    );
+  });
+
   it.each([
     ['/', 'en', 'en-US'],
     ['/es', 'es', 'es-ES']

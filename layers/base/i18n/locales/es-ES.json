@@ -25,6 +25,10 @@
     "legalNotice": {
       "title": "Aviso legal",
       "link": "Aviso legal"
+    },
+    "terms": {
+      "title": "Términos de uso",
+      "link": "Términos de uso"
     }
   }
 }
