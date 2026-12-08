@@ -56,8 +56,9 @@ const isDistinctFrom = (kept: Rgb[], rgb: Rgb) =>
   );
 
 const darkestFirst = (colours: string[]) => {
-  const darkest = colours.reduce((dark, colour) =>
-    brightness(colour) < brightness(dark) ? colour : dark
+  const darkest = colours.reduce(
+    (dark, colour) => (brightness(colour) < brightness(dark) ? colour : dark),
+    colours[0]!
   );
 
   return [darkest, ...colours.filter((colour) => colour !== darkest)];

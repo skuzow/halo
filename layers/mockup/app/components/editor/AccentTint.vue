@@ -6,9 +6,10 @@ const { accent } = defineProps<{ accent: string | undefined }>();
 const colorMode = useColorMode();
 
 const variables = computed(() => {
-  const tint = accent
-    ? accentTint(accent, colorMode.value === 'light' ? 'light' : 'dark')
-    : null;
+  if (!accent) return {};
+
+  const theme = colorMode.value === 'light' ? 'light' : 'dark';
+  const tint = accentTint(accent, theme);
 
   if (!tint) return {};
 

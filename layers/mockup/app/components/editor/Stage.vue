@@ -50,12 +50,9 @@ watchEffect(() => {
         }"
         :style="{ aspectRatio: `${size.width} / ${size.height}` }"
       >
-        <canvas
-          ref="canvas"
-          role="img"
-          :aria-label="t('editor.mockupOf', { name })"
-          class="block size-full"
-        />
+        <canvas ref="canvas" class="block size-full">
+          {{ t('editor.mockupOf', { name }) }}
+        </canvas>
         <p
           v-if="!shot"
           class="text-muted-foreground absolute inset-0 grid place-items-center text-[13px]/5"

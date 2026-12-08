@@ -72,7 +72,11 @@ const openEditor = async (route = '/', file = imageFile()) => {
 const header = () => new DOMWrapper(document.querySelector('header'));
 
 const stage = () =>
-  new DOMWrapper(document.querySelector('canvas[role="img"]'));
+  new DOMWrapper(
+    [...document.querySelectorAll('canvas')].find(
+      (canvas) => !canvas.closest('aside')
+    )
+  );
 
 const inspector = (label = 'Mockup options') =>
   new DOMWrapper(document.querySelector(`aside[aria-label="${label}"]`));
@@ -110,8 +114,11 @@ const press = async (label: string, key: string) => {
 
 const lastPainting = () => vi.mocked(paintMockup).mock.lastCall?.[1];
 
-const swatches = (groupLabel = 'Palette', inspectorLabel?: string) =>
-  group(groupLabel, inspectorLabel).findAll('button');
+const swatches = (legend = 'Palette', inspectorLabel?: string) =>
+  inspector(inspectorLabel)
+    .findAll('fieldset')
+    .find((fieldset) => fieldset.find('legend').text() === legend)!
+    .findAll('button');
 
 const pressedSwatches = () =>
   swatches()
@@ -364,10 +371,10 @@ describe('editor', () => {
     expect(lastPainting()?.shot.palette).toEqual(GREY_PALETTE);
   });
 
-  it('announces the stage as an image of a Mockup of the Shot', async () => {
+  it('describes the stage as a Mockup of the Shot', async () => {
     await openEditor();
 
-    expect(stage().attributes('aria-label')).toBe('Mockup of landing.png');
+    expect(stage().text()).toBe('Mockup of landing.png');
   });
 
   it('heads the editor with the way back, the logo, the Shot and the Canvas', async () => {
@@ -406,7 +413,7 @@ describe('editor', () => {
       header().find('a[aria-label="Volver a Crear"]').attributes('href')
     ).toBe('/es');
     expect(header().text()).toContain('Imagen OG · 1200 × 630');
-    expect(stage().attributes('aria-label')).toBe('Mockup de landing.png');
+    expect(stage().text()).toBe('Mockup de landing.png');
   });
 
   it('explains an unreadable screenshot in Spanish on /es', async () => {
@@ -940,7 +947,7 @@ describe('editor', () => {
     });
     expect(toolbar().text()).toContain('pricing.webp');
     expect(header().text()).toContain('pricing.webp');
-    expect(stage().attributes('aria-label')).toBe('Mockup of pricing.webp');
+    expect(stage().text()).toBe('Mockup of pricing.webp');
   });
 
   it('clears Undo and Redo when the image is replaced', async () => {
@@ -999,7 +1006,7 @@ describe('editor', () => {
       await replaceImage(file());
 
       expect(replaceStatus().text()).toBe(message);
-      expect(vi.mocked(paintMockup).mock.calls.length).toBe(paintings);
+      expect(vi.mocked(paintMockup).mock.calls).toHaveLength(paintings);
       expect(kept?.shot.image.close).not.toHaveBeenCalled();
       expect(toolbar().text()).toContain('landing.png');
       expect(headerButton('Undo').element.disabled).toBe(false);

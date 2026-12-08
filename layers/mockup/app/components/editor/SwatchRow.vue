@@ -9,18 +9,13 @@ const { t } = useI18n();
 </script>
 
 <template>
-  <div class="grid gap-3">
-    <span
-      aria-hidden="true"
-      class="text-foreground font-sans text-[13px]/4 font-medium select-none"
+  <fieldset class="m-0 min-w-0 border-0 p-0">
+    <legend
+      class="text-foreground mb-3 p-0 font-sans text-[13px]/4 font-medium select-none"
     >
       {{ t('editor.palette') }}
-    </span>
-    <div
-      role="group"
-      :aria-label="t('editor.palette')"
-      class="flex items-center gap-2"
-    >
+    </legend>
+    <div class="flex items-center gap-2">
       <button
         v-for="(swatch, index) in palette"
         :key="index"
@@ -32,5 +27,5 @@ const { t } = useI18n();
         @click="emit('pick', index)"
       />
     </div>
-  </div>
+  </fieldset>
 </template>

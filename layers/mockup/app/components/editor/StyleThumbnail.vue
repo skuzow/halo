@@ -25,5 +25,5 @@ watchEffect(() => {
 </script>
 
 <template>
-  <canvas ref="canvas" aria-hidden="true" class="block size-full" />
+  <canvas ref="canvas" class="block size-full" />
 </template>
