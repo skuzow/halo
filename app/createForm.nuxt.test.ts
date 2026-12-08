@@ -310,7 +310,22 @@ describe('create form', () => {
     expect(status().text()).toBe('');
   });
 
-  it('explains a pasted file that is not a screenshot', async () => {
+  it('lets a pasted file that is not an image through', async () => {
+    await mountCreatePage();
+
+    const paste = dispatch(
+      document.body,
+      'paste',
+      transfer([image('application/pdf')])
+    );
+    await nextTick();
+
+    expect(paste.defaultPrevented).toBe(false);
+    expect(handOffSource).not.toHaveBeenCalled();
+    expect(status().text()).toBe('');
+  });
+
+  it('explains a pasted image that is not a PNG, JPG or WebP', async () => {
     await mountCreatePage();
 
     dispatch(document.body, 'paste', transfer([image('image/gif')]));

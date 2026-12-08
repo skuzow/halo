@@ -78,7 +78,7 @@ const take = (file: File) => {
 const pasteScreenshot = (event: ClipboardEvent) => {
   const file = event.clipboardData?.files[0];
 
-  if (file) {
+  if (file?.type.startsWith('image/')) {
     event.preventDefault();
     take(file);
   }
