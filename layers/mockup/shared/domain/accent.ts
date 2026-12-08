@@ -1,11 +1,11 @@
 import type { Palette } from './palette';
 import { chroma } from './colour';
 
-export const GREY_UP_TO = 0.04;
-
-const CLEARLY_MORE = 0.01;
+const GREY_UP_TO = 0.04;
 
 const GREY_FALLBACK = 1;
+
+export const isGrey = (swatch: string) => chroma(swatch) <= GREY_UP_TO;
 
 export const pickAccent = (palette: Palette) => {
   const darkestLast = [...palette.keys()].slice(1).concat(0);
@@ -15,7 +15,7 @@ export const pickAccent = (palette: Palette) => {
   for (const index of darkestLast) {
     const swatchChroma = chroma(palette[index]!);
 
-    if (swatchChroma > best + CLEARLY_MORE) {
+    if (swatchChroma > best) {
       accent = index;
       best = swatchChroma;
     }

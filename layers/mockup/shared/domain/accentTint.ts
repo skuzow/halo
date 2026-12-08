@@ -1,5 +1,5 @@
-import { GREY_UP_TO } from './accent';
-import { fromOklch, toOklab } from './colour';
+import { isGrey } from './accent';
+import { chroma, fromOklch, toOklab } from './colour';
 
 export type Theme = 'dark' | 'light';
 
@@ -29,13 +29,11 @@ const tintChroma = (accentChroma: number) =>
   Math.max(0.11, Math.min(0.2, accentChroma * 1.25));
 
 export const accentTint = (accent: string, theme: Theme): Tint | null => {
+  if (isGrey(accent)) return null;
+
   const [, a, b] = toOklab(accent);
-  const accentChroma = Math.hypot(a, b);
-
-  if (accentChroma < GREY_UP_TO) return null;
-
   const hue = Math.atan2(b, a);
-  const amount = tintChroma(accentChroma);
+  const amount = tintChroma(chroma(accent));
   const lightness = FILL_LIGHTNESS[theme];
   const fill = fromOklch(lightness, amount, hue);
   const soft = SOFT[theme];

@@ -67,9 +67,7 @@
       "frame": "Frame",
       "layout": "Layout"
     },
-    "accent": {
-      "colours": "Colours"
-    },
+    "palette": "Palette",
     "layout": {
       "padding": "Padding",
       "percent": "{value}%",

@@ -2,6 +2,14 @@ import { mountSuspended } from '@nuxt/test-utils/runtime';
 import { DOMWrapper, flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './app.vue';
+import {
+  createForm,
+  dispatchTransfer,
+  fileTransfer,
+  formStatus,
+  imageFile,
+  uploadFile
+} from './testing/createForm';
 import type { ShotReading } from '#layers/mockup/app/utils/readShot';
 import { readShot } from '#layers/mockup/app/utils/readShot';
 import {
@@ -49,45 +57,14 @@ const mountApp = async (route = '/') => {
   return mounted;
 };
 
-const form = (label = 'Create a mockup') =>
-  new DOMWrapper(document.querySelector(`main form[aria-label="${label}"]`));
-
-const status = (label?: string) => form(label).find('output');
-
-const image = (type = 'image/png', name = 'landing.png') =>
-  new File([new Uint8Array(1024)], name, { type });
-
-const upload = async (file: File, label?: string) => {
-  const input = form(label).find<HTMLInputElement>('input[type="file"]');
-  Object.defineProperty(input.element, 'files', {
-    configurable: true,
-    value: [file]
-  });
-  await input.trigger('change');
-  await flushPromises();
-};
-
-const transfer = (files: File[]) => ({
-  files,
-  types: ['Files'],
-  getData: () => ''
-});
-
-const dispatch = (type: string, file: File) => {
-  const event = new Event(type, { bubbles: true, cancelable: true });
-  Object.defineProperty(event, 'clipboardData', { value: transfer([file]) });
-  Object.defineProperty(event, 'dataTransfer', { value: transfer([file]) });
-  document.body.dispatchEvent(event);
-};
-
 const currentPath = () => useRouter().currentRoute.value.path;
 
 const reachPath = (path: string) =>
   vi.waitFor(() => expect(currentPath()).toBe(path));
 
-const openEditor = async (route = '/', file = image()) => {
+const openEditor = async (route = '/', file = imageFile()) => {
   await mountApp(route);
-  await upload(file, route === '/es' ? 'Crear un mockup' : undefined);
+  await uploadFile(file, route === '/es' ? 'Crear un mockup' : undefined);
   await reachPath(route === '/' ? '/editor' : `${route}/editor`);
   await flushPromises();
 };
@@ -133,7 +110,7 @@ const press = async (label: string, key: string) => {
 
 const lastPainting = () => vi.mocked(paintMockup).mock.lastCall?.[1];
 
-const swatches = (groupLabel = 'Colours', inspectorLabel?: string) =>
+const swatches = (groupLabel = 'Palette', inspectorLabel?: string) =>
   group(groupLabel, inspectorLabel).findAll('button');
 
 const pressedSwatches = () =>
@@ -265,7 +242,7 @@ afterEach(() => {
 
 describe('editor', () => {
   it('opens an uploaded screenshot in the editor', async () => {
-    const file = image('image/webp');
+    const file = imageFile({ type: 'image/webp' });
 
     await openEditor('/', file);
 
@@ -276,9 +253,9 @@ describe('editor', () => {
     'opens a screenshot taken by %s in the editor',
     async (type) => {
       await mountApp();
-      const file = image('image/jpeg');
+      const file = imageFile({ type: 'image/jpeg' });
 
-      dispatch(type, file);
+      dispatchTransfer(document.body, type, fileTransfer([file]));
 
       await reachPath('/editor');
       expect(readShot).toHaveBeenCalledExactlyOnceWith(file);
@@ -292,19 +269,19 @@ describe('editor', () => {
     await mountApp();
 
     if (typed) {
-      await form()
+      await createForm()
         .find('input[aria-label="Website link or image"]')
         .setValue(typed);
     } else {
-      await form()
+      await createForm()
         .findAll('button[type="button"]:not([aria-label])')[0]!
         .trigger('click');
     }
-    await form().trigger('submit');
+    await createForm().trigger('submit');
     await flushPromises();
 
     expect(currentPath()).toBe('/');
-    expect(status().text()).toBe(
+    expect(formStatus().text()).toBe(
       "The editor isn't ready yet. Check back soon."
     );
     expect(readShot).not.toHaveBeenCalled();
@@ -324,15 +301,15 @@ describe('editor', () => {
     readsAs({ kind: 'unreadable' });
 
     await mountApp();
-    await upload(image());
+    await uploadFile(imageFile());
 
     await vi.waitFor(() =>
-      expect(status().text()).toBe(
+      expect(formStatus().text()).toBe(
         "Couldn't read that image. Try another screenshot."
       )
     );
     expect(currentPath()).toBe('/');
-    expect(status().classes()).toContain('text-destructive');
+    expect(formStatus().classes()).toContain('text-destructive');
     expect(paintMockup).not.toHaveBeenCalled();
   });
 
@@ -371,11 +348,9 @@ describe('editor', () => {
         radius: 12,
         shadow: 'medium'
       },
-      palette: PALETTE,
-      shot: expect.objectContaining(SHOT_SIZE),
+      shot: expect.objectContaining({ ...SHOT_SIZE, palette: PALETTE }),
       width: 1200,
-      height: 630,
-      scale: 2
+      height: 630
     });
     expect(vi.mocked(paintMockup).mock.lastCall?.[0]).toBe(stage().element);
   });
@@ -386,7 +361,7 @@ describe('editor', () => {
     await openEditor();
 
     expect(lastPainting()?.look.accent).toBe(1);
-    expect(lastPainting()?.palette).toEqual(GREY_PALETTE);
+    expect(lastPainting()?.shot.palette).toEqual(GREY_PALETTE);
   });
 
   it('announces the stage as an image of a Mockup of the Shot', async () => {
@@ -438,10 +413,10 @@ describe('editor', () => {
     readsAs({ kind: 'unreadable' });
 
     await mountApp('/es');
-    await upload(image(), 'Crear un mockup');
+    await uploadFile(imageFile(), 'Crear un mockup');
 
     await vi.waitFor(() =>
-      expect(status('Crear un mockup').text()).toBe(
+      expect(formStatus('Crear un mockup').text()).toBe(
         'No se pudo leer esa imagen. Prueba con otra captura.'
       )
     );
@@ -668,7 +643,7 @@ describe('editor', () => {
             ([canvas]) => canvas === button.find('canvas').element
           );
 
-        return [button.text(), call?.[1].look.style, call?.[1].palette];
+        return [button.text(), call?.[1].look.style, call?.[1].shot.palette];
       });
 
     expect(previews).toEqual([
@@ -785,7 +760,7 @@ describe('editor', () => {
   it('names the Swatch row in Spanish on /es', async () => {
     await openEditor('/es');
 
-    expect(swatches('Colores', 'Opciones del mockup')).toHaveLength(4);
+    expect(swatches('Paleta', 'Opciones del mockup')).toHaveLength(4);
   });
 
   it('undoes and redoes a change to the Look with the header buttons', async () => {
@@ -948,11 +923,10 @@ describe('editor', () => {
     const replacement = shotReading(GREY_PALETTE);
     readsAs(replacement);
 
-    await replaceImage(image('image/webp', 'pricing.webp'));
+    await replaceImage(imageFile({ type: 'image/webp', name: 'pricing.webp' }));
 
     expect(lastPainting()).toMatchObject({
       shot: replacement,
-      palette: GREY_PALETTE,
       look: {
         canvas: '1:1',
         style: 'mesh',
@@ -975,7 +949,7 @@ describe('editor', () => {
     await choose('Shadow', 'Soft');
     await click('Undo');
 
-    await replaceImage(image('image/jpeg', 'pricing.jpg'));
+    await replaceImage(imageFile({ type: 'image/jpeg', name: 'pricing.jpg' }));
 
     expect(headerButton('Undo').element.disabled).toBe(true);
     expect(headerButton('Redo').element.disabled).toBe(true);
@@ -987,7 +961,7 @@ describe('editor', () => {
     await openEditor();
     readsAs(shotReading());
 
-    await replaceImage(image('image/png', 'pricing.png'));
+    await replaceImage(imageFile({ type: 'image/png', name: 'pricing.png' }));
 
     expect(opened.kind === 'shot' && opened.image.close).toHaveBeenCalled();
   });
@@ -995,7 +969,7 @@ describe('editor', () => {
   it.each([
     [
       'a wrong type',
-      () => image('image/gif', 'loop.gif'),
+      () => imageFile({ type: 'image/gif', name: 'loop.gif' }),
       "That file isn't a PNG, JPG or WebP. Try another screenshot."
     ],
     [
@@ -1010,7 +984,7 @@ describe('editor', () => {
       'an unreadable file',
       () => {
         readsAs({ kind: 'unreadable' });
-        return image('image/png', 'broken.png');
+        return imageFile({ type: 'image/png', name: 'broken.png' });
       },
       "Couldn't read that image. Try another screenshot."
     ]
@@ -1034,9 +1008,9 @@ describe('editor', () => {
 
   it('clears the refusal once a replace works', async () => {
     await openEditor();
-    await replaceImage(image('image/gif', 'loop.gif'));
+    await replaceImage(imageFile({ type: 'image/gif', name: 'loop.gif' }));
 
-    await replaceImage(image('image/png', 'pricing.png'));
+    await replaceImage(imageFile({ type: 'image/png', name: 'pricing.png' }));
 
     expect(replaceStatus().text()).toBe('');
   });
@@ -1044,7 +1018,10 @@ describe('editor', () => {
   it('speaks Spanish on the stage toolbar on /es', async () => {
     await openEditor('/es');
 
-    await replaceImage(image('image/gif', 'loop.gif'), 'Captura');
+    await replaceImage(
+      imageFile({ type: 'image/gif', name: 'loop.gif' }),
+      'Captura'
+    );
 
     expect(toolbar('Captura').find('button').text()).toBe('Reemplazar imagen');
     expect(replaceStatus().text()).toBe(

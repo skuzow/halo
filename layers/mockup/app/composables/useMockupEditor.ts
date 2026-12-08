@@ -11,6 +11,7 @@ import {
 import { defaultLook } from '#layers/mockup/shared/domain/look';
 import type { ScreenshotReading } from '#layers/mockup/shared/domain/screenshot';
 import { readScreenshot } from '#layers/mockup/shared/domain/screenshot';
+import type { EditorRefusal } from '#layers/mockup/app/utils/handOffSource';
 import {
   refuseHandedOffUpload,
   takeHandedOffUpload
@@ -18,7 +19,7 @@ import {
 import { readShot } from '#layers/mockup/app/utils/readShot';
 
 export type ReplaceRefusal =
-  Exclude<ScreenshotReading, { kind: 'upload' }>['kind'] | 'unreadable';
+  Exclude<ScreenshotReading, { kind: 'upload' }>['kind'] | EditorRefusal;
 
 export const useMockupEditor = () => {
   const upload = takeHandedOffUpload();
@@ -30,7 +31,7 @@ export const useMockupEditor = () => {
   const look = computed(() => history.value?.present);
   const canUndo = computed(() => Boolean(history.value?.past.length));
   const canRedo = computed(() => Boolean(history.value?.future.length));
-  let open = true;
+  let isMounted = true;
 
   const release = (reading: Shot) => reading.image.close();
 
@@ -45,7 +46,7 @@ export const useMockupEditor = () => {
       return;
     }
 
-    if (!open) {
+    if (!isMounted) {
       release(reading);
       return;
     }
@@ -82,7 +83,7 @@ export const useMockupEditor = () => {
       return;
     }
 
-    if (!open || !history.value) {
+    if (!isMounted || !history.value) {
       release(reading);
       return;
     }
@@ -101,7 +102,7 @@ export const useMockupEditor = () => {
   useHistoryShortcuts({ undo, redo });
 
   onBeforeUnmount(() => {
-    open = false;
+    isMounted = false;
     if (shot.value) release(shot.value);
   });
 

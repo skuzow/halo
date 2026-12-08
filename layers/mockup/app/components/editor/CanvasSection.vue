@@ -4,10 +4,9 @@ import type {
   Look,
   LookChange
 } from '#layers/mockup/shared/domain/look';
-import type { Shot } from '#layers/mockup/app/utils/readShot';
 import { CANVAS_SIZES } from '#layers/mockup/shared/domain/look';
 
-const { look } = defineProps<{ look: Look; shot: Shot }>();
+const { look } = defineProps<{ look: Look }>();
 
 const emit = defineEmits<{ change: LookChange }>();
 

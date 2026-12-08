@@ -19,10 +19,10 @@ const forward = (...change: LookChange) => emit('change', ...change);
     <div
       class="min-w-0 p-5 lg:min-h-0 lg:flex-auto lg:overflow-y-auto lg:overscroll-contain"
     >
-      <EditorCanvasSection :look="look" :shot="shot" @change="forward" />
+      <EditorCanvasSection :look="look" @change="forward" />
       <EditorBackgroundSection :look="look" :shot="shot" @change="forward" />
-      <EditorFrameSection :look="look" :shot="shot" @change="forward" />
-      <EditorLayoutSection :look="look" :shot="shot" @change="forward" />
+      <EditorFrameSection :look="look" @change="forward" />
+      <EditorLayoutSection :look="look" @change="forward" />
     </div>
   </aside>
 </template>

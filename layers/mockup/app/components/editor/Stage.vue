@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { useResizeObserver } from '@vueuse/core';
 import type { Look } from '#layers/mockup/shared/domain/look';
 import type { ReplaceRefusal } from '#layers/mockup/app/composables/useMockupEditor';
 import type { Shot } from '#layers/mockup/app/utils/readShot';
@@ -23,32 +22,14 @@ const emit = defineEmits<{ replace: [file: File] }>();
 const { t } = useI18n();
 
 const canvas = useTemplateRef<HTMLCanvasElement>('canvas');
-const shown = shallowRef({ width: 0, height: 0 });
-
-const measure = () => {
-  const rect = canvas.value?.getBoundingClientRect();
-
-  if (rect) shown.value = { width: rect.width, height: rect.height };
-};
-
-useResizeObserver(canvas, measure);
-onMounted(measure);
+const pixels = useDevicePixelSize(canvas);
 
 const size = computed(() => CANVAS_SIZES[look?.canvas ?? 'og']);
 
 watchEffect(() => {
-  if (!canvas.value || !look || !shot || !shown.value.width) return;
+  if (!canvas.value || !look || !shot || !pixels.value.width) return;
 
-  const scale = window.devicePixelRatio || 1;
-
-  void paintMockup(canvas.value, {
-    look,
-    palette: shot.palette,
-    shot,
-    width: Math.round(shown.value.width * scale),
-    height: Math.round(shown.value.height * scale),
-    scale
-  });
+  void paintMockup(canvas.value, { look, shot, ...pixels.value });
 });
 </script>
 

@@ -16,13 +16,11 @@ const layout = ({
   size = OG,
   look = {},
   shot,
-  scale = 1,
   measureAddress
 }: {
   size?: { width: number; height: number };
   look?: Partial<Look>;
   shot: { width: number; height: number };
-  scale?: number;
   measureAddress?: (fontSize: number) => number;
 }) =>
   rounded(
@@ -30,7 +28,6 @@ const layout = ({
       size,
       look: { ...defaultLook(1), ...look },
       shot,
-      scale,
       measureAddress
     })
   );
@@ -165,18 +162,37 @@ describe('layoutMockup', () => {
     }
   );
 
-  it('scales the bar floors and corner radius by the pixel scale', () => {
-    const { frame, bar, dots, pill, text } = layout({
-      scale: 3,
+  it('scales the corner radius and the address text floor with the Canvas', () => {
+    const { frame, text } = layout({
+      size: { width: 3600, height: 1890 },
+      look: { padding: 20 },
       shot: { width: 1600, height: 400 }
     });
 
     expect(frame.radius).toBe(36);
-    expect(bar?.height).toBe(66);
-    expect(dots[0]?.radius).toBe(9);
-    expect(dots[1]!.x - dots[0]!.x).toBe(30);
-    expect(pill?.height).toBe(42);
     expect(text?.size).toBe(24);
+  });
+
+  it('lays out a smaller stage as a scaled copy of the Canvas-size layout', () => {
+    const look = { address: 'example.com', padding: 4, radius: 20 };
+    const shot = { width: 2400, height: 1200 };
+    const measureAddress = (fontSize: number) => fontSize * 6;
+    const full = layout({ look, shot, measureAddress });
+    const stage = layout({
+      size: { width: 240, height: 126 },
+      look,
+      shot,
+      measureAddress
+    });
+
+    expect(full.scale).toBe(1);
+    expect(stage.scale).toBe(0.2);
+    expect(stage.frame.radius).toBe(4);
+    expect(stage.bar?.height).toBeCloseTo(full.bar!.height * 0.2, 3);
+    expect(stage.dots[0]?.radius).toBeCloseTo(full.dots[0]!.radius * 0.2, 3);
+    expect(stage.pill?.width).toBeCloseTo(full.pill!.width * 0.2, 3);
+    expect(stage.text?.size).toBeCloseTo(full.text!.size * 0.2, 3);
+    expect(stage.shot.height).toBeCloseTo(full.shot.height * 0.2, 3);
   });
 
   it.each<

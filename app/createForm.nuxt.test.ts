@@ -1,8 +1,15 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime';
-import { DOMWrapper } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import App from './app.vue';
+import {
+  createForm,
+  dispatchTransfer,
+  fileTransfer,
+  formStatus,
+  imageFile,
+  uploadFile
+} from './testing/createForm';
 import { handOffSource } from '#layers/mockup/app/utils/handOffSource';
 
 vi.mock(
@@ -22,50 +29,16 @@ const mountCreatePage = async (route = '/') => {
   return mounted;
 };
 
-const form = (label = 'Create a mockup') =>
-  new DOMWrapper(document.querySelector(`main form[aria-label="${label}"]`));
-
 const field = () =>
-  form().find<HTMLInputElement>('input[aria-label="Website link or image"]');
+  createForm().find<HTMLInputElement>(
+    'input[aria-label="Website link or image"]'
+  );
 
-const well = () => form().find('[data-slot="input-group"]');
-
-const status = () => form().find('output');
-
-const image = (type = 'image/png', size = 1024) =>
-  new File([new Uint8Array(size)], 'shot.png', { type });
-
-const upload = async (file: File) => {
-  const input = form().find<HTMLInputElement>('input[type="file"]');
-  Object.defineProperty(input.element, 'files', {
-    configurable: true,
-    value: [file]
-  });
-  await input.trigger('change');
-};
-
-const transfer = (files: File[], text = '') => ({
-  files,
-  types: files.length ? ['Files'] : ['text/plain'],
-  getData: (format: string) => (format === 'text/plain' ? text : '')
-});
-
-const dispatch = (
-  target: EventTarget,
-  type: string,
-  data: ReturnType<typeof transfer>
-) => {
-  const event = new Event(type, { bubbles: true, cancelable: true });
-  Object.defineProperty(event, 'clipboardData', { value: data });
-  Object.defineProperty(event, 'dataTransfer', { value: data });
-  target.dispatchEvent(event);
-
-  return event;
-};
+const well = () => createForm().find('[data-slot="input-group"]');
 
 const submit = async (typed: string) => {
   await field().setValue(typed);
-  await form().trigger('submit');
+  await createForm().trigger('submit');
 };
 
 const onPlatform = (platform: string) => {
@@ -73,7 +46,7 @@ const onPlatform = (platform: string) => {
 };
 
 const help = () =>
-  form()
+  createForm()
     .findAll('p')
     .find((paragraph) => paragraph.find('kbd').exists())!;
 
@@ -92,7 +65,7 @@ describe('create form', () => {
     expect(field().attributes('placeholder')).toBe(
       'Paste a link, or drop an image here'
     );
-    expect(form().find('button[type="submit"]').text()).toBe('Generate');
+    expect(createForm().find('button[type="submit"]').text()).toBe('Generate');
   });
 
   it.each([
@@ -112,10 +85,10 @@ describe('create form', () => {
       kind: 'address',
       url: href
     });
-    expect(status().text()).toBe(
+    expect(formStatus().text()).toBe(
       "The editor isn't ready yet. Check back soon."
     );
-    expect(status().classes()).not.toContain('text-destructive');
+    expect(formStatus().classes()).not.toContain('text-destructive');
     expect(field().attributes('aria-describedby')).toBeUndefined();
   });
 
@@ -134,13 +107,13 @@ describe('create form', () => {
     await submit(typed);
 
     expect(handOffSource).not.toHaveBeenCalled();
-    expect(status().text()).toBe(
+    expect(formStatus().text()).toBe(
       "That isn't a web address. Try one like vuejs.org."
     );
-    expect(status().classes()).toContain('text-destructive');
-    expect(status().attributes('id')).toBeTruthy();
+    expect(formStatus().classes()).toContain('text-destructive');
+    expect(formStatus().attributes('id')).toBeTruthy();
     expect(field().attributes('aria-describedby')).toBe(
-      status().attributes('id')
+      formStatus().attributes('id')
     );
   });
 
@@ -148,13 +121,17 @@ describe('create form', () => {
     'asks for a Source and refocuses the field on an empty submit of %j',
     async (typed) => {
       await mountCreatePage();
-      (form().find('button[type="submit"]').element as HTMLElement).focus();
+      (
+        createForm().find('button[type="submit"]').element as HTMLElement
+      ).focus();
 
       await submit(typed);
 
       expect(handOffSource).not.toHaveBeenCalled();
-      expect(status().text()).toBe('Paste a link or add a screenshot first.');
-      expect(status().classes()).toContain('text-destructive');
+      expect(formStatus().text()).toBe(
+        'Paste a link or add a screenshot first.'
+      );
+      expect(formStatus().classes()).toContain('text-destructive');
       expect(document.activeElement).toBe(field().element);
     }
   );
@@ -165,14 +142,16 @@ describe('create form', () => {
 
     await field().setValue('vuejs.');
 
-    expect(status().text()).toBe('');
+    expect(formStatus().text()).toBe('');
   });
 
   it('fills the field with a Sample without submitting', async () => {
     await mountCreatePage();
     await submit('');
 
-    const samples = form().findAll('button[type="button"]:not([aria-label])');
+    const samples = createForm().findAll(
+      'button[type="button"]:not([aria-label])'
+    );
     await samples
       .find((sample) => sample.text() === 'vuejs.org')!
       .trigger('click');
@@ -183,13 +162,13 @@ describe('create form', () => {
       'shadcn-vue.com'
     ]);
     expect(field().element.value).toBe('vuejs.org');
-    expect(status().text()).toBe('');
+    expect(formStatus().text()).toBe('');
     expect(handOffSource).not.toHaveBeenCalled();
   });
 
   it('speaks Spanish on /es', async () => {
     await mountCreatePage('/es');
-    const spanishForm = form('Crear un mockup');
+    const spanishForm = createForm('Crear un mockup');
     const spanishField = spanishForm.find(
       'input[aria-label="Enlace web o imagen"]'
     );
@@ -220,10 +199,12 @@ describe('create form', () => {
 
   it('opens a picker for PNG, JPEG and WebP from the Upload image button', async () => {
     await mountCreatePage();
-    const picker = form().find<HTMLInputElement>('input[type="file"]');
+    const picker = createForm().find<HTMLInputElement>('input[type="file"]');
     const click = vi.spyOn(picker.element, 'click');
 
-    await form().find('button[aria-label="Upload image"]').trigger('click');
+    await createForm()
+      .find('button[aria-label="Upload image"]')
+      .trigger('click');
 
     expect(click).toHaveBeenCalledOnce();
     expect(picker.attributes('accept')).toBe('image/png,image/jpeg,image/webp');
@@ -231,9 +212,9 @@ describe('create form', () => {
 
   it('hands an uploaded screenshot off to the editor', async () => {
     await mountCreatePage();
-    const file = image('image/webp');
+    const file = imageFile({ type: 'image/webp' });
 
-    await upload(file);
+    await uploadFile(file);
 
     expect(handOffSource).toHaveBeenCalledExactlyOnceWith({
       kind: 'upload',
@@ -242,8 +223,8 @@ describe('create form', () => {
     expect(vi.mocked(handOffSource).mock.results[0]?.value).toBe(
       'editorOpened'
     );
-    expect(status().text()).toBe('');
-    expect(status().classes()).not.toContain('text-destructive');
+    expect(formStatus().text()).toBe('');
+    expect(formStatus().classes()).not.toContain('text-destructive');
   });
 
   it.each([
@@ -255,13 +236,13 @@ describe('create form', () => {
   ])('refuses a %s file as the wrong type', async (type, size) => {
     await mountCreatePage();
 
-    await upload(image(type, size));
+    await uploadFile(imageFile({ type, size }));
 
     expect(handOffSource).not.toHaveBeenCalled();
-    expect(status().text()).toBe(
+    expect(formStatus().text()).toBe(
       "That file isn't a PNG, JPG or WebP. Try another screenshot."
     );
-    expect(status().classes()).toContain('text-destructive');
+    expect(formStatus().classes()).toContain('text-destructive');
   });
 
   it.each(['image/png', 'image/jpeg', 'image/webp'])(
@@ -269,21 +250,21 @@ describe('create form', () => {
     async (type) => {
       await mountCreatePage();
 
-      await upload(image(type, 10 * 1024 * 1024 + 1));
+      await uploadFile(imageFile({ type, size: 10 * 1024 * 1024 + 1 }));
 
       expect(handOffSource).not.toHaveBeenCalled();
-      expect(status().text()).toBe(
+      expect(formStatus().text()).toBe(
         'That image is over 10 MB. Try a smaller screenshot.'
       );
-      expect(status().classes()).toContain('text-destructive');
+      expect(formStatus().classes()).toContain('text-destructive');
     }
   );
 
   it('takes a screenshot of exactly 10 MB', async () => {
     await mountCreatePage();
-    const file = image('image/jpeg', 10 * 1024 * 1024);
+    const file = imageFile({ type: 'image/jpeg', size: 10 * 1024 * 1024 });
 
-    await upload(file);
+    await uploadFile(file);
 
     expect(handOffSource).toHaveBeenCalledExactlyOnceWith({
       kind: 'upload',
@@ -293,9 +274,13 @@ describe('create form', () => {
 
   it('takes an image pasted anywhere on the page as an upload', async () => {
     await mountCreatePage();
-    const file = image('image/png');
+    const file = imageFile({ type: 'image/png' });
 
-    const paste = dispatch(document.body, 'paste', transfer([file]));
+    const paste = dispatchTransfer(
+      document.body,
+      'paste',
+      fileTransfer([file])
+    );
     await nextTick();
 
     expect(paste.defaultPrevented).toBe(true);
@@ -306,43 +291,51 @@ describe('create form', () => {
     expect(vi.mocked(handOffSource).mock.results[0]?.value).toBe(
       'editorOpened'
     );
-    expect(status().text()).toBe('');
+    expect(formStatus().text()).toBe('');
   });
 
   it('lets pasted text through to the field', async () => {
     await mountCreatePage();
 
-    const paste = dispatch(field().element, 'paste', transfer([], 'vuejs.org'));
-    await nextTick();
-
-    expect(paste.defaultPrevented).toBe(false);
-    expect(handOffSource).not.toHaveBeenCalled();
-    expect(status().text()).toBe('');
-  });
-
-  it('lets a pasted file that is not an image through', async () => {
-    await mountCreatePage();
-
-    const paste = dispatch(
-      document.body,
+    const paste = dispatchTransfer(
+      field().element,
       'paste',
-      transfer([image('application/pdf')])
+      fileTransfer([], 'vuejs.org')
     );
     await nextTick();
 
     expect(paste.defaultPrevented).toBe(false);
     expect(handOffSource).not.toHaveBeenCalled();
-    expect(status().text()).toBe('');
+    expect(formStatus().text()).toBe('');
+  });
+
+  it('lets a pasted file that is not an image through', async () => {
+    await mountCreatePage();
+
+    const paste = dispatchTransfer(
+      document.body,
+      'paste',
+      fileTransfer([imageFile({ type: 'application/pdf' })])
+    );
+    await nextTick();
+
+    expect(paste.defaultPrevented).toBe(false);
+    expect(handOffSource).not.toHaveBeenCalled();
+    expect(formStatus().text()).toBe('');
   });
 
   it('explains a pasted image that is not a PNG, JPG or WebP', async () => {
     await mountCreatePage();
 
-    dispatch(document.body, 'paste', transfer([image('image/gif')]));
+    dispatchTransfer(
+      document.body,
+      'paste',
+      fileTransfer([imageFile({ type: 'image/gif' })])
+    );
     await nextTick();
 
     expect(handOffSource).not.toHaveBeenCalled();
-    expect(status().text()).toBe(
+    expect(formStatus().text()).toBe(
       "That file isn't a PNG, JPG or WebP. Try another screenshot."
     );
   });
@@ -350,11 +343,15 @@ describe('create form', () => {
   it('shows the drag-over state while files are dragged over the page', async () => {
     await mountCreatePage();
 
-    dispatch(document.body, 'dragenter', transfer([image()]));
-    const over = dispatch(document.body, 'dragover', transfer([image()]));
+    dispatchTransfer(document.body, 'dragenter', fileTransfer([imageFile()]));
+    const over = dispatchTransfer(
+      document.body,
+      'dragover',
+      fileTransfer([imageFile()])
+    );
     await nextTick();
     const dragging = well().attributes('data-drag');
-    dispatch(document.body, 'dragleave', transfer([image()]));
+    dispatchTransfer(document.body, 'dragleave', fileTransfer([imageFile()]));
     await nextTick();
 
     expect(over.defaultPrevented).toBe(true);
@@ -365,8 +362,12 @@ describe('create form', () => {
   it('ignores a drag that carries no files', async () => {
     await mountCreatePage();
 
-    dispatch(document.body, 'dragenter', transfer([], 'vuejs.org'));
-    const over = dispatch(document.body, 'dragover', transfer([], 'vuejs.org'));
+    dispatchTransfer(document.body, 'dragenter', fileTransfer([], 'vuejs.org'));
+    const over = dispatchTransfer(
+      document.body,
+      'dragover',
+      fileTransfer([], 'vuejs.org')
+    );
     await nextTick();
 
     expect(over.defaultPrevented).toBe(false);
@@ -375,14 +376,14 @@ describe('create form', () => {
 
   it('takes the first file dropped anywhere on the page', async () => {
     await mountCreatePage();
-    const first = image('image/jpeg');
+    const first = imageFile({ type: 'image/jpeg' });
 
-    dispatch(document.body, 'dragenter', transfer([first]));
-    dispatch(document.body, 'dragover', transfer([first]));
-    const drop = dispatch(
+    dispatchTransfer(document.body, 'dragenter', fileTransfer([first]));
+    dispatchTransfer(document.body, 'dragover', fileTransfer([first]));
+    const drop = dispatchTransfer(
       document.body,
       'drop',
-      transfer([first, image('image/gif')])
+      fileTransfer([first, imageFile({ type: 'image/gif' })])
     );
     await nextTick();
 
@@ -395,7 +396,7 @@ describe('create form', () => {
     expect(vi.mocked(handOffSource).mock.results[0]?.value).toBe(
       'editorOpened'
     );
-    expect(status().text()).toBe('');
+    expect(formStatus().text()).toBe('');
   });
 
   it('stops listening for pastes and drops once the page is gone', async () => {
@@ -403,9 +404,21 @@ describe('create form', () => {
     mounted?.unmount();
     mounted = undefined;
 
-    const paste = dispatch(document.body, 'paste', transfer([image()]));
-    const over = dispatch(document.body, 'dragover', transfer([image()]));
-    const drop = dispatch(document.body, 'drop', transfer([image()]));
+    const paste = dispatchTransfer(
+      document.body,
+      'paste',
+      fileTransfer([imageFile()])
+    );
+    const over = dispatchTransfer(
+      document.body,
+      'dragover',
+      fileTransfer([imageFile()])
+    );
+    const drop = dispatchTransfer(
+      document.body,
+      'drop',
+      fileTransfer([imageFile()])
+    );
 
     expect(paste.defaultPrevented).toBe(false);
     expect(over.defaultPrevented).toBe(false);
@@ -445,7 +458,7 @@ describe('create form', () => {
   it('explains screenshots in Spanish on /es', async () => {
     onPlatform('Win32');
     await mountCreatePage('/es');
-    const spanishForm = form('Crear un mockup');
+    const spanishForm = createForm('Crear un mockup');
     const picker = spanishForm.find<HTMLInputElement>('input[type="file"]');
     const pickFile = async (file: File) => {
       Object.defineProperty(picker.element, 'files', {
@@ -457,8 +470,10 @@ describe('create form', () => {
       return spanishForm.find('output').text();
     };
 
-    const wrongType = await pickFile(image('image/gif'));
-    const tooLarge = await pickFile(image('image/png', 11 * 1024 * 1024));
+    const wrongType = await pickFile(imageFile({ type: 'image/gif' }));
+    const tooLarge = await pickFile(
+      imageFile({ type: 'image/png', size: 11 * 1024 * 1024 })
+    );
 
     expect(spanishForm.find('button[aria-label="Subir imagen"]').text()).toBe(
       'Subir imagen'

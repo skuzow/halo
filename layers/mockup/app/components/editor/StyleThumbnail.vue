@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { useResizeObserver } from '@vueuse/core';
 import type { Style } from '#layers/mockup/shared/domain/look';
 import type { Shot } from '#layers/mockup/app/utils/readShot';
 import { defaultLook } from '#layers/mockup/shared/domain/look';
@@ -12,29 +11,15 @@ const { accent, shot, backdropStyle } = defineProps<{
 }>();
 
 const canvas = useTemplateRef<HTMLCanvasElement>('canvas');
-const shown = shallowRef({ width: 0, height: 0 });
-
-const measure = () => {
-  const rect = canvas.value?.getBoundingClientRect();
-
-  if (rect) shown.value = { width: rect.width, height: rect.height };
-};
-
-useResizeObserver(canvas, measure);
-onMounted(measure);
+const pixels = useDevicePixelSize(canvas);
 
 watchEffect(() => {
-  if (!canvas.value || !shown.value.width) return;
-
-  const scale = window.devicePixelRatio || 1;
+  if (!canvas.value || !pixels.value.width) return;
 
   paintStyleThumbnail(canvas.value, {
     look: { ...defaultLook(accent), style: backdropStyle },
-    palette: shot.palette,
     shot,
-    width: Math.round(shown.value.width * scale),
-    height: Math.round(shown.value.height * scale),
-    scale
+    ...pixels.value
   });
 });
 </script>
