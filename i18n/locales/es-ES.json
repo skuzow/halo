@@ -1,7 +1,9 @@
 {
   "create": {
     "headline": "Enmarca cualquier web en segundos",
-    "lede": "Pega un enlace o suelta una captura. Halo lee sus colores, pinta un fondo a juego y la coloca en un marco de navegador limpio."
+    "lede": "Pega un enlace o suelta una captura. Halo lee sus colores, pinta un fondo a juego y la coloca en un marco de navegador limpio.",
+    "pauseBackground": "Pausar la animación de fondo",
+    "playBackground": "Reproducir la animación de fondo"
   },
   "error": {
     "notFound": {

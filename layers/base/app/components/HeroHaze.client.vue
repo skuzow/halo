@@ -1,14 +1,21 @@
 <script lang="ts" setup>
-const { config } = defineProps<{ config: unknown }>();
+const { config, paused = false } = defineProps<{
+  config: unknown;
+  paused?: boolean;
+}>();
 
-const emit = defineEmits<{ unsupported: [] }>();
+const emit = defineEmits<{ support: [supported: boolean] }>();
 
 const canvas = useTemplateRef<HTMLCanvasElement>('canvas');
 
-const { supported, drawing } = useHaze(canvas, () => config);
+const { supported, drawing } = useHaze(
+  canvas,
+  () => config,
+  () => paused
+);
 
 watch(supported, (isSupported) => {
-  if (isSupported === false) emit('unsupported');
+  if (isSupported !== undefined) emit('support', isSupported);
 });
 </script>
 

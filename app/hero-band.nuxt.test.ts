@@ -55,12 +55,89 @@ class FakeResizeObserver {
   disconnect() {}
 }
 
-let pendingFrames: FrameRequestCallback[] = [];
+let pendingFrames = new Map<number, FrameRequestCallback>();
+let lastFrameId = 0;
 
 const runFrameAt = (now: number) => {
-  const frames = pendingFrames;
-  pendingFrames = [];
+  const frames = [...pendingFrames.values()];
+  pendingFrames = new Map();
   for (const frame of frames) frame(now);
+};
+
+let viewportWatchers: FakeIntersectionObserver[] = [];
+
+class FakeIntersectionObserver {
+  readonly targets = new Set<Element>();
+  constructor(readonly callback: IntersectionObserverCallback) {
+    viewportWatchers.push(this);
+  }
+  observe(target: Element) {
+    this.targets.add(target);
+  }
+  unobserve(target: Element) {
+    this.targets.delete(target);
+  }
+  disconnect() {
+    this.targets.clear();
+  }
+}
+
+const scrollBand = (isIntersecting: boolean) => {
+  const canvas = band()?.querySelector('canvas');
+  for (const watcher of viewportWatchers) {
+    if (!canvas || !watcher.targets.has(canvas)) continue;
+    watcher.callback(
+      [
+        {
+          isIntersecting,
+          target: canvas
+        } as unknown as IntersectionObserverEntry
+      ],
+      watcher as unknown as IntersectionObserver
+    );
+  }
+};
+
+let tabVisibility: DocumentVisibilityState = 'visible';
+
+const switchTab = (visibility: DocumentVisibilityState) => {
+  tabVisibility = visibility;
+  document.dispatchEvent(new Event('visibilitychange'));
+};
+
+const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
+let reducedMotion = false;
+let reducedMotionListeners: ((event: { matches: boolean }) => void)[] = [];
+
+const preferReducedMotion = (matches: boolean) => {
+  reducedMotion = matches;
+  for (const listener of reducedMotionListeners) listener({ matches });
+};
+
+const stubReducedMotionQuery = () => {
+  const matchMedia = window.matchMedia.bind(window);
+  vi.stubGlobal('matchMedia', (query: string) => {
+    if (query !== REDUCED_MOTION) return matchMedia(query);
+
+    return {
+      media: query,
+      get matches() {
+        return reducedMotion;
+      },
+      addEventListener: (
+        _type: string,
+        listener: (event: { matches: boolean }) => void
+      ) => reducedMotionListeners.push(listener),
+      removeEventListener: (
+        _type: string,
+        listener: (event: { matches: boolean }) => void
+      ) => {
+        reducedMotionListeners = reducedMotionListeners.filter(
+          (registered) => registered !== listener
+        );
+      }
+    };
+  });
 };
 
 let mounted: Awaited<ReturnType<typeof mountSuspended>> | undefined;
@@ -80,6 +157,16 @@ const themeItem = (name: string) =>
     document.querySelector<HTMLElement>(`footer button[aria-label="${name}"]`)
   );
 
+const motionButton = () =>
+  band()?.querySelector<HTMLButtonElement>(
+    'button[aria-label$="background animation"], button[aria-label$="animación de fondo"]'
+  );
+
+const toggleMotion = async () => {
+  await new DOMWrapper(motionButton()!).trigger('click');
+  await nextTick();
+};
+
 const renderedTimes = () =>
   renderer().render.mock.calls.map(([, time]) => time);
 
@@ -95,7 +182,17 @@ beforeEach(() => {
   haze.maxSize = 16384;
   haze.ready = Promise.resolve(true);
   haze.renderers = [];
-  pendingFrames = [];
+  pendingFrames = new Map();
+  viewportWatchers = [];
+  tabVisibility = 'visible';
+  reducedMotion = false;
+  reducedMotionListeners = [];
+  Object.defineProperty(document, 'visibilityState', {
+    configurable: true,
+    get: () => tabVisibility
+  });
+  stubReducedMotionQuery();
+  vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver);
   canvasSize = { width: 0, height: 0 };
   Object.defineProperties(HTMLCanvasElement.prototype, {
     clientWidth: { configurable: true, get: () => canvasSize.width },
@@ -103,11 +200,14 @@ beforeEach(() => {
   });
   vi.stubGlobal('ResizeObserver', FakeResizeObserver);
   vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => {
-    pendingFrames.push(frame);
+    lastFrameId += 1;
+    pendingFrames.set(lastFrameId, frame);
 
-    return pendingFrames.length;
+    return lastFrameId;
   });
-  vi.stubGlobal('cancelAnimationFrame', () => {});
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => {
+    pendingFrames.delete(id);
+  });
 });
 
 afterEach(() => {
@@ -120,6 +220,7 @@ afterEach(() => {
   removeThemeTokens();
   Reflect.deleteProperty(HTMLCanvasElement.prototype, 'clientWidth');
   Reflect.deleteProperty(HTMLCanvasElement.prototype, 'clientHeight');
+  Reflect.deleteProperty(document, 'visibilityState');
   vi.unstubAllGlobals();
 });
 
@@ -303,4 +404,207 @@ describe('hero band', () => {
       expect.closeTo(0.034, 5)
     ]);
   });
+
+  it('stops the loop off screen and carries on from the same frame when the band returns', async () => {
+    await mountApp('/');
+    runFrameAt(1000);
+    runFrameAt(1017);
+    renderer().render.mockClear();
+
+    scrollBand(false);
+    await nextTick();
+    runFrameAt(1034);
+    runFrameAt(1051);
+
+    expect(renderer().render).not.toHaveBeenCalled();
+
+    scrollBand(true);
+    await nextTick();
+    runFrameAt(5000);
+    runFrameAt(5017);
+
+    expect(renderedTimes()).toEqual([expect.closeTo(0.034, 5)]);
+  });
+
+  it('stops the loop in a hidden tab and carries on from the same frame when it shows again', async () => {
+    await mountApp('/');
+    runFrameAt(1000);
+    runFrameAt(1017);
+    renderer().render.mockClear();
+
+    switchTab('hidden');
+    await nextTick();
+    runFrameAt(1034);
+    runFrameAt(1051);
+
+    expect(renderer().render).not.toHaveBeenCalled();
+
+    switchTab('visible');
+    await nextTick();
+    runFrameAt(5000);
+    runFrameAt(5017);
+
+    expect(renderedTimes()).toEqual([expect.closeTo(0.034, 5)]);
+  });
+
+  it('draws exactly one still frame and never loops under reduced motion', async () => {
+    preferReducedMotion(true);
+    await mountApp('/');
+
+    runFrameAt(1000);
+    runFrameAt(1017);
+
+    expect(renderedTimes()).toEqual([0]);
+    expect(pendingFrames.size).toBe(0);
+  });
+
+  it('follows a change to reduced motion while the page is open, both ways', async () => {
+    preferReducedMotion(true);
+    await mountApp('/');
+    renderer().render.mockClear();
+
+    preferReducedMotion(false);
+    await nextTick();
+    runFrameAt(1000);
+    runFrameAt(1017);
+
+    expect(renderedTimes()).toEqual([expect.closeTo(0.017, 5)]);
+
+    preferReducedMotion(true);
+    await nextTick();
+    runFrameAt(1034);
+    runFrameAt(1051);
+
+    expect(renderedTimes()).toEqual([expect.closeTo(0.017, 5)]);
+    expect(pendingFrames.size).toBe(0);
+  });
+
+  it.each([
+    ['/', 'Pause background animation', 'Play background animation'],
+    ['/es', 'Pausar la animación de fondo', 'Reproducir la animación de fondo']
+  ])(
+    'puts a ghost pause button in the band corner on %s, labelled %s then %s',
+    async (route, pause, play) => {
+      await mountApp(route);
+
+      const button = motionButton();
+
+      expect(button?.parentElement).toBe(band());
+      expect(button?.getAttribute('aria-label')).toBe(pause);
+      expect(button?.dataset).toMatchObject({
+        variant: 'ghost',
+        size: 'icon-sm'
+      });
+      expect(button?.classList).toContain('absolute');
+      expect(button?.classList).toContain('right-4');
+      expect(button?.classList).toContain('bottom-4');
+      expect(button?.classList).toContain('focus-visible:outline-ring');
+      expect(button?.tabIndex).toBe(0);
+      expect(button?.disabled).toBe(false);
+
+      await toggleMotion();
+
+      expect(motionButton()?.getAttribute('aria-label')).toBe(play);
+    }
+  );
+
+  it('freezes the current frame on pause and carries on from it on play', async () => {
+    await mountApp('/');
+    runFrameAt(1000);
+    runFrameAt(1017);
+    renderer().render.mockClear();
+
+    await toggleMotion();
+    runFrameAt(1034);
+    runFrameAt(1051);
+
+    expect(renderer().render).not.toHaveBeenCalled();
+
+    await toggleMotion();
+    runFrameAt(9000);
+    runFrameAt(9017);
+
+    expect(renderedTimes()).toEqual([expect.closeTo(0.034, 5)]);
+  });
+
+  it('keeps the pause choice out of cookies and storage', async () => {
+    await mountApp('/');
+    const entries = (storage: Storage) =>
+      Array.from({ length: storage.length }, (_, index) => {
+        const key = storage.key(index)!;
+
+        return [key, storage.getItem(key)];
+      });
+    const stored = () => ({
+      cookies: document.cookie,
+      local: entries(localStorage),
+      session: entries(sessionStorage)
+    });
+    const before = stored();
+
+    await toggleMotion();
+
+    expect(stored()).toEqual(before);
+  });
+
+  it('hides the pause button under reduced motion', async () => {
+    preferReducedMotion(true);
+    await mountApp('/');
+
+    expect(motionButton()).toBeNull();
+
+    preferReducedMotion(false);
+    await nextTick();
+
+    expect(motionButton()).not.toBeNull();
+
+    preferReducedMotion(true);
+    await nextTick();
+
+    expect(motionButton()).toBeNull();
+  });
+
+  it('hides the pause button when WebGL2 is unsupported', async () => {
+    haze.webgl2 = false;
+    await mountApp('/');
+
+    expect(motionButton()).toBeNull();
+  });
+
+  it('hides the pause button when the gradient fails to start', async () => {
+    haze.ready = Promise.resolve(false);
+    await mountApp('/');
+
+    await vi.waitFor(() => expect(motionButton()).toBeNull());
+  });
+
+  it.each([
+    ['paused', () => toggleMotion()],
+    ['still under reduced motion', () => preferReducedMotion(true)]
+  ])(
+    'redraws the %s frame in the new colours when the theme switches',
+    async (_state, freeze) => {
+      useColorMode().preference = 'dark';
+      await mountApp('/');
+      runFrameAt(1000);
+      runFrameAt(1017);
+      await freeze();
+      await nextTick();
+      renderer().render.mockClear();
+
+      await themeItem('Light theme').trigger('click');
+
+      await vi.waitFor(() =>
+        expect(renderer().render.mock.calls).toEqual([
+          [
+            expect.objectContaining({ background: '#ffffff' }),
+            expect.closeTo(0.017, 5)
+          ]
+        ])
+      );
+      runFrameAt(1034);
+      runFrameAt(1051);
+      expect(renderer().render).toHaveBeenCalledOnce();
+    }
+  );
 });

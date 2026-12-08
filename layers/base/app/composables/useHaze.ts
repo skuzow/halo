@@ -1,3 +1,4 @@
+import { useDocumentVisibility, usePreferredReducedMotion } from '@vueuse/core';
 import { createRenderer, parseConfig, resolveConfig } from 'hazeglow/core';
 import type { GradientConfig, Renderer } from 'hazeglow/core';
 import type { MaybeRefOrGetter, Ref } from 'vue';
@@ -25,15 +26,20 @@ const bufferSize = (canvas: HTMLCanvasElement, maxSize: number) => {
 
 export const useHaze = (
   canvas: Readonly<Ref<HTMLCanvasElement | null>>,
-  config: MaybeRefOrGetter<unknown>
+  config: MaybeRefOrGetter<unknown>,
+  paused: MaybeRefOrGetter<boolean>
 ) => {
   const supported = ref<boolean>();
   const drawing = ref(false);
   const colorMode = useColorMode();
+  const onScreen = ref(true);
+  const tabVisibility = useDocumentVisibility();
+  const motion = usePreferredReducedMotion();
 
   let renderer: Renderer | null = null;
   let resolved: GradientConfig | undefined;
   let resizeObserver: ResizeObserver | undefined;
+  let viewportObserver: IntersectionObserver | undefined;
   let time = 0;
   let frame = 0;
   let lastDrawn: number | undefined;
@@ -67,6 +73,26 @@ export const useHaze = (
     draw();
   };
 
+  const startLoop = () => {
+    lastDrawn = undefined;
+    frame = requestAnimationFrame(tick);
+  };
+
+  const stopLoop = () => {
+    cancelAnimationFrame(frame);
+  };
+
+  const animating = computed(
+    () =>
+      supported.value === true &&
+      onScreen.value &&
+      !toValue(paused) &&
+      tabVisibility.value === 'visible' &&
+      motion.value === 'no-preference'
+  );
+
+  watch(animating, (isAnimating) => (isAnimating ? startLoop() : stopLoop()));
+
   const reportUnsupported = () => {
     supported.value = false;
     drawing.value = false;
@@ -88,7 +114,10 @@ export const useHaze = (
     });
     resizeObserver = new ResizeObserver(fitBuffer);
     resizeObserver.observe(canvas.value);
-    frame = requestAnimationFrame(tick);
+    viewportObserver = new IntersectionObserver((entries) => {
+      onScreen.value = entries.at(-1)?.isIntersecting ?? onScreen.value;
+    });
+    viewportObserver.observe(canvas.value);
   });
 
   watch(
@@ -101,8 +130,9 @@ export const useHaze = (
   );
 
   onBeforeUnmount(() => {
-    cancelAnimationFrame(frame);
+    stopLoop();
     resizeObserver?.disconnect();
+    viewportObserver?.disconnect();
     renderer?.dispose();
     renderer = null;
   });
