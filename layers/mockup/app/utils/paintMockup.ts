@@ -328,12 +328,17 @@ const paintFrame = (
 const writesAddress = (look: Look) =>
   look.frame !== 'plain' && look.address !== '';
 
+const latestPainting = new WeakMap<HTMLCanvasElement, MockupPainting>();
+
 export const paintMockup = async (
   canvas: HTMLCanvasElement,
   painting: MockupPainting
 ) => {
+  latestPainting.set(canvas, painting);
+
   if (writesAddress(painting.look)) {
     await document.fonts.load(ADDRESS_FONT(16));
+    if (latestPainting.get(canvas) !== painting) return;
   }
 
   canvas.width = painting.width;
