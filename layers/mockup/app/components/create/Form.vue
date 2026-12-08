@@ -2,12 +2,14 @@
 import type { ComponentPublicInstance } from 'vue';
 import { ArrowRight, Image, Link } from '@lucide/vue';
 import { defaultDocument, useEventListener } from '@vueuse/core';
+import { isNavigationFailure } from 'vue-router';
 import type {
   EditorRefusal,
   HandOffOutcome
 } from '#layers/mockup/app/utils/handOffSource';
 import type { Source } from '#layers/mockup/shared/domain/source';
 import {
+  dropHandedOffUpload,
   handOffSource,
   takeEditorRefusal
 } from '#layers/mockup/app/utils/handOffSource';
@@ -62,7 +64,9 @@ const handOff = async (reading: Source | Refusal) => {
 
   if (outcome === 'editorOpened') {
     status.value = undefined;
-    await navigateTo(localePath('/editor'));
+    const failure = await navigateTo(localePath('/editor'));
+    if (isNavigationFailure(failure) && reading.kind === 'upload')
+      dropHandedOffUpload(reading);
     return;
   }
 

@@ -49,6 +49,20 @@ const readsAs = (reading: ShotReading) => {
   vi.mocked(readShot).mockResolvedValue(reading);
 };
 
+const readsLater = () => {
+  let finish: (reading: ShotReading) => void = () => {};
+  vi.mocked(readShot).mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    })
+  );
+
+  return async (reading: ShotReading) => {
+    finish(reading);
+    await flushPromises();
+  };
+};
+
 let mounted: Awaited<ReturnType<typeof mountSuspended>> | undefined;
 
 const mountApp = async (route = '/') => {
@@ -320,6 +334,33 @@ describe('editor', () => {
     expect(currentPath()).toBe('/');
     expect(formStatus().classes()).toContain('text-destructive');
     expect(paintMockup).not.toHaveBeenCalled();
+  });
+
+  it('ignores a screenshot that turns out unreadable after the editor closed', async () => {
+    const finishReading = readsLater();
+    await openEditor();
+    await useRouter().push('/');
+    await reachPath('/');
+
+    await finishReading({ kind: 'unreadable' });
+    mounted?.unmount();
+    await mountApp();
+
+    expect(currentPath()).toBe('/');
+    expect(formStatus().text()).toBe('');
+  });
+
+  it('drops an upload whose way to the editor was cut short', async () => {
+    await mountApp();
+    const removeGuard = useRouter().beforeEach((to) => to.path !== '/editor');
+    await uploadFile(imageFile());
+    removeGuard();
+
+    await useRouter().push('/editor');
+    await flushPromises();
+
+    expect(currentPath()).toBe('/');
+    expect(readShot).not.toHaveBeenCalled();
   });
 
   it('shows the Palette is being read until the Shot is ready', async () => {
@@ -1024,6 +1065,40 @@ describe('editor', () => {
     await replaceImage(imageFile({ type: 'image/png', name: 'pricing.png' }));
 
     expect(replaceStatus().text()).toBe('');
+  });
+
+  it('keeps the newer replace when an older one finishes after it', async () => {
+    await openEditor();
+    const older = shotReading(GREY_PALETTE);
+    const newer = shotReading();
+    const finishOlder = readsLater();
+    const finishNewer = readsLater();
+    await replaceImage(imageFile({ name: 'older.png' }));
+    await replaceImage(imageFile({ name: 'newer.png' }));
+
+    await finishNewer(newer);
+    await finishOlder(older);
+
+    expect(older.kind === 'shot' && older.image.close).toHaveBeenCalled();
+    expect(newer.kind === 'shot' && newer.image.close).not.toHaveBeenCalled();
+    expect(lastPainting()?.shot.image).toBe(
+      newer.kind === 'shot' && newer.image
+    );
+    expect(toolbar().text()).toContain('newer.png');
+  });
+
+  it('shows no refusal from an older replace that fails after a newer one worked', async () => {
+    await openEditor();
+    const finishOlder = readsLater();
+    const finishNewer = readsLater();
+    await replaceImage(imageFile({ name: 'older.png' }));
+    await replaceImage(imageFile({ name: 'newer.png' }));
+
+    await finishNewer(shotReading());
+    await finishOlder({ kind: 'unreadable' });
+
+    expect(replaceStatus().text()).toBe('');
+    expect(toolbar().text()).toContain('newer.png');
   });
 
   it('speaks Spanish on the stage toolbar on /es', async () => {

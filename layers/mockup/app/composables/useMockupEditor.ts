@@ -32,6 +32,7 @@ export const useMockupEditor = () => {
   const canUndo = computed(() => Boolean(history.value?.past.length));
   const canRedo = computed(() => Boolean(history.value?.future.length));
   let isMounted = true;
+  let latestReplace = 0;
 
   const release = (reading: Shot) => reading.image.close();
 
@@ -40,14 +41,14 @@ export const useMockupEditor = () => {
 
     const reading = await readShot(upload.file);
 
-    if (reading.kind === 'unreadable') {
-      refuseHandedOffUpload('unreadable');
-      await navigateTo(localePath('/'), { replace: true });
+    if (!isMounted) {
+      if (reading.kind === 'shot') release(reading);
       return;
     }
 
-    if (!isMounted) {
-      release(reading);
+    if (reading.kind === 'unreadable') {
+      refuseHandedOffUpload('unreadable');
+      await navigateTo(localePath('/'), { replace: true });
       return;
     }
 
@@ -69,6 +70,7 @@ export const useMockupEditor = () => {
   };
 
   const replace = async (file: File) => {
+    const attempt = ++latestReplace;
     const screenshot = readScreenshot(file);
 
     if (screenshot.kind !== 'upload') {
@@ -77,13 +79,14 @@ export const useMockupEditor = () => {
     }
 
     const reading = await readShot(file);
+    const isStale = !isMounted || attempt !== latestReplace;
 
     if (reading.kind === 'unreadable') {
-      replaceRefusal.value = 'unreadable';
+      if (!isStale) replaceRefusal.value = 'unreadable';
       return;
     }
 
-    if (!isMounted || !history.value) {
+    if (isStale || !history.value) {
       release(reading);
       return;
     }

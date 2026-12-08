@@ -291,7 +291,7 @@ const paintBar = (
     context.fillStyle = colours.text;
     context.textAlign = 'center';
     context.textBaseline = 'middle';
-    context.fillText(painting.look.address, text.x, text.y);
+    context.fillText(painting.look.address, text.x, text.y, text.maxWidth);
   }
 };
 
@@ -337,7 +337,7 @@ export const paintMockup = async (
   latestPainting.set(canvas, painting);
 
   if (writesAddress(painting.look)) {
-    await document.fonts.load(ADDRESS_FONT(16));
+    await document.fonts.load(ADDRESS_FONT(16)).catch(() => []);
     if (latestPainting.get(canvas) !== painting) return;
   }
 

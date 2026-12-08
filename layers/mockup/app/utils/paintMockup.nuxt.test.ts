@@ -36,6 +36,8 @@ const painting = (address: string): MockupPainting => ({
 
 let releaseFont = () => {};
 
+let failFont = () => {};
+
 beforeEach(() => {
   writtenText.length = 0;
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
@@ -45,8 +47,9 @@ beforeEach(() => {
     configurable: true,
     value: {
       load: () =>
-        new Promise((resolve) => {
+        new Promise((resolve, reject) => {
           releaseFont = () => resolve([]);
+          failFont = () => reject(new Error('font unavailable'));
         })
     }
   });
@@ -74,6 +77,27 @@ describe('paintMockup', () => {
     const older = paintMockup(canvas, painting('halo.skuz.dev'));
     await paintMockup(canvas, painting(''));
     releaseFont();
+    await older;
+
+    expect(writtenText).toEqual([]);
+  });
+
+  it('writes the address in the fallback font when its font fails to load', async () => {
+    const canvas = document.createElement('canvas');
+
+    const painted = paintMockup(canvas, painting('halo.skuz.dev'));
+    failFont();
+    await painted;
+
+    expect(writtenText).toEqual(['halo.skuz.dev']);
+  });
+
+  it('drops an older paint whose font failed once a newer one starts', async () => {
+    const canvas = document.createElement('canvas');
+
+    const older = paintMockup(canvas, painting('halo.skuz.dev'));
+    await paintMockup(canvas, painting(''));
+    failFont();
     await older;
 
     expect(writtenText).toEqual([]);

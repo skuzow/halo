@@ -82,7 +82,12 @@ describe('layoutMockup', () => {
       width: 346.56,
       height: 20.064
     });
-    expect(text).toEqual({ x: 600, y: 201.502, size: 10.032 });
+    expect(text).toEqual({
+      x: 600,
+      y: 201.502,
+      size: 10.032,
+      maxWidth: 324.672
+    });
   });
 
   it('widens the address pill to fit long address text', () => {
@@ -98,6 +103,24 @@ describe('layoutMockup', () => {
       width: 423.168,
       height: 20.064
     });
+  });
+
+  it('keeps an overlong address pill clear of the window dots and bounds its text', () => {
+    const { dots, pill, text } = layout({
+      look: { address: 'a-very-long-address.example/with/a/deep/path' },
+      shot: { width: 1600, height: 400 },
+      measureAddress: (fontSize) => fontSize * 400
+    });
+    const lastDot = dots.at(-1)!;
+
+    expect(pill).toEqual({
+      x: 209.208,
+      y: 190.968,
+      width: 781.584,
+      height: 20.064
+    });
+    expect(pill!.x).toBeGreaterThan(lastDot.x + lastDot.radius);
+    expect(text?.maxWidth).toBe(759.696);
   });
 
   it('draws the Plain Frame with no bar', () => {

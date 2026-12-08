@@ -5,7 +5,12 @@ export type Rect = { x: number; y: number; width: number; height: number };
 
 export type Dot = { x: number; y: number; radius: number };
 
-export type AddressText = { x: number; y: number; size: number };
+export type AddressText = {
+  x: number;
+  y: number;
+  size: number;
+  maxWidth: number;
+};
 
 export type MockupLayout = {
   frame: Rect & { radius: number };
@@ -56,16 +61,28 @@ const dotsIn = (bar: Rect, scale: number): Dot[] => {
   }));
 };
 
+const pillRoom = (bar: Rect, dots: Dot[], inset: number) => {
+  const lastDot = dots.at(-1);
+  const dotsEnd = lastDot ? lastDot.x + lastDot.radius - bar.x : 0;
+
+  return bar.width - 2 * (dotsEnd + inset);
+};
+
 const addressIn = (
   bar: Rect,
   scale: number,
+  dots: Dot[],
   measureAddress: (fontSize: number) => number
 ) => {
   const size = BAR.fontSize(scale, bar.width);
   const height = BAR.pillHeight(scale, bar.width);
-  const width = Math.max(
-    BAR.pillMinWidth(scale, bar.width),
-    measureAddress(size) + 2 * BAR.pillInset(scale, bar.width)
+  const inset = BAR.pillInset(scale, bar.width);
+  const width = Math.min(
+    pillRoom(bar, dots, inset),
+    Math.max(
+      BAR.pillMinWidth(scale, bar.width),
+      measureAddress(size) + 2 * inset
+    )
   );
   const middle = bar.y + bar.height / 2;
 
@@ -79,7 +96,8 @@ const addressIn = (
     text: {
       x: bar.x + bar.width / 2,
       y: middle + size * TEXT_BASELINE_NUDGE,
-      size
+      size,
+      maxWidth: width - 2 * inset
     }
   };
 };
@@ -103,12 +121,13 @@ export const layoutMockup = ({
   const bar = barHeight
     ? { x: insetX, y: top, width, height: barHeight }
     : null;
-  const address = bar ? addressIn(bar, scale, measureAddress) : null;
+  const dots = bar ? dotsIn(bar, scale) : [];
+  const address = bar ? addressIn(bar, scale, dots, measureAddress) : null;
 
   return {
     frame: { x: insetX, y: top, width, height, radius: look.radius * scale },
     bar,
-    dots: bar ? dotsIn(bar, scale) : [],
+    dots,
     pill: address?.pill ?? null,
     text: address?.text ?? null,
     shot: {

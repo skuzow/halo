@@ -20,6 +20,10 @@ export const handOffSource = (source: Source): HandOffOutcome => {
 
 export const hasHandedOffUpload = () => handedOff !== undefined;
 
+export const dropHandedOffUpload = (upload: Upload) => {
+  if (handedOff === upload) handedOff = undefined;
+};
+
 export const takeHandedOffUpload = () => {
   const upload = handedOff;
   handedOff = undefined;
