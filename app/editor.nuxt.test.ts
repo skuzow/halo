@@ -336,7 +336,7 @@ describe('editor', () => {
     expect(paintMockup).not.toHaveBeenCalled();
   });
 
-  it('ignores a screenshot that turns out unreadable after the editor closed', async () => {
+  it('ignores an upload that turns out unreadable after the editor closed', async () => {
     const finishReading = readsLater();
     await openEditor();
     await useRouter().push('/');
@@ -364,17 +364,11 @@ describe('editor', () => {
   });
 
   it('shows the Palette is being read until the Shot is ready', async () => {
-    let finishReading: (reading: ShotReading) => void = () => {};
-    vi.mocked(readShot).mockReturnValue(
-      new Promise((resolve) => {
-        finishReading = resolve;
-      })
-    );
+    const finishReading = readsLater();
 
     await openEditor();
     const reading = document.querySelector('main')?.textContent;
-    finishReading(shotReading());
-    await flushPromises();
+    await finishReading(shotReading());
 
     expect(reading).toContain('Reading colours…');
     expect(document.querySelector('main')?.textContent).not.toContain(

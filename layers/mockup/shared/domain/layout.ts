@@ -61,7 +61,7 @@ const dotsIn = (bar: Rect, scale: number): Dot[] => {
   }));
 };
 
-const pillRoom = (bar: Rect, dots: Dot[], inset: number) => {
+const pillMaxWidth = (bar: Rect, dots: Dot[], inset: number) => {
   const lastDot = dots.at(-1);
   const dotsEnd = lastDot ? lastDot.x + lastDot.radius - bar.x : 0;
 
@@ -78,7 +78,7 @@ const addressIn = (
   const height = BAR.pillHeight(scale, bar.width);
   const inset = BAR.pillInset(scale, bar.width);
   const width = Math.min(
-    pillRoom(bar, dots, inset),
+    pillMaxWidth(bar, dots, inset),
     Math.max(
       BAR.pillMinWidth(scale, bar.width),
       measureAddress(size) + 2 * inset

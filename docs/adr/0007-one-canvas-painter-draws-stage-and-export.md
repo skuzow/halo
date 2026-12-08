@@ -10,4 +10,4 @@ The editor's stage is a `<canvas>` drawn by the same function that draws an **Ex
 ## Consequences
 
 - happy-dom has no canvas, so `nuxt` tests can't check pixels. The layout maths (where the **Frame**, address bar and **Shot** sit) is a pure function with `unit` tests, and the painter only follows it.
-- The address bar text uses a self-hosted font (ADR-0004), so the painter waits for that font before it draws.
+- The address bar text uses a self-hosted font (ADR-0004), so the painter waits for that font before it draws. If the font fails to load, it draws with the sans-serif fallback.
