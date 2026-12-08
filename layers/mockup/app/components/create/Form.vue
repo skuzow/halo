@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ComponentPublicInstance } from 'vue';
 import { ArrowRight, Image, Link } from '@lucide/vue';
+import { defaultDocument, useEventListener } from '@vueuse/core';
 import type { HandOffOutcome } from '#layers/mockup/app/utils/handOffSource';
 import type { Source } from '#layers/mockup/shared/domain/source';
 import { handOffSource } from '#layers/mockup/app/utils/handOffSource';
@@ -100,25 +101,11 @@ const dropScreenshot = (event: DragEvent) => {
   }
 };
 
-const PAGE_LISTENERS = {
-  paste: pasteScreenshot,
-  dragenter: enterDrag,
-  dragleave: leaveDrag,
-  dragover: acceptDrag,
-  drop: dropScreenshot
-} as const;
-
-onMounted(() => {
-  for (const [type, listener] of Object.entries(PAGE_LISTENERS)) {
-    document.addEventListener(type, listener as EventListener);
-  }
-});
-
-onBeforeUnmount(() => {
-  for (const [type, listener] of Object.entries(PAGE_LISTENERS)) {
-    document.removeEventListener(type, listener as EventListener);
-  }
-});
+useEventListener(defaultDocument, 'paste', pasteScreenshot);
+useEventListener(defaultDocument, 'dragenter', enterDrag);
+useEventListener(defaultDocument, 'dragleave', leaveDrag);
+useEventListener(defaultDocument, 'dragover', acceptDrag);
+useEventListener(defaultDocument, 'drop', dropScreenshot);
 
 const APPLE_PLATFORM = /Mac|iPhone|iPad|iPod/;
 
