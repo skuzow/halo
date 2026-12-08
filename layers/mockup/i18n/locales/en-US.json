@@ -15,6 +15,22 @@
     "upload": "Upload image",
     "wrongType": "That file isn't a PNG, JPG or WebP. Try another screenshot.",
     "tooLarge": "That image is over 10 MB. Try a smaller screenshot.",
-    "help": "Works with any public URL or a PNG, JPG or WebP. You can also paste an image with {shortcut} or drop it anywhere on the page."
+    "help": "Works with any public URL or a PNG, JPG or WebP. You can also paste an image with {shortcut} or drop it anywhere on the page.",
+    "unreadable": "Couldn't read that image. Try another screenshot."
+  },
+  "editor": {
+    "back": "Back to Create",
+    "preview": "Preview",
+    "mockupOf": "Mockup of {name}",
+    "reading": "Reading colours…",
+    "canvasSummary": "{name} · {width} × {height}",
+    "canvas": {
+      "og": "OG image",
+      "16:9": "Widescreen",
+      "1:1": "Square post",
+      "4:5": "Portrait post"
+    },
+    "lightTheme": "Switch to light theme",
+    "darkTheme": "Switch to dark theme"
   }
 }

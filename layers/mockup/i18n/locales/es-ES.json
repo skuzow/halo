@@ -15,6 +15,22 @@
     "upload": "Subir imagen",
     "wrongType": "Ese archivo no es PNG, JPG ni WebP. Prueba con otra captura.",
     "tooLarge": "Esa imagen pasa de 10 MB. Prueba con una captura más pequeña.",
-    "help": "Funciona con cualquier URL pública o un PNG, JPG o WebP. También puedes pegar una imagen con {shortcut} o soltarla en cualquier parte de la página."
+    "help": "Funciona con cualquier URL pública o un PNG, JPG o WebP. También puedes pegar una imagen con {shortcut} o soltarla en cualquier parte de la página.",
+    "unreadable": "No se pudo leer esa imagen. Prueba con otra captura."
+  },
+  "editor": {
+    "back": "Volver a Crear",
+    "preview": "Vista previa",
+    "mockupOf": "Mockup de {name}",
+    "reading": "Leyendo colores…",
+    "canvasSummary": "{name} · {width} × {height}",
+    "canvas": {
+      "og": "Imagen OG",
+      "16:9": "Panorámica",
+      "1:1": "Post cuadrado",
+      "4:5": "Post vertical"
+    },
+    "lightTheme": "Cambiar al tema claro",
+    "darkTheme": "Cambiar al tema oscuro"
   }
 }
