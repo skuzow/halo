@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useResizeObserver } from '@vueuse/core';
 import type { Look } from '#layers/mockup/shared/domain/look';
+import type { ReplaceRefusal } from '#layers/mockup/app/composables/useMockupEditor';
 import type { Shot } from '#layers/mockup/app/utils/readShot';
 import { CANVAS_SIZES } from '#layers/mockup/shared/domain/look';
 import { paintMockup } from '#layers/mockup/app/utils/paintMockup';
@@ -8,12 +9,16 @@ import { paintMockup } from '#layers/mockup/app/utils/paintMockup';
 const {
   name,
   look = undefined,
-  shot = undefined
+  shot = undefined,
+  refusal = undefined
 } = defineProps<{
   name: string;
   look?: Look;
   shot?: Shot;
+  refusal?: ReplaceRefusal;
 }>();
+
+const emit = defineEmits<{ replace: [file: File] }>();
 
 const { t } = useI18n();
 
@@ -78,5 +83,11 @@ watchEffect(() => {
         </p>
       </div>
     </div>
+    <EditorShotToolbar
+      v-if="shot"
+      :name="name"
+      :refusal="refusal"
+      @replace="emit('replace', $event)"
+    />
   </section>
 </template>

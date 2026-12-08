@@ -9,16 +9,23 @@ import {
   undo as undoLook
 } from '#layers/mockup/shared/domain/history';
 import { defaultLook } from '#layers/mockup/shared/domain/look';
+import type { ScreenshotReading } from '#layers/mockup/shared/domain/screenshot';
+import { readScreenshot } from '#layers/mockup/shared/domain/screenshot';
 import {
   refuseHandedOffUpload,
   takeHandedOffUpload
 } from '#layers/mockup/app/utils/handOffSource';
 import { readShot } from '#layers/mockup/app/utils/readShot';
 
+export type ReplaceRefusal =
+  Exclude<ScreenshotReading, { kind: 'upload' }>['kind'] | 'unreadable';
+
 export const useMockupEditor = () => {
   const upload = takeHandedOffUpload();
   const localePath = useLocalePath();
+  const name = ref(upload?.file.name ?? '');
   const shot = shallowRef<Shot>();
+  const replaceRefusal = ref<ReplaceRefusal>();
   const history = shallowRef<History>();
   const look = computed(() => history.value?.present);
   const canUndo = computed(() => Boolean(history.value?.past.length));
@@ -60,6 +67,37 @@ export const useMockupEditor = () => {
     if (history.value) history.value = redoLook(history.value);
   };
 
+  const replace = async (file: File) => {
+    const screenshot = readScreenshot(file);
+
+    if (screenshot.kind !== 'upload') {
+      replaceRefusal.value = screenshot.kind;
+      return;
+    }
+
+    const reading = await readShot(file);
+
+    if (reading.kind === 'unreadable') {
+      replaceRefusal.value = 'unreadable';
+      return;
+    }
+
+    if (!open || !history.value) {
+      release(reading);
+      return;
+    }
+
+    if (shot.value) release(shot.value);
+
+    replaceRefusal.value = undefined;
+    shot.value = reading;
+    name.value = file.name;
+    history.value = reset({
+      ...history.value.present,
+      accent: pickAccent(reading.palette)
+    });
+  };
+
   useHistoryShortcuts({ undo, redo });
 
   onBeforeUnmount(() => {
@@ -68,13 +106,15 @@ export const useMockupEditor = () => {
   });
 
   return {
-    name: upload?.file.name ?? '',
+    name,
     shot,
     look,
     change,
     undo,
     redo,
     canUndo,
-    canRedo
+    canRedo,
+    replace,
+    replaceRefusal
   };
 };

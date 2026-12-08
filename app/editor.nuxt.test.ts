@@ -216,6 +216,27 @@ const tooltip = async (label: string) => {
     .at(-1);
 };
 
+const toolbar = (label = 'Screenshot') =>
+  new DOMWrapper(
+    document.querySelector(`section [role="toolbar"][aria-label="${label}"]`)
+  );
+
+const replacePicker = (label?: string) =>
+  toolbar(label).find<HTMLInputElement>('input[type="file"]');
+
+const replaceImage = async (file: File, label?: string) => {
+  const input = replacePicker(label);
+  Object.defineProperty(input.element, 'files', {
+    configurable: true,
+    value: [file]
+  });
+  await input.trigger('change');
+  await flushPromises();
+};
+
+const replaceStatus = () =>
+  new DOMWrapper(document.querySelector('section output'));
+
 const pickSwatch = async (hex: string) => {
   await swatches()
     .find((swatch) => swatch.attributes('aria-label') === hex)!
@@ -902,5 +923,132 @@ describe('editor', () => {
 
     expect(headerButton('Deshacer').exists()).toBe(true);
     expect(headerButton('Rehacer').exists()).toBe(true);
+  });
+
+  it('names the Shot in a chip on the stage toolbar beside Replace image', async () => {
+    await openEditor();
+
+    expect(toolbar().text()).toContain('landing.png');
+    expect(toolbar().find('button').text()).toBe('Replace image');
+    expect(replacePicker().attributes('accept')).toBe(
+      'image/png,image/jpeg,image/webp'
+    );
+  });
+
+  it('redraws a replaced Shot with the Look kept and its own default Accent', async () => {
+    await openEditor();
+    await choose('Size', '1:1');
+    await choose('Background style', 'Mesh');
+    await pickSwatch('#13404F');
+    await choose('Frame', 'Light');
+    await addressField().setValue('halo.skuz.dev');
+    await press('Corner radius', 'End');
+    await press('Padding', 'Home');
+    await choose('Shadow', 'Soft');
+    const replacement = shotReading(GREY_PALETTE);
+    readsAs(replacement);
+
+    await replaceImage(image('image/webp', 'pricing.webp'));
+
+    expect(lastPainting()).toMatchObject({
+      shot: replacement,
+      palette: GREY_PALETTE,
+      look: {
+        canvas: '1:1',
+        style: 'mesh',
+        accent: 1,
+        frame: 'light',
+        address: 'halo.skuz.dev',
+        padding: 0,
+        radius: 24,
+        shadow: 'soft'
+      }
+    });
+    expect(toolbar().text()).toContain('pricing.webp');
+    expect(header().text()).toContain('pricing.webp');
+    expect(stage().attributes('aria-label')).toBe('Mockup of pricing.webp');
+  });
+
+  it('clears Undo and Redo when the image is replaced', async () => {
+    await openEditor();
+    await choose('Frame', 'Light');
+    await choose('Shadow', 'Soft');
+    await click('Undo');
+
+    await replaceImage(image('image/jpeg', 'pricing.jpg'));
+
+    expect(headerButton('Undo').element.disabled).toBe(true);
+    expect(headerButton('Redo').element.disabled).toBe(true);
+  });
+
+  it('closes the replaced Shot', async () => {
+    const opened = shotReading();
+    readsAs(opened);
+    await openEditor();
+    readsAs(shotReading());
+
+    await replaceImage(image('image/png', 'pricing.png'));
+
+    expect(opened.kind === 'shot' && opened.image.close).toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'a wrong type',
+      () => image('image/gif', 'loop.gif'),
+      "That file isn't a PNG, JPG or WebP. Try another screenshot."
+    ],
+    [
+      'a file over 10 MB',
+      () =>
+        new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'huge.png', {
+          type: 'image/png'
+        }),
+      'That image is over 10 MB. Try a smaller screenshot.'
+    ],
+    [
+      'an unreadable file',
+      () => {
+        readsAs({ kind: 'unreadable' });
+        return image('image/png', 'broken.png');
+      },
+      "Couldn't read that image. Try another screenshot."
+    ]
+  ])(
+    'refuses %s with the message Create gives and keeps the Mockup',
+    async (_name, file, message) => {
+      await openEditor();
+      await choose('Frame', 'Light');
+      const kept = lastPainting();
+      const paintings = vi.mocked(paintMockup).mock.calls.length;
+
+      await replaceImage(file());
+
+      expect(replaceStatus().text()).toBe(message);
+      expect(vi.mocked(paintMockup).mock.calls.length).toBe(paintings);
+      expect(kept?.shot.image.close).not.toHaveBeenCalled();
+      expect(toolbar().text()).toContain('landing.png');
+      expect(headerButton('Undo').element.disabled).toBe(false);
+    }
+  );
+
+  it('clears the refusal once a replace works', async () => {
+    await openEditor();
+    await replaceImage(image('image/gif', 'loop.gif'));
+
+    await replaceImage(image('image/png', 'pricing.png'));
+
+    expect(replaceStatus().text()).toBe('');
+  });
+
+  it('speaks Spanish on the stage toolbar on /es', async () => {
+    await openEditor('/es');
+
+    await replaceImage(image('image/gif', 'loop.gif'), 'Captura');
+
+    expect(toolbar('Captura').find('button').text()).toBe('Reemplazar imagen');
+    expect(replaceStatus().text()).toBe(
+      'Ese archivo no es PNG, JPG ni WebP. Prueba con otra captura.'
+    );
   });
 });
