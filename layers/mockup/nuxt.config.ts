@@ -1,14 +1,7 @@
+import { LAYER_LOCALES } from '../base/i18n/layerLocales';
+
 export default defineNuxtConfig({
   i18n: {
-    locales: [
-      {
-        code: 'en',
-        file: 'en-US.json'
-      },
-      {
-        code: 'es',
-        file: 'es-ES.json'
-      }
-    ]
+    locales: LAYER_LOCALES
   }
 });

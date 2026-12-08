@@ -1,6 +1,7 @@
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
+import { LAYER_LOCALES } from './i18n/layerLocales';
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
 
@@ -18,16 +19,7 @@ export default defineNuxtConfig({
   },
 
   i18n: {
-    locales: [
-      {
-        code: 'en',
-        file: 'en-US.json'
-      },
-      {
-        code: 'es',
-        file: 'es-ES.json'
-      }
-    ]
+    locales: LAYER_LOCALES
   },
 
   imports: {
