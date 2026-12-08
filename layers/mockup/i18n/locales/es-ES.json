@@ -67,9 +67,7 @@
       "frame": "Marco",
       "layout": "Diseño"
     },
-    "accent": {
-      "colours": "Colores"
-    },
+    "palette": "Paleta",
     "layout": {
       "padding": "Margen",
       "percent": "{value} %",

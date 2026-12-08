@@ -14,11 +14,11 @@ const { t } = useI18n();
       aria-hidden="true"
       class="text-foreground font-sans text-[13px]/4 font-medium select-none"
     >
-      {{ t('editor.accent.colours') }}
+      {{ t('editor.palette') }}
     </span>
     <div
       role="group"
-      :aria-label="t('editor.accent.colours')"
+      :aria-label="t('editor.palette')"
       class="flex items-center gap-2"
     >
       <button

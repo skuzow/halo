@@ -110,7 +110,7 @@ const press = async (label: string, key: string) => {
 
 const lastPainting = () => vi.mocked(paintMockup).mock.lastCall?.[1];
 
-const swatches = (groupLabel = 'Colours', inspectorLabel?: string) =>
+const swatches = (groupLabel = 'Palette', inspectorLabel?: string) =>
   group(groupLabel, inspectorLabel).findAll('button');
 
 const pressedSwatches = () =>
@@ -760,7 +760,7 @@ describe('editor', () => {
   it('names the Swatch row in Spanish on /es', async () => {
     await openEditor('/es');
 
-    expect(swatches('Colores', 'Opciones del mockup')).toHaveLength(4);
+    expect(swatches('Paleta', 'Opciones del mockup')).toHaveLength(4);
   });
 
   it('undoes and redoes a change to the Look with the header buttons', async () => {
