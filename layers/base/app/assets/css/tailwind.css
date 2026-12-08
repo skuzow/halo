@@ -268,7 +268,7 @@
 
 @utility text-hero {
   font-family: var(--font-heading);
-  font-size: 64px;
+  font-size: clamp(40px, 6vw, 64px);
   line-height: 0.92;
   font-weight: 650;
   letter-spacing: -0.045em;
