@@ -14,7 +14,8 @@ import type { ShotReading } from '#layers/mockup/app/utils/readShot';
 import { readShot } from '#layers/mockup/app/utils/readShot';
 import {
   paintMockup,
-  paintStyleThumbnail
+  paintStyleThumbnail,
+  stopPainting
 } from '#layers/mockup/app/utils/paintMockup';
 import type { Theme } from '#layers/mockup/shared/domain/accentTint';
 import { accentTint } from '#layers/mockup/shared/domain/accentTint';
@@ -351,7 +352,7 @@ describe('editor', () => {
     expect(formStatus().text()).toBe('');
   });
 
-  it('takes back the unreadable notice when the way back to Create is cut short', async () => {
+  it('drops the unreadable refusal when the way back to Create is cut short', async () => {
     const finishReading = readsLater();
     await openEditor();
     const removeGuard = useRouter().beforeEach((to) => to.path !== '/');
@@ -411,6 +412,16 @@ describe('editor', () => {
       height: 630
     });
     expect(vi.mocked(paintMockup).mock.lastCall?.[0]).toBe(stage().element);
+  });
+
+  it('stops painting the stage once the editor closes', async () => {
+    await openEditor();
+    const canvas = stage().element;
+
+    await useRouter().push('/');
+    await reachPath('/');
+
+    expect(stopPainting).toHaveBeenCalledWith(canvas);
   });
 
   it('leads a grey Shot with its second Swatch', async () => {

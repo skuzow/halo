@@ -35,10 +35,6 @@ export const refuseHandedOffUpload = (reason: EditorRefusal) => {
   refusal = reason;
 };
 
-export const withdrawEditorRefusal = () => {
-  refusal = undefined;
-};
-
 export const takeEditorRefusal = () => {
   const reason = refusal;
   refusal = undefined;

@@ -14,8 +14,8 @@ import { readScreenshot } from '#layers/mockup/shared/domain/screenshot';
 import type { EditorRefusal } from '#layers/mockup/app/utils/handOffSource';
 import {
   refuseHandedOffUpload,
-  takeHandedOffUpload,
-  withdrawEditorRefusal
+  takeEditorRefusal,
+  takeHandedOffUpload
 } from '#layers/mockup/app/utils/handOffSource';
 import { readShot } from '#layers/mockup/app/utils/readShot';
 import { isNavigationFailure } from 'vue-router';
@@ -51,7 +51,7 @@ export const useMockupEditor = () => {
     if (reading.kind === 'unreadable') {
       refuseHandedOffUpload('unreadable');
       const failure = await navigateTo(localePath('/'), { replace: true });
-      if (isNavigationFailure(failure)) withdrawEditorRefusal();
+      if (isNavigationFailure(failure)) takeEditorRefusal();
       return;
     }
 
