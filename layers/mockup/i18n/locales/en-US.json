@@ -28,9 +28,28 @@
       "og": "OG image",
       "16:9": "Widescreen",
       "1:1": "Square post",
-      "4:5": "Portrait post"
+      "4:5": "Portrait post",
+      "size": "Size",
+      "help": "{name}, {width} × {height} px."
     },
     "lightTheme": "Switch to light theme",
-    "darkTheme": "Switch to dark theme"
+    "darkTheme": "Switch to dark theme",
+    "inspector": "Mockup options",
+    "section": {
+      "canvas": "Canvas",
+      "background": "Background",
+      "frame": "Frame",
+      "layout": "Layout"
+    },
+    "layout": {
+      "padding": "Padding",
+      "percent": "{value}%",
+      "shadow": "Shadow",
+      "shadows": {
+        "none": "None",
+        "soft": "Soft",
+        "medium": "Medium"
+      }
+    }
   }
 }

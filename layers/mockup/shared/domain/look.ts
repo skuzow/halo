@@ -36,3 +36,7 @@ export const defaultLook = (accent: number): Look => ({
   radius: 12,
   shadow: 'medium'
 });
+
+export type LookChange = {
+  [Key in keyof Look]: [key: Key, value: Look[Key]];
+}[keyof Look];

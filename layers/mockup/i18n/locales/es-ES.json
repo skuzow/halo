@@ -28,9 +28,28 @@
       "og": "Imagen OG",
       "16:9": "Panorámica",
       "1:1": "Post cuadrado",
-      "4:5": "Post vertical"
+      "4:5": "Post vertical",
+      "size": "Tamaño",
+      "help": "{name}, {width} × {height} px."
     },
     "lightTheme": "Cambiar al tema claro",
-    "darkTheme": "Cambiar al tema oscuro"
+    "darkTheme": "Cambiar al tema oscuro",
+    "inspector": "Opciones del mockup",
+    "section": {
+      "canvas": "Lienzo",
+      "background": "Fondo",
+      "frame": "Marco",
+      "layout": "Diseño"
+    },
+    "layout": {
+      "padding": "Margen",
+      "percent": "{value} %",
+      "shadow": "Sombra",
+      "shadows": {
+        "none": "Ninguna",
+        "soft": "Suave",
+        "medium": "Media"
+      }
+    }
   }
 }

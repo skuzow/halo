@@ -50,7 +50,7 @@ watchEffect(() => {
 <template>
   <section
     :aria-label="t('editor.preview')"
-    class="bg-background flex min-w-0 flex-[999_1_560px] flex-col items-center justify-center gap-4 bg-[radial-gradient(var(--border)_1px,transparent_1px)] bg-size-[20px_20px] px-4 py-5 sm:p-6 lg:px-8 lg:pt-7 lg:pb-5"
+    class="bg-background flex min-w-0 flex-none flex-col items-center justify-center gap-4 bg-[radial-gradient(var(--border)_1px,transparent_1px)] bg-size-[20px_20px] px-4 py-5 sm:p-6 lg:flex-[999_1_560px] lg:px-8 lg:pt-7 lg:pb-5"
   >
     <div
       class="flex w-full items-center justify-center lg:[container-type:size] lg:min-h-0 lg:flex-1"
