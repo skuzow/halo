@@ -1,6 +1,9 @@
+<script lang="ts" setup>
+import DefaultLayout from './default.vue';
+</script>
+
 <template>
-  <div class="flex min-h-dvh flex-col">
+  <DefaultLayout bare>
     <slot />
-    <SiteFooter />
-  </div>
+  </DefaultLayout>
 </template>

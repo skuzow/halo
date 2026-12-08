@@ -1,9 +1,16 @@
+<script lang="ts" setup>
+const { bare = false } = defineProps<{ bare?: boolean }>();
+</script>
+
 <template>
   <div class="flex min-h-dvh flex-col">
-    <SiteHeader bordered />
-    <main class="flex-[1_0_auto]">
-      <slot />
-    </main>
+    <slot v-if="bare" />
+    <template v-else>
+      <SiteHeader bordered />
+      <main class="flex-[1_0_auto]">
+        <slot />
+      </main>
+    </template>
     <SiteFooter />
   </div>
 </template>
