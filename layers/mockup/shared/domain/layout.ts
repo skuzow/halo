@@ -1,4 +1,5 @@
 import type { Look, Size } from './look';
+import { CANVAS_SIZES } from './look';
 
 export type Rect = { x: number; y: number; width: number; height: number };
 
@@ -14,13 +15,13 @@ export type MockupLayout = {
   text: AddressText | null;
   shot: Rect;
   crop: Rect;
+  scale: number;
 };
 
 export type MockupLayoutInput = {
   size: Size;
   look: Look;
   shot: Size;
-  scale: number;
   measureAddress?: (fontSize: number) => number;
 };
 
@@ -87,9 +88,9 @@ export const layoutMockup = ({
   size,
   look,
   shot,
-  scale,
   measureAddress = () => 0
 }: MockupLayoutInput): MockupLayout => {
+  const scale = size.width / CANVAS_SIZES[look.canvas].width;
   const insetX = (size.width * look.padding) / 100;
   const insetY = (size.height * look.padding) / 100;
   const width = size.width - 2 * insetX;
@@ -121,6 +122,7 @@ export const layoutMockup = ({
       y: 0,
       width: shot.width,
       height: (visibleShotHeight * shot.width) / width
-    }
+    },
+    scale
   };
 };

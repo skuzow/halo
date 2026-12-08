@@ -371,11 +371,9 @@ describe('editor', () => {
         radius: 12,
         shadow: 'medium'
       },
-      palette: PALETTE,
-      shot: expect.objectContaining(SHOT_SIZE),
+      shot: expect.objectContaining({ ...SHOT_SIZE, palette: PALETTE }),
       width: 1200,
-      height: 630,
-      scale: 2
+      height: 630
     });
     expect(vi.mocked(paintMockup).mock.lastCall?.[0]).toBe(stage().element);
   });
@@ -386,7 +384,7 @@ describe('editor', () => {
     await openEditor();
 
     expect(lastPainting()?.look.accent).toBe(1);
-    expect(lastPainting()?.palette).toEqual(GREY_PALETTE);
+    expect(lastPainting()?.shot.palette).toEqual(GREY_PALETTE);
   });
 
   it('announces the stage as an image of a Mockup of the Shot', async () => {
@@ -668,7 +666,7 @@ describe('editor', () => {
             ([canvas]) => canvas === button.find('canvas').element
           );
 
-        return [button.text(), call?.[1].look.style, call?.[1].palette];
+        return [button.text(), call?.[1].look.style, call?.[1].shot.palette];
       });
 
     expect(previews).toEqual([
@@ -952,7 +950,6 @@ describe('editor', () => {
 
     expect(lastPainting()).toMatchObject({
       shot: replacement,
-      palette: GREY_PALETTE,
       look: {
         canvas: '1:1',
         style: 'mesh',

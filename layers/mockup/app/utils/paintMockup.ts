@@ -1,7 +1,6 @@
 import type { BackdropRoles } from '#layers/mockup/shared/domain/backdrop';
 import type { MockupLayout, Rect } from '#layers/mockup/shared/domain/layout';
 import type { Look, ShadowName, Size } from '#layers/mockup/shared/domain/look';
-import type { Palette } from '#layers/mockup/shared/domain/palette';
 import type { Shot } from './readShot';
 import { backdropRecipe } from '#layers/mockup/shared/domain/backdrop';
 import { mix, toRgb } from '#layers/mockup/shared/domain/colour';
@@ -9,9 +8,7 @@ import { layoutMockup } from '#layers/mockup/shared/domain/layout';
 
 export type MockupPainting = Size & {
   look: Look;
-  palette: Palette;
-  shot: Pick<Shot, 'image' | 'width' | 'height'>;
-  scale: number;
+  shot: Pick<Shot, 'image' | 'width' | 'height' | 'palette'>;
 };
 
 type Context = CanvasRenderingContext2D;
@@ -214,8 +211,8 @@ const paintSolid = (context: Context, size: Size, roles: BackdropRoles) => {
 };
 
 export const paintBackdrop = (context: Context, painting: MockupPainting) => {
-  const { look, palette, shot } = painting;
-  const roles = backdropRecipe(palette, look.accent, look.style);
+  const { look, shot } = painting;
+  const roles = backdropRecipe(shot.palette, look.accent, look.style);
   if (!roles) return;
 
   if (look.style === 'mesh') paintMesh(context, painting, roles);
@@ -252,8 +249,8 @@ const paintShadow = (
   for (const [offsetY, blur, alpha] of SHADOWS[painting.look.shadow]) {
     context.save();
     context.shadowColor = `rgba(0, 0, 0, ${alpha})`;
-    context.shadowBlur = blur * painting.scale;
-    context.shadowOffsetY = offsetY * painting.scale;
+    context.shadowBlur = blur * layout.scale;
+    context.shadowOffsetY = offsetY * layout.scale;
     context.fillStyle = fill;
     roundedRect(context, layout.frame, layout.frame.radius);
     context.fill();
@@ -270,7 +267,7 @@ const paintBar = (
   const { bar, pill, text } = layout;
   if (!bar) return;
 
-  const divider = Math.max(1, painting.scale);
+  const divider = Math.max(1, layout.scale);
   context.fillStyle = colours.bar;
   context.fillRect(bar.x, bar.y, bar.width, bar.height);
   context.fillStyle = colours.divider;
@@ -348,7 +345,6 @@ export const paintMockup = async (
     size: painting,
     look: painting.look,
     shot: painting.shot,
-    scale: painting.scale,
     measureAddress: (fontSize) => {
       context.font = ADDRESS_FONT(fontSize);
 
