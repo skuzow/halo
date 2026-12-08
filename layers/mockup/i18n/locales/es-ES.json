@@ -1,0 +1,20 @@
+{
+  "create": {
+    "headline": "Enmarca cualquier web en segundos",
+    "lede": "Pega un enlace o suelta una captura. Halo lee sus colores, pinta un fondo a juego y la coloca en un marco de navegador limpio.",
+    "pauseBackground": "Pausar la animación de fondo",
+    "playBackground": "Reproducir la animación de fondo",
+    "form": "Crear un mockup",
+    "field": "Enlace web o imagen",
+    "placeholder": "Pega un enlace o suelta una imagen aquí",
+    "generate": "Generar",
+    "empty": "Primero pega un enlace o añade una captura de pantalla.",
+    "invalid": "Eso no es una dirección web. Prueba con una como vuejs.org.",
+    "editorNotReady": "El editor aún no está listo. Vuelve pronto.",
+    "samples": "Prueba",
+    "upload": "Subir imagen",
+    "wrongType": "Ese archivo no es PNG, JPG ni WebP. Prueba con otra captura.",
+    "tooLarge": "Esa imagen pasa de 10 MB. Prueba con una captura más pequeña.",
+    "help": "Funciona con cualquier URL pública o un PNG, JPG o WebP. También puedes pegar una imagen con {shortcut} o soltarla en cualquier parte de la página."
+  }
+}

@@ -1,7 +1,7 @@
 import { dirname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const LAYERS_LOWEST_FIRST = ['base'];
+const LAYERS_LOWEST_FIRST = ['base', 'mockup'];
 
 const ROOT_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 

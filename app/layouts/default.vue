@@ -1,17 +1,16 @@
 <script lang="ts" setup>
-const { errorPage = false } = defineProps<{ errorPage?: boolean }>();
-
-const isCurrentPath = useIsCurrentPath();
-
-const isHome = computed(() => !errorPage && isCurrentPath('/'));
+const { bare = false } = defineProps<{ bare?: boolean }>();
 </script>
 
 <template>
   <div class="flex min-h-dvh flex-col">
-    <SiteHeader :bordered="!isHome" />
-    <main class="flex-[1_0_auto]">
-      <slot />
-    </main>
-    <SiteFooter />
+    <slot v-if="bare" />
+    <template v-else>
+      <SiteHeader bordered />
+      <main class="flex-[1_0_auto]">
+        <slot />
+      </main>
+    </template>
+    <SiteFooter class="mt-auto" />
   </div>
 </template>

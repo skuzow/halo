@@ -16,7 +16,7 @@ useSeoMeta({
 
 <template>
   <NuxtRouteAnnouncer />
-  <NuxtLayout error-page>
+  <NuxtLayout name="default">
     <section
       class="site-container flex flex-col items-center gap-6 py-24 text-center"
     >

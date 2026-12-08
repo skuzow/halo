@@ -85,6 +85,29 @@ describe('layer boundaries', () => {
     }
   );
 
+  it('rejects base importing the mockup layer above it', async () => {
+    const messages = await lint(
+      LAYER_FILE,
+      "import { handOffSource } from '#layers/mockup/app/utils/handOffSource';"
+    );
+
+    expect(messages).toEqual([
+      {
+        ruleId: expect.any(String),
+        message: expect.stringContaining('cannot import mockup')
+      }
+    ]);
+  });
+
+  it('lets the mockup layer import base below it', async () => {
+    const messages = await lint(
+      'layers/mockup/app/utils/fixture.ts',
+      "import { cn } from '#layers/base/app/lib/utils';"
+    );
+
+    expect(messages).toEqual([]);
+  });
+
   it('leaves root free to import a layer', async () => {
     const messages = await lint(
       'app/fixture.ts',
