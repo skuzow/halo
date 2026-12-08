@@ -30,7 +30,7 @@ const field = () =>
 
 const well = () => form().find('[data-slot="input-group"]');
 
-const status = () => form().find('[role="status"]');
+const status = () => form().find('output');
 
 const image = (type = 'image/png', size = 1024) =>
   new File([new Uint8Array(size)], 'shot.png', { type });
@@ -187,10 +187,10 @@ describe('create form', () => {
     );
 
     await spanishForm.trigger('submit');
-    const empty = spanishForm.find('[role="status"]').text();
+    const empty = spanishForm.find('output').text();
     await spanishField.setValue('vuejs');
     await spanishForm.trigger('submit');
-    const invalid = spanishForm.find('[role="status"]').text();
+    const invalid = spanishForm.find('output').text();
     await spanishField.setValue('vuejs.org');
     await spanishForm.trigger('submit');
 
@@ -205,7 +205,7 @@ describe('create form', () => {
     expect(invalid).toBe(
       'Eso no es una dirección web. Prueba con una como vuejs.org.'
     );
-    expect(spanishForm.find('[role="status"]').text()).toBe(
+    expect(spanishForm.find('output').text()).toBe(
       'El editor aún no está listo. Vuelve pronto.'
     );
   });
@@ -443,7 +443,7 @@ describe('create form', () => {
       });
       await picker.trigger('change');
 
-      return spanishForm.find('[role="status"]').text();
+      return spanishForm.find('output').text();
     };
 
     const wrongType = await pickFile(image('image/gif'));

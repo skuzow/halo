@@ -143,8 +143,7 @@ const pick = (event: Event) => {
       <UiInputGroupInput
         ref="field"
         v-model="address"
-        type="text"
-        inputmode="url"
+        type="url"
         autocomplete="url"
         :aria-label="t('create.field')"
         :placeholder="t('create.placeholder')"
@@ -165,7 +164,11 @@ const pick = (event: Event) => {
         <ArrowRight />
       </UiButton>
     </UiInputGroup>
+    <label for="create-screenshot-picker" hidden>
+      {{ t('create.upload') }}
+    </label>
     <input
+      id="create-screenshot-picker"
       ref="picker"
       type="file"
       :accept="SCREENSHOT_TYPES.join(',')"
@@ -182,15 +185,14 @@ const pick = (event: Event) => {
         <UiKbd>{{ pasteShortcut }}</UiKbd>
       </template>
     </i18n-t>
-    <p
-      role="status"
+    <output
       :class="[
         'min-h-5 text-center text-sm/5',
         status?.tone === 'error' ? 'text-destructive' : 'text-prose'
       ]"
     >
       {{ status ? t(status.key) : '' }}
-    </p>
+    </output>
     <div class="flex flex-wrap items-center justify-center gap-2">
       <span class="text-prose text-sm/5">{{ t('create.samples') }}</span>
       <UiButton

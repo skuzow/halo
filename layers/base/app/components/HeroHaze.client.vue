@@ -20,11 +20,15 @@ watch(canAnimate, (isAnimatable) => emit('canAnimate', isAnimatable));
 </script>
 
 <template>
-  <canvas
+  <div
     v-if="supported !== false"
-    ref="canvas"
     aria-hidden="true"
-    class="absolute inset-0 -z-10 block size-full"
-    :class="drawing ? 'opacity-100' : 'opacity-0'"
-  />
+    class="absolute inset-0 -z-10"
+  >
+    <canvas
+      ref="canvas"
+      class="block size-full"
+      :class="drawing ? 'opacity-100' : 'opacity-0'"
+    />
+  </div>
 </template>

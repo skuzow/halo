@@ -264,13 +264,13 @@ describe('hero band', () => {
   it('draws the gradient on a hidden canvas behind the content', async () => {
     await mountApp('/');
 
-    const canvas = band()?.querySelector('canvas');
+    const backdrop = band()?.querySelector('canvas')?.parentElement;
 
     expect(band()?.classList).toContain('relative');
     expect(band()?.classList).toContain('isolate');
-    expect(canvas?.getAttribute('aria-hidden')).toBe('true');
-    expect(canvas?.classList).toContain('-z-10');
-    expect(canvas?.classList).toContain('absolute');
+    expect(backdrop?.getAttribute('aria-hidden')).toBe('true');
+    expect(backdrop?.classList).toContain('-z-10');
+    expect(backdrop?.classList).toContain('absolute');
   });
 
   it.each([
