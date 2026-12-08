@@ -10,7 +10,7 @@ vi.mock(
   async (importOriginal) => {
     const original = await importOriginal();
 
-    return { handOffSource: vi.fn(original.handOffSource) };
+    return { ...original, handOffSource: vi.fn(original.handOffSource) };
   }
 );
 
@@ -229,7 +229,7 @@ describe('create form', () => {
     expect(picker.attributes('accept')).toBe('image/png,image/jpeg,image/webp');
   });
 
-  it('hands an uploaded screenshot off as an upload Source', async () => {
+  it('hands an uploaded screenshot off to the editor', async () => {
     await mountCreatePage();
     const file = image('image/webp');
 
@@ -239,9 +239,10 @@ describe('create form', () => {
       kind: 'upload',
       file
     });
-    expect(status().text()).toBe(
-      "The editor isn't ready yet. Check back soon."
+    expect(vi.mocked(handOffSource).mock.results[0]?.value).toBe(
+      'editorOpened'
     );
+    expect(status().text()).toBe('');
     expect(status().classes()).not.toContain('text-destructive');
   });
 
@@ -302,9 +303,10 @@ describe('create form', () => {
       kind: 'upload',
       file
     });
-    expect(status().text()).toBe(
-      "The editor isn't ready yet. Check back soon."
+    expect(vi.mocked(handOffSource).mock.results[0]?.value).toBe(
+      'editorOpened'
     );
+    expect(status().text()).toBe('');
   });
 
   it('lets pasted text through to the field', async () => {
@@ -390,9 +392,10 @@ describe('create form', () => {
       file: first
     });
     expect(well().attributes('data-drag')).toBeUndefined();
-    expect(status().text()).toBe(
-      "The editor isn't ready yet. Check back soon."
+    expect(vi.mocked(handOffSource).mock.results[0]?.value).toBe(
+      'editorOpened'
     );
+    expect(status().text()).toBe('');
   });
 
   it('stops listening for pastes and drops once the page is gone', async () => {

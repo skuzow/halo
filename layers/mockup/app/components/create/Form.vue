@@ -2,9 +2,15 @@
 import type { ComponentPublicInstance } from 'vue';
 import { ArrowRight, Image, Link } from '@lucide/vue';
 import { defaultDocument, useEventListener } from '@vueuse/core';
-import type { HandOffOutcome } from '#layers/mockup/app/utils/handOffSource';
+import type {
+  EditorRefusal,
+  HandOffOutcome
+} from '#layers/mockup/app/utils/handOffSource';
 import type { Source } from '#layers/mockup/shared/domain/source';
-import { handOffSource } from '#layers/mockup/app/utils/handOffSource';
+import {
+  handOffSource,
+  takeEditorRefusal
+} from '#layers/mockup/app/utils/handOffSource';
 import type { ScreenshotReading } from '#layers/mockup/shared/domain/screenshot';
 import type { WebAddressReading } from '#layers/mockup/shared/domain/webAddress';
 import {
@@ -16,8 +22,8 @@ import { readWebAddress } from '#layers/mockup/shared/domain/webAddress';
 type Refusal = Exclude<WebAddressReading | ScreenshotReading, Source>;
 
 type Status =
-  | { tone: 'error'; key: `create.${Refusal['kind']}` }
-  | { tone: 'info'; key: `create.${HandOffOutcome}` };
+  | { tone: 'error'; key: `create.${Refusal['kind'] | EditorRefusal}` }
+  | { tone: 'info'; key: `create.${Exclude<HandOffOutcome, 'editorOpened'>}` };
 
 const REFUSALS = new Set<string>([
   'empty',
@@ -32,9 +38,13 @@ const isRefusal = (reading: Source | Refusal): reading is Refusal =>
 const SAMPLES = ['skuz.link', 'vuejs.org', 'shadcn-vue.com'];
 
 const { t } = useI18n();
+const localePath = useLocalePath();
 
 const address = ref('');
-const status = ref<Status>();
+const editorRefusal = takeEditorRefusal();
+const status = ref<Status | undefined>(
+  editorRefusal && { tone: 'error', key: `create.${editorRefusal}` }
+);
 const field = useTemplateRef<ComponentPublicInstance>('field');
 const picker = useTemplateRef<HTMLInputElement>('picker');
 
@@ -42,29 +52,39 @@ watch(address, () => {
   status.value = undefined;
 });
 
-const statusFor = (reading: Source | Refusal): Status =>
-  isRefusal(reading)
-    ? { tone: 'error', key: `create.${reading.kind}` }
-    : { tone: 'info', key: `create.${handOffSource(reading)}` };
+const handOff = async (reading: Source | Refusal) => {
+  if (isRefusal(reading)) {
+    status.value = { tone: 'error', key: `create.${reading.kind}` };
+    return;
+  }
 
-const generate = () => {
-  status.value = statusFor(readWebAddress(address.value));
+  const outcome = handOffSource(reading);
 
-  if (status.value.key === 'create.empty') {
+  if (outcome === 'editorOpened') {
+    status.value = undefined;
+    await navigateTo(localePath('/editor'));
+    return;
+  }
+
+  status.value = { tone: 'info', key: `create.${outcome}` };
+};
+
+const generate = async () => {
+  await handOff(readWebAddress(address.value));
+
+  if (status.value?.key === 'create.empty') {
     (field.value?.$el as HTMLInputElement | undefined)?.focus();
   }
 };
 
-const take = (file: File) => {
-  status.value = statusFor(readScreenshot(file));
-};
+const take = (file: File) => handOff(readScreenshot(file));
 
 const pasteScreenshot = (event: ClipboardEvent) => {
   const file = event.clipboardData?.files[0];
 
   if (file?.type.startsWith('image/')) {
     event.preventDefault();
-    take(file);
+    void take(file);
   }
 };
 
@@ -97,7 +117,7 @@ const dropScreenshot = (event: DragEvent) => {
 
   if (file) {
     event.preventDefault();
-    take(file);
+    void take(file);
   }
 };
 
@@ -122,7 +142,7 @@ const pick = (event: Event) => {
   const file = input.files?.[0];
 
   if (file) {
-    take(file);
+    void take(file);
   }
 
   input.value = '';
