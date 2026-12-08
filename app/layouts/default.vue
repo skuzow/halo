@@ -11,6 +11,6 @@ const { bare = false } = defineProps<{ bare?: boolean }>();
         <slot />
       </main>
     </template>
-    <SiteFooter />
+    <SiteFooter class="mt-auto" />
   </div>
 </template>
