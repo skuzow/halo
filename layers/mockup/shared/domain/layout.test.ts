@@ -123,6 +123,48 @@ describe('layoutMockup', () => {
     expect(shot).toEqual({ x: 144, y: 201, width: 912, height: 228 });
   });
 
+  it.each<Look['frame']>(['dark', 'light'])(
+    'gives the %s Frame the same window bar, where Plain gives the Shot the whole Frame',
+    (frame) => {
+      const windowed = layout({
+        look: { frame },
+        shot: { width: 1600, height: 400 }
+      });
+      const plain = layout({
+        look: { frame: 'plain' },
+        shot: { width: 1600, height: 400 }
+      });
+
+      expect(windowed.frame).toEqual({
+        x: 144,
+        y: 184.584,
+        width: 912,
+        height: 260.832,
+        radius: 12
+      });
+      expect(windowed.bar).toEqual({
+        x: 144,
+        y: 184.584,
+        width: 912,
+        height: 32.832
+      });
+      expect(windowed.dots).toHaveLength(3);
+      expect(windowed.pill).not.toBeNull();
+      expect(windowed.shot).toEqual({
+        x: 144,
+        y: 217.416,
+        width: 912,
+        height: 228
+      });
+      expect(plain.shot).toEqual({
+        x: plain.frame.x,
+        y: plain.frame.y,
+        width: plain.frame.width,
+        height: plain.frame.height
+      });
+    }
+  );
+
   it('scales the bar floors and corner radius by the pixel scale', () => {
     const { frame, bar, dots, pill, text } = layout({
       scale: 3,
