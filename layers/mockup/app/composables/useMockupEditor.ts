@@ -1,4 +1,4 @@
-import type { Look } from '#layers/mockup/shared/domain/look';
+import type { Look, LookChange } from '#layers/mockup/shared/domain/look';
 import type { Shot } from '#layers/mockup/app/utils/readShot';
 import { pickAccent } from '#layers/mockup/shared/domain/accent';
 import { defaultLook } from '#layers/mockup/shared/domain/look';
@@ -37,10 +37,14 @@ export const useMockupEditor = () => {
     look.value = defaultLook(pickAccent(reading.palette));
   });
 
+  const change = (...[key, value]: LookChange) => {
+    if (look.value) look.value = { ...look.value, [key]: value };
+  };
+
   onBeforeUnmount(() => {
     open = false;
     if (shot.value) release(shot.value);
   });
 
-  return { name: upload?.file.name ?? '', shot, look };
+  return { name: upload?.file.name ?? '', shot, look, change };
 };

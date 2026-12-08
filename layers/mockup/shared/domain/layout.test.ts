@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Look } from './look';
-import { defaultLook } from './look';
+import type { CanvasName, Look } from './look';
+import { CANVAS_SIZES, defaultLook } from './look';
 import { layoutMockup } from './layout';
 
 const OG = { width: 1200, height: 630 };
@@ -13,11 +13,13 @@ const rounded = <T>(value: T): T =>
   );
 
 const layout = ({
+  size = OG,
   look = {},
   shot,
   scale = 1,
   measureAddress
 }: {
+  size?: { width: number; height: number };
   look?: Partial<Look>;
   shot: { width: number; height: number };
   scale?: number;
@@ -25,7 +27,7 @@ const layout = ({
 }) =>
   rounded(
     layoutMockup({
-      size: OG,
+      size,
       look: { ...defaultLook(1), ...look },
       shot,
       scale,
@@ -135,10 +137,39 @@ describe('layoutMockup', () => {
     expect(text?.size).toBe(24);
   });
 
+  it.each<
+    [
+      CanvasName,
+      number,
+      { x: number; y: number; width: number; height: number }
+    ]
+  >([
+    ['og', 0, { x: 0, y: 0, width: 1200, height: 630 }],
+    ['og', 20, { x: 240, y: 126, width: 720, height: 378 }],
+    ['16:9', 0, { x: 0, y: 0, width: 1920, height: 1080 }],
+    ['16:9', 20, { x: 384, y: 216, width: 1152, height: 648 }],
+    ['1:1', 0, { x: 0, y: 0, width: 1080, height: 1080 }],
+    ['1:1', 20, { x: 216, y: 216, width: 648, height: 648 }],
+    ['4:5', 0, { x: 0, y: 0, width: 1080, height: 1350 }],
+    ['4:5', 20, { x: 216, y: 270, width: 648, height: 810 }]
+  ])(
+    'insets the Frame on the %s Canvas by %i% padding',
+    (canvas, padding, expected) => {
+      const { frame, shot } = layout({
+        size: CANVAS_SIZES[canvas],
+        look: { canvas, padding, frame: 'plain', radius: 0 },
+        shot: { width: 1000, height: 5000 }
+      });
+
+      expect(frame).toEqual({ ...expected, radius: 0 });
+      expect(shot).toEqual(expected);
+    }
+  );
+
   it.each([
     [0, { x: 0, y: 165, width: 1200, height: 300 }],
     [20, { x: 240, y: 225, width: 720, height: 180 }]
-  ])('insets the Frame by %i% padding', (padding, expected) => {
+  ])('centres a short Shot inside %i% padding', (padding, expected) => {
     const { frame } = layout({
       look: { padding, frame: 'plain', radius: 0 },
       shot: { width: 1200, height: 300 }

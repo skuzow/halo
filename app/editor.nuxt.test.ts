@@ -91,6 +91,32 @@ const header = () => new DOMWrapper(document.querySelector('header'));
 const stage = () =>
   new DOMWrapper(document.querySelector('canvas[role="img"]'));
 
+const inspector = (label = 'Mockup options') =>
+  new DOMWrapper(document.querySelector(`aside[aria-label="${label}"]`));
+
+const group = (label: string, inspectorLabel?: string) =>
+  inspector(inspectorLabel).find(`[role="group"][aria-label="${label}"]`);
+
+const choose = async (
+  groupLabel: string,
+  choice: string,
+  inspectorLabel?: string
+) => {
+  const item = group(groupLabel, inspectorLabel)
+    .findAll('button')
+    .find((button) => button.text() === choice);
+  await item!.trigger('click');
+  await flushPromises();
+};
+
+const slider = (label: string) =>
+  inspector().find(`[role="slider"][aria-label="${label}"]`);
+
+const press = async (label: string, key: string) => {
+  await slider(label).trigger('keydown', { key });
+  await flushPromises();
+};
+
 const lastPainting = () => vi.mocked(paintMockup).mock.lastCall?.[1];
 
 beforeEach(() => {
@@ -321,5 +347,141 @@ describe('editor', () => {
     );
     expect(document.cookie).toBe(cookies);
     expect(useRouter().currentRoute.value.fullPath).toBe('/editor');
+  });
+
+  it.each([
+    [
+      'OG',
+      'og',
+      'OG image, 1200 × 630 px.',
+      'OG image · 1200 × 630',
+      '1200 / 630'
+    ],
+    [
+      '16:9',
+      '16:9',
+      'Widescreen, 1920 × 1080 px.',
+      'Widescreen · 1920 × 1080',
+      '1920 / 1080'
+    ],
+    [
+      '1:1',
+      '1:1',
+      'Square post, 1080 × 1080 px.',
+      'Square post · 1080 × 1080',
+      '1080 / 1080'
+    ],
+    [
+      '4:5',
+      '4:5',
+      'Portrait post, 1080 × 1350 px.',
+      'Portrait post · 1080 × 1350',
+      '1080 / 1350'
+    ]
+  ])(
+    'draws the %s Canvas when it is chosen',
+    async (choice, canvas, help, summary, ratio) => {
+      await openEditor();
+      await choose('Size', choice === '1:1' ? '4:5' : '1:1');
+
+      await choose('Size', choice);
+
+      expect(lastPainting()?.look.canvas).toBe(canvas);
+      expect(inspector().text()).toContain(help);
+      expect(header().text()).toContain(summary);
+      expect(stage().element.parentElement?.style.aspectRatio).toBe(ratio);
+    }
+  );
+
+  it('runs the Padding slider from 0 to 20 and announces it in %', async () => {
+    await openEditor();
+
+    expect(slider('Padding').attributes()).toMatchObject({
+      'aria-valuemin': '0',
+      'aria-valuemax': '20',
+      'aria-valuenow': '12',
+      'aria-valuetext': '12%'
+    });
+
+    await press('Padding', 'ArrowRight');
+    expect(lastPainting()?.look.padding).toBe(13);
+    expect(slider('Padding').attributes('aria-valuetext')).toBe('13%');
+
+    await press('Padding', 'End');
+    expect(lastPainting()?.look.padding).toBe(20);
+
+    await press('Padding', 'Home');
+    expect(lastPainting()?.look.padding).toBe(0);
+    expect(slider('Padding').attributes('aria-valuetext')).toBe('0%');
+  });
+
+  it.each([
+    ['None', 'none'],
+    ['Soft', 'soft'],
+    ['Medium', 'medium']
+  ])('draws the %s shadow when it is chosen', async (choice, shadow) => {
+    await openEditor();
+    await choose('Shadow', choice === 'Soft' ? 'None' : 'Soft');
+
+    await choose('Shadow', choice);
+
+    expect(lastPainting()?.look.shadow).toBe(shadow);
+    expect(
+      group('Shadow')
+        .findAll('button')
+        .map((button) => button.text())
+    ).toEqual(['None', 'Soft', 'Medium']);
+  });
+
+  it('labels the inspector, its sections and each group of choices', async () => {
+    await openEditor();
+
+    const sections = inspector()
+      .findAll('section')
+      .filter(
+        (section) => section.findAll('[role="group"], [role="slider"]').length
+      )
+      .map((section) =>
+        document
+          .getElementById(section.attributes('aria-labelledby')!)
+          ?.textContent?.trim()
+      );
+
+    expect(sections).toEqual(['Canvas', 'Layout']);
+    expect(group('Size').exists()).toBe(true);
+    expect(slider('Padding').exists()).toBe(true);
+    expect(group('Shadow').exists()).toBe(true);
+  });
+
+  it('moves between choices with the arrow keys', async () => {
+    await openEditor();
+    const [og, wide] = group('Size').findAll('button');
+
+    (og!.element as HTMLElement).focus();
+    await og!.trigger('keydown', { key: 'ArrowRight' });
+
+    expect(document.activeElement).toBe(wide!.element);
+  });
+
+  it('speaks Spanish in the inspector on /es', async () => {
+    await openEditor('/es');
+
+    await choose('Tamaño', '1:1', 'Opciones del mockup');
+
+    expect(inspector('Opciones del mockup').text()).toContain(
+      'Post cuadrado, 1080 × 1080 px.'
+    );
+    expect(
+      inspector('Opciones del mockup')
+        .find('[role="slider"][aria-label="Margen"]')
+        .attributes('aria-valuetext')
+    ).toBe('12 %');
+    expect(
+      inspector('Opciones del mockup')
+        .find('[role="group"][aria-label="Sombra"]')
+        .text()
+    ).toBe('NingunaSuaveMedia');
+    expect(inspector('Opciones del mockup').text()).toContain('Lienzo');
+    expect(inspector('Opciones del mockup').text()).toContain('Diseño');
   });
 });
