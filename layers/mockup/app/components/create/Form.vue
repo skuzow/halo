@@ -186,6 +186,7 @@ const pick = (event: Event) => {
       </template>
     </i18n-t>
     <output
+      aria-live="polite"
       :class="[
         'min-h-5 text-center text-sm/5',
         status?.tone === 'error' ? 'text-destructive' : 'text-prose'
