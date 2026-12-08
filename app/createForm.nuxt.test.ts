@@ -100,7 +100,9 @@ describe('create form', () => {
     ['  skuz.link  ', 'https://skuz.link/'],
     ['http://shadcn-vue.com', 'http://shadcn-vue.com/'],
     ['HTTPS://Vuejs.org/guide?x=1', 'https://vuejs.org/guide?x=1'],
-    ['vuejs.org:8080/docs', 'https://vuejs.org:8080/docs']
+    ['vuejs.org:8080/docs', 'https://vuejs.org:8080/docs'],
+    ['vuejs.org:8080', 'https://vuejs.org:8080/'],
+    ['vuejs.org:8080?x=1', 'https://vuejs.org:8080/?x=1']
   ])('hands %j off as %s', async (typed, href) => {
     await mountCreatePage();
 
@@ -114,6 +116,7 @@ describe('create form', () => {
       "The editor isn't ready yet. Check back soon."
     );
     expect(status().classes()).not.toContain('text-destructive');
+    expect(field().attributes('aria-describedby')).toBeUndefined();
   });
 
   it.each([

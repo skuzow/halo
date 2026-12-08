@@ -11,10 +11,11 @@ const HOST_AND_PORT = /^[^\s/:@]+:\d+(?:[/?#]|$)/;
 
 const WEB_PROTOCOLS = new Set(['http:', 'https:']);
 
+const hasScheme = (address: string) =>
+  SCHEME_AHEAD.test(address) && !HOST_AND_PORT.test(address);
+
 const withScheme = (address: string) =>
-  SCHEME_AHEAD.test(address) && !HOST_AND_PORT.test(address)
-    ? address
-    : `https://${address}`;
+  hasScheme(address) ? address : `https://${address}`;
 
 const parseUrl = (address: string) => {
   try {
