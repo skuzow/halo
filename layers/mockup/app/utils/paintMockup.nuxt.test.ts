@@ -117,7 +117,7 @@ describe('paintMockup', () => {
     expect(writtenText).toEqual([]);
   });
 
-  it('drops a paint still waiting for the font once its screenshot is closed', async () => {
+  it('drops a paint still waiting for the font once its Shot is closed', async () => {
     const canvas = document.createElement('canvas');
     const image = { width: 1440, height: 900 };
 
