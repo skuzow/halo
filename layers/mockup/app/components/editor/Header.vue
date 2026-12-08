@@ -1,10 +1,17 @@
 <script setup lang="ts">
-import { ChevronLeft, Moon, Sun } from '@lucide/vue';
+import { ChevronLeft, Moon, Redo2, Sun, Undo2 } from '@lucide/vue';
 import { useMounted } from '@vueuse/core';
 import type { CanvasName } from '#layers/mockup/shared/domain/look';
 import { CANVAS_SIZES } from '#layers/mockup/shared/domain/look';
 
-const { name, canvas } = defineProps<{ name: string; canvas: CanvasName }>();
+const { name, canvas, canUndo, canRedo } = defineProps<{
+  name: string;
+  canvas: CanvasName;
+  canUndo: boolean;
+  canRedo: boolean;
+}>();
+
+const emit = defineEmits<{ undo: []; redo: [] }>();
 
 const { t } = useI18n();
 const colorMode = useColorMode();
@@ -17,6 +24,18 @@ const switchTheme = () => {
 };
 
 const size = computed(() => CANVAS_SIZES[canvas]);
+
+const isApple = ref(false);
+
+onMounted(() => {
+  isApple.value = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
+});
+
+const shortcuts = computed(() =>
+  isApple.value
+    ? { undo: '⌘ Z', redo: '⇧ ⌘ Z' }
+    : { undo: 'Ctrl Z', redo: 'Ctrl ⇧ Z' }
+);
 </script>
 
 <template>
@@ -41,6 +60,42 @@ const size = computed(() => CANVAS_SIZES[canvas]);
         }}
       </span>
     </div>
+    <UiTooltipProvider>
+      <UiTooltip>
+        <UiTooltipTrigger as-child>
+          <UiButton
+            variant="ghost"
+            size="icon"
+            :aria-label="t('editor.undo')"
+            :disabled="!canUndo"
+            @click="emit('undo')"
+          >
+            <Undo2 />
+          </UiButton>
+        </UiTooltipTrigger>
+        <UiTooltipContent>
+          {{ t('editor.undo') }}
+          <UiKbd>{{ shortcuts.undo }}</UiKbd>
+        </UiTooltipContent>
+      </UiTooltip>
+      <UiTooltip>
+        <UiTooltipTrigger as-child>
+          <UiButton
+            variant="ghost"
+            size="icon"
+            :aria-label="t('editor.redo')"
+            :disabled="!canRedo"
+            @click="emit('redo')"
+          >
+            <Redo2 />
+          </UiButton>
+        </UiTooltipTrigger>
+        <UiTooltipContent>
+          {{ t('editor.redo') }}
+          <UiKbd>{{ shortcuts.redo }}</UiKbd>
+        </UiTooltipContent>
+      </UiTooltip>
+    </UiTooltipProvider>
     <UiButton
       variant="ghost"
       size="icon"

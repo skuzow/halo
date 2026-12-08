@@ -1,7 +1,8 @@
 <script lang="ts" setup>
 definePageMeta({ layout: 'editor', middleware: 'editor-source' });
 
-const { name, shot, look, change } = useMockupEditor();
+const { name, shot, look, change, undo, redo, canUndo, canRedo } =
+  useMockupEditor();
 
 const accent = computed(() =>
   look.value ? shot.value?.palette[look.value.accent] : undefined
@@ -10,7 +11,14 @@ const accent = computed(() =>
 
 <template>
   <EditorAccentTint :accent="accent" class="flex min-h-0 flex-1 flex-col">
-    <EditorHeader :name="name" :canvas="look?.canvas ?? 'og'" />
+    <EditorHeader
+      :name="name"
+      :canvas="look?.canvas ?? 'og'"
+      :can-undo="canUndo"
+      :can-redo="canRedo"
+      @undo="undo"
+      @redo="redo"
+    />
     <main class="flex min-h-0 flex-1 flex-col lg:flex-row">
       <EditorStage :name="name" :look="look" :shot="shot" />
       <EditorInspector

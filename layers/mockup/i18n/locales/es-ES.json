@@ -44,6 +44,8 @@
       "radius": "Radio de las esquinas",
       "pixels": "{value} px"
     },
+    "undo": "Deshacer",
+    "redo": "Rehacer",
     "lightTheme": "Cambiar al tema claro",
     "darkTheme": "Cambiar al tema oscuro",
     "inspector": "Opciones del mockup",

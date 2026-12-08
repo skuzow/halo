@@ -1,6 +1,13 @@
-import type { Look, LookChange } from '#layers/mockup/shared/domain/look';
+import type { History } from '#layers/mockup/shared/domain/history';
+import type { LookChange } from '#layers/mockup/shared/domain/look';
 import type { Shot } from '#layers/mockup/app/utils/readShot';
 import { pickAccent } from '#layers/mockup/shared/domain/accent';
+import {
+  change as changeLook,
+  redo as redoLook,
+  reset,
+  undo as undoLook
+} from '#layers/mockup/shared/domain/history';
 import { defaultLook } from '#layers/mockup/shared/domain/look';
 import {
   refuseHandedOffUpload,
@@ -12,7 +19,10 @@ export const useMockupEditor = () => {
   const upload = takeHandedOffUpload();
   const localePath = useLocalePath();
   const shot = shallowRef<Shot>();
-  const look = ref<Look>();
+  const history = shallowRef<History>();
+  const look = computed(() => history.value?.present);
+  const canUndo = computed(() => Boolean(history.value?.past.length));
+  const canRedo = computed(() => Boolean(history.value?.future.length));
   let open = true;
 
   const release = (reading: Shot) => reading.image.close();
@@ -34,17 +44,37 @@ export const useMockupEditor = () => {
     }
 
     shot.value = reading;
-    look.value = defaultLook(pickAccent(reading.palette));
+    history.value = reset(defaultLook(pickAccent(reading.palette)));
   });
 
-  const change = (...[key, value]: LookChange) => {
-    if (look.value) look.value = { ...look.value, [key]: value };
+  const change = (...lookChange: LookChange) => {
+    if (history.value)
+      history.value = changeLook(history.value, ...lookChange, Date.now());
   };
+
+  const undo = () => {
+    if (history.value) history.value = undoLook(history.value);
+  };
+
+  const redo = () => {
+    if (history.value) history.value = redoLook(history.value);
+  };
+
+  useHistoryShortcuts({ undo, redo });
 
   onBeforeUnmount(() => {
     open = false;
     if (shot.value) release(shot.value);
   });
 
-  return { name: upload?.file.name ?? '', shot, look, change };
+  return {
+    name: upload?.file.name ?? '',
+    shot,
+    look,
+    change,
+    undo,
+    redo,
+    canUndo,
+    canRedo
+  };
 };
