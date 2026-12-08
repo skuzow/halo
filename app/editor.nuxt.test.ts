@@ -8,6 +8,8 @@ import {
   paintMockup,
   paintStyleThumbnail
 } from '#layers/mockup/app/utils/paintMockup';
+import type { Theme } from '#layers/mockup/shared/domain/accentTint';
+import { accentTint } from '#layers/mockup/shared/domain/accentTint';
 
 vi.mock(import('#layers/mockup/app/utils/readShot'), () => ({
   readShot: vi.fn()
@@ -130,6 +132,62 @@ const press = async (label: string, key: string) => {
 };
 
 const lastPainting = () => vi.mocked(paintMockup).mock.lastCall?.[1];
+
+const swatches = (groupLabel = 'Colours', inspectorLabel?: string) =>
+  group(groupLabel, inspectorLabel).findAll('button');
+
+const pressedSwatches = () =>
+  swatches()
+    .filter((swatch) => swatch.attributes('aria-pressed') === 'true')
+    .map((swatch) => swatch.attributes('aria-label'));
+
+const TINT_VARIABLES = [
+  '--primary',
+  '--primary-hi',
+  '--primary-lo',
+  '--primary-foreground',
+  '--primary-ink',
+  '--primary-soft',
+  '--ring'
+];
+
+const HALO_TINT = Object.fromEntries(
+  TINT_VARIABLES.map((variable) => [variable, ''])
+);
+
+const controlsTint = () => {
+  const style = (inspector().element as HTMLElement).closest<HTMLElement>(
+    '[style]'
+  )?.style;
+
+  return Object.fromEntries(
+    TINT_VARIABLES.map((variable) => [
+      variable,
+      style?.getPropertyValue(variable) ?? ''
+    ])
+  );
+};
+
+const tintVariables = (accent: string, theme: Theme) => {
+  const tint = accentTint(accent, theme)!;
+
+  return {
+    '--primary': tint.fill,
+    '--primary-hi': tint.highlight,
+    '--primary-lo': tint.lowlight,
+    '--primary-foreground': tint.foreground,
+    '--primary-ink': tint.ink,
+    '--primary-soft': tint.soft,
+    '--ring': tint.ink
+  };
+};
+
+const pickSwatch = async (hex: string) => {
+  await swatches()
+    .find((swatch) => swatch.attributes('aria-label') === hex)!
+    .trigger('click');
+  await flushPromises();
+};
 
 beforeEach(() => {
   readsAs(shotReading());
@@ -623,5 +681,55 @@ describe('editor', () => {
         .find('[role="group"][aria-label="Estilo del fondo"]')
         .text()
     ).toBe('Brillo Malla Desenfoque Sólido Ninguno');
+  });
+
+  it('shows the four Swatches darkest first, named by hex, with the default Accent pressed', async () => {
+    await openEditor();
+
+    expect(swatches().map((swatch) => swatch.attributes('aria-label'))).toEqual(
+      ['#0A0A0B', '#2A7D94', '#45D1F2', '#13404F']
+    );
+    expect(pressedSwatches()).toEqual(['#45D1F2']);
+  });
+
+  it('leads the Backdrop with the Swatch picked as the Accent', async () => {
+    await openEditor();
+
+    await pickSwatch('#13404F');
+
+    expect(lastPainting()?.look.accent).toBe(3);
+    expect(pressedSwatches()).toEqual(['#13404F']);
+  });
+
+  it('tints the controls with the Accent and retints them when the theme changes', async () => {
+    useColorMode().preference = 'dark';
+    await openEditor();
+    const darkTint = controlsTint();
+
+    await pickSwatch('#2A7D94');
+    const pickedTint = controlsTint();
+    await header()
+      .find('button[aria-label="Switch to light theme"]')
+      .trigger('click');
+    await flushPromises();
+
+    expect(darkTint).toEqual(tintVariables('#45d1f2', 'dark'));
+    expect(pickedTint).toEqual(tintVariables('#2a7d94', 'dark'));
+    expect(controlsTint()).toEqual(tintVariables('#2a7d94', 'light'));
+  });
+
+  it('keeps Halo’s own tint on the controls for a grey Shot', async () => {
+    readsAs(shotReading(GREY_PALETTE));
+
+    await openEditor();
+
+    expect(pressedSwatches()).toEqual(['#808080']);
+    expect(controlsTint()).toEqual(HALO_TINT);
+  });
+
+  it('names the Swatch row in Spanish on /es', async () => {
+    await openEditor('/es');
+
+    expect(swatches('Colores', 'Opciones del mockup')).toHaveLength(4);
   });
 });

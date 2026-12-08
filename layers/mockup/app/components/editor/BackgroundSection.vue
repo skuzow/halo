@@ -14,5 +14,10 @@ const forward = (...change: LookChange) => emit('change', ...change);
 <template>
   <EditorInspectorSection :title="t('editor.section.background')">
     <EditorStylePicker :look="look" :shot="shot" @change="forward" />
+    <EditorSwatchRow
+      :palette="shot.palette"
+      :accent="look.accent"
+      @pick="(accent) => forward('accent', accent)"
+    />
   </EditorInspectorSection>
 </template>
