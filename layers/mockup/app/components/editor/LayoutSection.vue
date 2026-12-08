@@ -4,9 +4,8 @@ import type {
   LookChange,
   ShadowName
 } from '#layers/mockup/shared/domain/look';
-import type { Shot } from '#layers/mockup/app/utils/readShot';
 
-const { look } = defineProps<{ look: Look; shot: Shot }>();
+const { look } = defineProps<{ look: Look }>();
 
 const emit = defineEmits<{ change: LookChange }>();
 
