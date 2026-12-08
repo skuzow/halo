@@ -12,7 +12,7 @@ const motion = usePreferredReducedMotion();
 
 <template>
   <div
-    class="bg-background relative isolate flex min-h-[min(100vh,960px)] flex-[1_0_auto] flex-col overflow-hidden"
+    class="bg-background relative isolate flex min-h-[min(100vh,960px)] flex-col overflow-hidden"
   >
     <HeroHaze
       :config="LANDING_HAZE"

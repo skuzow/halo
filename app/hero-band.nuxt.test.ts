@@ -251,6 +251,16 @@ describe('hero band', () => {
     }
   );
 
+  it('keeps the band min(100vh, 960px) tall instead of stretching to a taller screen', async () => {
+    await mountApp('/');
+
+    const sizing = [...band()!.classList].filter((name) =>
+      /^(min-h|h|grow|flex-(1|\[))/.test(name)
+    );
+
+    expect(sizing).toEqual(['min-h-[min(100vh,960px)]']);
+  });
+
   it('draws the gradient on a hidden canvas behind the content', async () => {
     await mountApp('/');
 
