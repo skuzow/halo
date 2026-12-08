@@ -1,5 +1,9 @@
 {
   "create": {
+    "headline": "Frame any website in seconds",
+    "lede": "Paste a link or drop a screenshot. Halo reads its colours, paints a background to match and sets it in a clean browser frame.",
+    "pauseBackground": "Pause background animation",
+    "playBackground": "Play background animation",
     "form": "Create a mockup",
     "field": "Website link or image",
     "placeholder": "Paste a link, or drop an image here",
