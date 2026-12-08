@@ -20,6 +20,21 @@ describe('backdropRecipe', () => {
     });
   });
 
+  it('leads Mesh with the Accent as its first corner glow, like Glow', () => {
+    expect(backdropRecipe(PALETTE, 1, 'mesh')).toMatchObject({
+      ground: '#101010',
+      glows: ['#933c11', '#065cde', '#cfcf22']
+    });
+  });
+
+  it('grounds Blur on the darkest Swatch', () => {
+    expect(backdropRecipe(PALETTE, 3, 'blur')?.ground).toBe('#101010');
+  });
+
+  it('bases the Solid fill on the Accent, darkened towards the ground', () => {
+    expect(backdropRecipe(PALETTE, 3, 'solid')?.solid).toBe('#8c8c1c');
+  });
+
   it('gives None nothing to paint', () => {
     expect(backdropRecipe(PALETTE, 2, 'none')).toBeNull();
   });

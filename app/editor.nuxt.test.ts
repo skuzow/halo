@@ -4,7 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './app.vue';
 import type { ShotReading } from '#layers/mockup/app/utils/readShot';
 import { readShot } from '#layers/mockup/app/utils/readShot';
-import { paintMockup } from '#layers/mockup/app/utils/paintMockup';
+import {
+  paintMockup,
+  paintStyleThumbnail
+} from '#layers/mockup/app/utils/paintMockup';
 import type { Theme } from '#layers/mockup/shared/domain/accentTint';
 import { accentTint } from '#layers/mockup/shared/domain/accentTint';
 
@@ -13,7 +16,8 @@ vi.mock(import('#layers/mockup/app/utils/readShot'), () => ({
 }));
 
 vi.mock(import('#layers/mockup/app/utils/paintMockup'), () => ({
-  paintMockup: vi.fn()
+  paintMockup: vi.fn(),
+  paintStyleThumbnail: vi.fn()
 }));
 
 const PALETTE = ['#0a0a0b', '#2a7d94', '#45d1f2', '#13404f'];
@@ -113,6 +117,14 @@ const choose = async (
 
 const slider = (label: string) =>
   inspector().find(`[role="slider"][aria-label="${label}"]`);
+
+const addressField = (label = 'Address bar') => {
+  const id = [...document.querySelectorAll('aside label')]
+    .find((element) => element.textContent?.trim() === label)
+    ?.getAttribute('for');
+
+  return inspector().find<HTMLInputElement>(`input[id="${id}"]`);
+};
 
 const press = async (label: string, key: string) => {
   await slider(label).trigger('keydown', { key });
@@ -451,6 +463,84 @@ describe('editor', () => {
     }
   );
 
+  it.each([
+    ['Dark', 'dark'],
+    ['Light', 'light'],
+    ['Plain', 'plain']
+  ])('draws the %s Frame when it is chosen', async (choice, frame) => {
+    await openEditor();
+    await choose('Frame', choice === 'Light' ? 'Plain' : 'Light');
+
+    await choose('Frame', choice);
+
+    expect(lastPainting()?.look.frame).toBe(frame);
+    expect(
+      group('Frame')
+        .findAll('button')
+        .map((button) => button.text())
+    ).toEqual(['Dark', 'Light', 'Plain']);
+  });
+
+  it('draws the address typed in the Address bar field', async () => {
+    await openEditor();
+    const field = addressField();
+
+    expect(field.element.value).toBe('');
+    expect(field.attributes('placeholder')).toBe('yoursite.com');
+    expect(lastPainting()?.look.address).toBe('');
+
+    await field.setValue('halo.skuz.dev');
+    await flushPromises();
+
+    expect(lastPainting()?.look.address).toBe('halo.skuz.dev');
+  });
+
+  it('runs the Corner radius slider from 0 to 24 and announces it in px', async () => {
+    await openEditor();
+
+    expect(slider('Corner radius').attributes()).toMatchObject({
+      'aria-valuemin': '0',
+      'aria-valuemax': '24',
+      'aria-valuenow': '12',
+      'aria-valuetext': '12px'
+    });
+
+    await press('Corner radius', 'ArrowRight');
+    expect(lastPainting()?.look.radius).toBe(13);
+    expect(slider('Corner radius').attributes('aria-valuetext')).toBe('13px');
+
+    await press('Corner radius', 'End');
+    expect(lastPainting()?.look.radius).toBe(24);
+
+    await press('Corner radius', 'Home');
+    expect(lastPainting()?.look.radius).toBe(0);
+    expect(slider('Corner radius').attributes('aria-valuetext')).toBe('0px');
+  });
+
+  it('speaks Spanish in the Frame section on /es', async () => {
+    await openEditor('/es');
+    const spanish = inspector('Opciones del mockup');
+
+    expect(spanish.text()).toContain('Marco');
+    expect(group('Marco', 'Opciones del mockup').text()).toBe(
+      'OscuroClaroSimple'
+    );
+    expect(
+      spanish
+        .find('[role="slider"][aria-label="Radio de las esquinas"]')
+        .attributes('aria-valuetext')
+    ).toBe('12 px');
+
+    const label = spanish
+      .findAll('label')
+      .find((element) => element.text() === 'Barra de direcciones');
+    expect(
+      spanish
+        .find(`input[id="${label?.attributes('for')}"]`)
+        .attributes('placeholder')
+    ).toBe('tusitio.com');
+  });
+
   it('runs the Padding slider from 0 to 20 and announces it in %', async () => {
     await openEditor();
 
@@ -491,6 +581,50 @@ describe('editor', () => {
     ).toEqual(['None', 'Soft', 'Medium']);
   });
 
+  it.each([
+    ['Glow', 'glow'],
+    ['Mesh', 'mesh'],
+    ['Blur', 'blur'],
+    ['Solid', 'solid'],
+    ['None', 'none']
+  ])('draws the %s Backdrop when it is chosen', async (choice, style) => {
+    await openEditor();
+    await choose('Background style', choice === 'Mesh' ? 'Solid' : 'Mesh');
+
+    await choose('Background style', choice);
+
+    expect(lastPainting()?.look.style).toBe(style);
+    expect(
+      group('Background style')
+        .findAll('button[aria-pressed="true"]')
+        .map((button) => button.text())
+    ).toEqual([choice]);
+  });
+
+  it('previews each Backdrop Style from the Palette', async () => {
+    await openEditor();
+
+    const previews = group('Background style')
+      .findAll('button')
+      .map((button) => {
+        const call = vi
+          .mocked(paintStyleThumbnail)
+          .mock.calls.findLast(
+            ([canvas]) => canvas === button.find('canvas').element
+          );
+
+        return [button.text(), call?.[1].look.style, call?.[1].palette];
+      });
+
+    expect(previews).toEqual([
+      ['Glow', 'glow', PALETTE],
+      ['Mesh', 'mesh', PALETTE],
+      ['Blur', 'blur', PALETTE],
+      ['Solid', 'solid', PALETTE],
+      ['None', 'none', PALETTE]
+    ]);
+  });
+
   it('labels the inspector, its sections and each group of choices', async () => {
     await openEditor();
 
@@ -505,8 +639,9 @@ describe('editor', () => {
           ?.textContent?.trim()
       );
 
-    expect(sections).toEqual(['Canvas', 'Background', 'Layout']);
+    expect(sections).toEqual(['Canvas', 'Background', 'Frame', 'Layout']);
     expect(group('Size').exists()).toBe(true);
+    expect(group('Frame').exists()).toBe(true);
     expect(slider('Padding').exists()).toBe(true);
     expect(group('Shadow').exists()).toBe(true);
   });
@@ -541,6 +676,11 @@ describe('editor', () => {
     ).toBe('NingunaSuaveMedia');
     expect(inspector('Opciones del mockup').text()).toContain('Lienzo');
     expect(inspector('Opciones del mockup').text()).toContain('Diseño');
+    expect(
+      inspector('Opciones del mockup')
+        .find('[role="group"][aria-label="Estilo del fondo"]')
+        .text()
+    ).toBe('Brillo Malla Desenfoque Sólido Ninguno');
   });
 
   it('shows the four Swatches darkest first, named by hex, with the default Accent pressed', async () => {

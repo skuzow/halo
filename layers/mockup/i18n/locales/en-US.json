@@ -32,9 +32,29 @@
       "size": "Size",
       "help": "{name}, {width} × {height} px."
     },
+    "frame": {
+      "kind": "Frame",
+      "kinds": {
+        "dark": "Dark",
+        "light": "Light",
+        "plain": "Plain"
+      },
+      "address": "Address bar",
+      "addressPlaceholder": "yoursite.com",
+      "radius": "Corner radius",
+      "pixels": "{value}px"
+    },
     "lightTheme": "Switch to light theme",
     "darkTheme": "Switch to dark theme",
     "inspector": "Mockup options",
+    "style": {
+      "label": "Background style",
+      "glow": "Glow",
+      "mesh": "Mesh",
+      "blur": "Blur",
+      "solid": "Solid",
+      "none": "None"
+    },
     "section": {
       "canvas": "Canvas",
       "background": "Background",
