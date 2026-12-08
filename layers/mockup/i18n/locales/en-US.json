@@ -44,6 +44,8 @@
       "radius": "Corner radius",
       "pixels": "{value}px"
     },
+    "undo": "Undo",
+    "redo": "Redo",
     "lightTheme": "Switch to light theme",
     "darkTheme": "Switch to dark theme",
     "inspector": "Mockup options",

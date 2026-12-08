@@ -182,6 +182,40 @@ const tintVariables = (accent: string, theme: Theme) => {
   };
 };
 
+const headerButton = (label: string) =>
+  header().find<HTMLButtonElement>(`button[aria-label="${label}"]`);
+
+const click = async (label: string) => {
+  await headerButton(label).trigger('click');
+  await flushPromises();
+};
+
+const shortcut = async (
+  modifier: 'metaKey' | 'ctrlKey',
+  { shiftKey = false, target = document.body as Element } = {}
+) => {
+  target.dispatchEvent(
+    new KeyboardEvent('keydown', {
+      key: shiftKey ? 'Z' : 'z',
+      [modifier]: true,
+      shiftKey,
+      bubbles: true,
+      cancelable: true
+    })
+  );
+  await flushPromises();
+};
+
+const tooltip = async (label: string) => {
+  (headerButton(label).element as HTMLElement).focus();
+  await headerButton(label).trigger('focus');
+  await flushPromises();
+
+  return [...document.querySelectorAll('[role="tooltip"]')]
+    .map((tip) => tip.textContent?.trim())
+    .at(-1);
+};
+
 const pickSwatch = async (hex: string) => {
   await swatches()
     .find((swatch) => swatch.attributes('aria-label') === hex)!
@@ -731,5 +765,142 @@ describe('editor', () => {
     await openEditor('/es');
 
     expect(swatches('Colores', 'Opciones del mockup')).toHaveLength(4);
+  });
+
+  it('undoes and redoes a change to the Look with the header buttons', async () => {
+    await openEditor();
+    await press('Padding', 'ArrowRight');
+
+    await click('Undo');
+    const undone = lastPainting()?.look.padding;
+    await click('Redo');
+
+    expect(undone).toBe(12);
+    expect(lastPainting()?.look.padding).toBe(13);
+  });
+
+  it('disables Undo and Redo when there is nothing to undo or redo', async () => {
+    await openEditor();
+    const disabled = () => [
+      headerButton('Undo').element.disabled,
+      headerButton('Redo').element.disabled
+    ];
+    const opened = disabled();
+
+    await choose('Frame', 'Light');
+    const changed = disabled();
+    await click('Undo');
+
+    expect(opened).toEqual([true, true]);
+    expect(changed).toEqual([false, true]);
+    expect(disabled()).toEqual([true, false]);
+  });
+
+  it('clears the steps to redo when the Look changes after an undo', async () => {
+    await openEditor();
+    await choose('Frame', 'Light');
+    await click('Undo');
+
+    await choose('Shadow', 'Soft');
+
+    expect(headerButton('Redo').element.disabled).toBe(true);
+    expect(lastPainting()?.look).toMatchObject({
+      frame: 'dark',
+      shadow: 'soft'
+    });
+  });
+
+  it.each([
+    ['⌘Z and ⇧⌘Z', 'metaKey'],
+    ['Ctrl Z and Ctrl ⇧ Z', 'ctrlKey']
+  ] as const)('undoes and redoes with %s', async (_name, modifier) => {
+    await openEditor();
+    await choose('Size', '1:1');
+
+    await shortcut(modifier);
+    const undone = lastPainting()?.look.canvas;
+    await shortcut(modifier, { shiftKey: true });
+
+    expect(undone).toBe('og');
+    expect(lastPainting()?.look.canvas).toBe('1:1');
+  });
+
+  it('leaves ⌘Z and Ctrl Z to the Address bar field while it has focus', async () => {
+    await openEditor();
+    const field = addressField();
+    await field.setValue('halo.skuz.dev');
+    await flushPromises();
+    field.element.focus();
+
+    await shortcut('metaKey', { target: field.element });
+    await shortcut('ctrlKey', { target: field.element });
+
+    expect(lastPainting()?.look.address).toBe('halo.skuz.dev');
+    expect(headerButton('Undo').element.disabled).toBe(false);
+  });
+
+  it.each([
+    ['an Apple platform', 'MacIntel', 'Undo ⌘ Z', 'Redo ⇧ ⌘ Z'],
+    ['other platforms', 'Win32', 'Undo Ctrl Z', 'Redo Ctrl ⇧ Z']
+  ])(
+    'shows the shortcuts of %s in the tooltips',
+    async (_name, platform, undoTip, redoTip) => {
+      vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
+      await openEditor();
+      await choose('Frame', 'Light');
+      await choose('Shadow', 'Soft');
+      await click('Undo');
+
+      expect(await tooltip('Undo')).toBe(undoTip);
+      expect(await tooltip('Redo')).toBe(redoTip);
+    }
+  );
+
+  it.each([
+    ['Canvas', () => choose('Size', '4:5'), { canvas: '4:5' }],
+    ['Style', () => choose('Background style', 'Solid'), { style: 'solid' }],
+    ['Accent', () => pickSwatch('#13404F'), { accent: 3 }],
+    ['Frame', () => choose('Frame', 'Plain'), { frame: 'plain' }],
+    [
+      'address',
+      async () => {
+        await addressField().setValue('halo.skuz.dev');
+        await flushPromises();
+      },
+      { address: 'halo.skuz.dev' }
+    ],
+    ['corner radius', () => press('Corner radius', 'End'), { radius: 24 }],
+    ['padding', () => press('Padding', 'Home'), { padding: 0 }],
+    ['shadow', () => choose('Shadow', 'None'), { shadow: 'none' }]
+  ])('undoes and redoes a change to the %s', async (_name, act, changed) => {
+    await openEditor();
+    const opened = lastPainting()?.look;
+
+    await act();
+    await click('Undo');
+    const undone = lastPainting()?.look;
+    await click('Redo');
+
+    expect(undone).toEqual(opened);
+    expect(lastPainting()?.look).toEqual({ ...opened, ...changed });
+  });
+
+  it('undoes a burst of slider steps as one step', async () => {
+    await openEditor();
+    await press('Padding', 'ArrowRight');
+    await press('Padding', 'ArrowRight');
+    await press('Padding', 'ArrowRight');
+
+    await click('Undo');
+
+    expect(lastPainting()?.look.padding).toBe(12);
+    expect(headerButton('Undo').element.disabled).toBe(true);
+  });
+
+  it('names Undo and Redo in Spanish on /es', async () => {
+    await openEditor('/es');
+
+    expect(headerButton('Deshacer').exists()).toBe(true);
+    expect(headerButton('Rehacer').exists()).toBe(true);
   });
 });
