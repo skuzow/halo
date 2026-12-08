@@ -23,6 +23,10 @@
     "preview": "Vista previa",
     "mockupOf": "Mockup de {name}",
     "reading": "Leyendo colores…",
+    "shot": {
+      "toolbar": "Captura",
+      "replace": "Reemplazar imagen"
+    },
     "canvasSummary": "{name} · {width} × {height}",
     "canvas": {
       "og": "Imagen OG",
