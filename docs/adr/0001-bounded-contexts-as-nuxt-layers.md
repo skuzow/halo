@@ -1,6 +1,6 @@
 # Bounded contexts are full-stack Nuxt layers
 
-Each bounded context is a Nuxt layer under `layers/` that owns its own `app/`, `server/` and `shared/` code and its translations. Every context sits on `layers/base`, which holds the design system and the code all contexts share. The root project is only the composition shell: layout, pages that compose contexts, and app config. Today `base` is the only layer; the first feature that needs its own context (for example the editor or **Capture**) adds one. We chose full-stack layers so that everything about a context lives in one folder, and its dependencies show up at that folder's boundary.
+Each bounded context is a Nuxt layer under `layers/` that owns its own `app/`, `server/` and `shared/` code and its translations. Every context sits on `layers/base`, which holds the design system and the code all contexts share. The root project is only the composition shell: layout, pages that compose contexts, and app config. Today the layers are `base` and `mockup`, the context that turns a **Source** into a **Mockup**; the next feature that needs its own context (for example **Capture**) adds one. We chose full-stack layers so that everything about a context lives in one folder, and its dependencies show up at that folder's boundary.
 
 ## Considered Options
 
