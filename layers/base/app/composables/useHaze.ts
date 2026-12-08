@@ -101,9 +101,8 @@ export const useHaze = (
     drawing.value = false;
   };
 
-  onMounted(() => {
-    if (!canvas.value) return;
-    renderer = createRenderer(canvas.value);
+  const start = (element: HTMLCanvasElement) => {
+    renderer = createRenderer(element);
     if (!renderer) {
       reportUnsupported();
       return;
@@ -116,12 +115,20 @@ export const useHaze = (
       else if (!ready) reportUnsupported();
     });
     resizeObserver = new ResizeObserver(fitBuffer);
-    resizeObserver.observe(canvas.value);
+    resizeObserver.observe(element);
     viewportObserver = new IntersectionObserver((entries) => {
       onScreen.value = entries.at(-1)?.isIntersecting ?? onScreen.value;
     });
-    viewportObserver.observe(canvas.value);
-  });
+    viewportObserver.observe(element);
+  };
+
+  watch(
+    canvas,
+    (element) => {
+      if (element && !renderer && supported.value === undefined) start(element);
+    },
+    { flush: 'post', immediate: true }
+  );
 
   watch(
     [() => colorMode.value, () => toValue(config)],

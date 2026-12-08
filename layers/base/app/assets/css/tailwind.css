@@ -252,7 +252,7 @@
 @utility hero-scrim {
   background:
     radial-gradient(
-      max(70%, 560px) 55% at 50% 46%,
+      max(70vw, 560px) 55% at 50% 46%,
       color-mix(in oklch, var(--background) var(--scrim-core), transparent) 0%,
       color-mix(in oklch, var(--background) var(--scrim-mid), transparent) 60%,
       color-mix(in oklch, var(--background) var(--scrim-edge), transparent) 100%
