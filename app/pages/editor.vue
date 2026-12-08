@@ -2,10 +2,14 @@
 definePageMeta({ layout: 'editor', middleware: 'editor-source' });
 
 const { name, shot, look, change } = useMockupEditor();
+
+const accent = computed(() =>
+  look.value ? shot.value?.palette[look.value.accent] : undefined
+);
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col">
+  <EditorAccentTint :accent="accent" class="flex min-h-0 flex-1 flex-col">
     <EditorHeader :name="name" :canvas="look?.canvas ?? 'og'" />
     <main class="flex min-h-0 flex-1 flex-col lg:flex-row">
       <EditorStage :name="name" :look="look" :shot="shot" />
@@ -16,5 +20,5 @@ const { name, shot, look, change } = useMockupEditor();
         @change="change"
       />
     </main>
-  </div>
+  </EditorAccentTint>
 </template>

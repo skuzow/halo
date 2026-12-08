@@ -41,6 +41,9 @@
       "frame": "Frame",
       "layout": "Layout"
     },
+    "accent": {
+      "colours": "Colours"
+    },
     "layout": {
       "padding": "Padding",
       "percent": "{value}%",

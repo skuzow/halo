@@ -1,7 +1,7 @@
 import type { Palette } from './palette';
 import { chroma } from './colour';
 
-const GREY_UP_TO = 0.04;
+export const GREY_UP_TO = 0.04;
 
 const CLEARLY_MORE = 0.01;
 

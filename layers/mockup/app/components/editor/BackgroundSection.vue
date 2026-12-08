@@ -2,13 +2,19 @@
 import type { Look, LookChange } from '#layers/mockup/shared/domain/look';
 import type { Shot } from '#layers/mockup/app/utils/readShot';
 
-defineProps<{ look: Look; shot: Shot }>();
+const { look, shot } = defineProps<{ look: Look; shot: Shot }>();
 
-defineEmits<{ change: LookChange }>();
+const emit = defineEmits<{ change: LookChange }>();
 
 const { t } = useI18n();
 </script>
 
 <template>
-  <EditorInspectorSection :title="t('editor.section.background')" />
+  <EditorInspectorSection :title="t('editor.section.background')">
+    <EditorSwatchRow
+      :palette="shot.palette"
+      :accent="look.accent"
+      @pick="(accent) => emit('change', 'accent', accent)"
+    />
+  </EditorInspectorSection>
 </template>
