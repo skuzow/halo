@@ -3,7 +3,10 @@ import type { Look } from '#layers/mockup/shared/domain/look';
 import type { ReplaceRefusal } from '#layers/mockup/app/composables/useMockupEditor';
 import type { Shot } from '#layers/mockup/app/utils/readShot';
 import { CANVAS_SIZES } from '#layers/mockup/shared/domain/look';
-import { paintMockup } from '#layers/mockup/app/utils/paintMockup';
+import {
+  paintMockup,
+  stopPainting
+} from '#layers/mockup/app/utils/paintMockup';
 
 const {
   name,
@@ -30,6 +33,10 @@ watchEffect(() => {
   if (!canvas.value || !look || !shot || !pixels.value.width) return;
 
   void paintMockup(canvas.value, { look, shot, ...pixels.value });
+});
+
+onBeforeUnmount(() => {
+  if (canvas.value) stopPainting(canvas.value);
 });
 </script>
 

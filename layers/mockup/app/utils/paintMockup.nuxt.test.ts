@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockupPainting } from './paintMockup';
-import { paintMockup } from './paintMockup';
+import { paintMockup, stopPainting } from './paintMockup';
 import { defaultLook } from '#layers/mockup/shared/domain/look';
 
 const PALETTE = ['#0a0a0b', '#2a7d94', '#45d1f2', '#13404f'];
@@ -99,6 +99,17 @@ describe('paintMockup', () => {
     await paintMockup(canvas, painting(''));
     failFont();
     await older;
+
+    expect(writtenText).toEqual([]);
+  });
+
+  it('drops a paint still waiting for the font once its canvas stops painting', async () => {
+    const canvas = document.createElement('canvas');
+
+    const painted = paintMockup(canvas, painting('halo.skuz.dev'));
+    stopPainting(canvas);
+    releaseFont();
+    await painted;
 
     expect(writtenText).toEqual([]);
   });

@@ -330,6 +330,10 @@ const writesAddress = (look: Look) =>
 
 const latestPainting = new WeakMap<HTMLCanvasElement, MockupPainting>();
 
+export const stopPainting = (canvas: HTMLCanvasElement) => {
+  latestPainting.delete(canvas);
+};
+
 export const paintMockup = async (
   canvas: HTMLCanvasElement,
   painting: MockupPainting

@@ -14,9 +14,11 @@ import { readScreenshot } from '#layers/mockup/shared/domain/screenshot';
 import type { EditorRefusal } from '#layers/mockup/app/utils/handOffSource';
 import {
   refuseHandedOffUpload,
-  takeHandedOffUpload
+  takeHandedOffUpload,
+  withdrawEditorRefusal
 } from '#layers/mockup/app/utils/handOffSource';
 import { readShot } from '#layers/mockup/app/utils/readShot';
+import { isNavigationFailure } from 'vue-router';
 
 export type ReplaceRefusal =
   Exclude<ScreenshotReading, { kind: 'upload' }>['kind'] | EditorRefusal;
@@ -48,7 +50,8 @@ export const useMockupEditor = () => {
 
     if (reading.kind === 'unreadable') {
       refuseHandedOffUpload('unreadable');
-      await navigateTo(localePath('/'), { replace: true });
+      const failure = await navigateTo(localePath('/'), { replace: true });
+      if (isNavigationFailure(failure)) withdrawEditorRefusal();
       return;
     }
 

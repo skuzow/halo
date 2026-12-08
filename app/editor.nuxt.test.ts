@@ -25,7 +25,8 @@ vi.mock(import('#layers/mockup/app/utils/readShot'), () => ({
 
 vi.mock(import('#layers/mockup/app/utils/paintMockup'), () => ({
   paintMockup: vi.fn(),
-  paintStyleThumbnail: vi.fn()
+  paintStyleThumbnail: vi.fn(),
+  stopPainting: vi.fn()
 }));
 
 const PALETTE = ['#0a0a0b', '#2a7d94', '#45d1f2', '#13404f'];
@@ -347,6 +348,19 @@ describe('editor', () => {
     await mountApp();
 
     expect(currentPath()).toBe('/');
+    expect(formStatus().text()).toBe('');
+  });
+
+  it('takes back the unreadable notice when the way back to Create is cut short', async () => {
+    const finishReading = readsLater();
+    await openEditor();
+    const removeGuard = useRouter().beforeEach((to) => to.path !== '/');
+
+    await finishReading({ kind: 'unreadable' });
+    removeGuard();
+    await useRouter().push('/');
+    await reachPath('/');
+
     expect(formStatus().text()).toBe('');
   });
 
