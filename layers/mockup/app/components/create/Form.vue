@@ -4,22 +4,29 @@ import { ArrowRight, Image, Link } from '@lucide/vue';
 import type { HandOffOutcome } from '#layers/mockup/app/utils/handOffSource';
 import type { Source } from '#layers/mockup/shared/domain/source';
 import { handOffSource } from '#layers/mockup/app/utils/handOffSource';
+import type { ScreenshotReading } from '#layers/mockup/shared/domain/screenshot';
+import type { WebAddressReading } from '#layers/mockup/shared/domain/webAddress';
 import {
   SCREENSHOT_TYPES,
   readScreenshot
 } from '#layers/mockup/shared/domain/screenshot';
 import { readWebAddress } from '#layers/mockup/shared/domain/webAddress';
 
+type Refusal = Exclude<WebAddressReading | ScreenshotReading, Source>;
+
 type Status =
-  | {
-      tone: 'error';
-      key:
-        | 'create.empty'
-        | 'create.invalid'
-        | 'create.wrongType'
-        | 'create.tooLarge';
-    }
+  | { tone: 'error'; key: `create.${Refusal['kind']}` }
   | { tone: 'info'; key: `create.${HandOffOutcome}` };
+
+const REFUSALS = new Set<string>([
+  'empty',
+  'invalid',
+  'wrongType',
+  'tooLarge'
+] satisfies Refusal['kind'][]);
+
+const isRefusal = (reading: Source | Refusal): reading is Refusal =>
+  REFUSALS.has(reading.kind);
 
 const SAMPLES = ['skuz.link', 'vuejs.org', 'shadcn-vue.com'];
 
@@ -34,45 +41,21 @@ watch(address, () => {
   status.value = undefined;
 });
 
-const handOff = (source: Source): Status => ({
-  tone: 'info',
-  key: `create.${handOffSource(source)}`
-});
-
-const statusFor = (typed: string): Status => {
-  const reading = readWebAddress(typed);
-
-  if (reading.kind === 'empty') {
-    return { tone: 'error', key: 'create.empty' };
-  }
-
-  if (reading.kind === 'invalid') {
-    return { tone: 'error', key: 'create.invalid' };
-  }
-
-  return handOff({ kind: 'address', url: reading.href });
-};
+const statusFor = (reading: Source | Refusal): Status =>
+  isRefusal(reading)
+    ? { tone: 'error', key: `create.${reading.kind}` }
+    : { tone: 'info', key: `create.${handOffSource(reading)}` };
 
 const generate = () => {
-  status.value = statusFor(address.value);
+  status.value = statusFor(readWebAddress(address.value));
 
   if (status.value.key === 'create.empty') {
     (field.value?.$el as HTMLInputElement | undefined)?.focus();
   }
 };
 
-const screenshotStatus = (file: File): Status => {
-  const reading = readScreenshot(file);
-
-  if (reading.kind !== 'screenshot') {
-    return { tone: 'error', key: `create.${reading.kind}` };
-  }
-
-  return handOff({ kind: 'upload', file: reading.file });
-};
-
 const take = (file: File) => {
-  status.value = screenshotStatus(file);
+  status.value = statusFor(readScreenshot(file));
 };
 
 const pasteScreenshot = (event: ClipboardEvent) => {

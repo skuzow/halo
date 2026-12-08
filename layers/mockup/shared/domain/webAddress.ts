@@ -1,5 +1,9 @@
+import type { Source } from './source';
+
 export type WebAddressReading =
-  { kind: 'address'; href: string } | { kind: 'empty' } | { kind: 'invalid' };
+  | Extract<Source, { kind: 'address' }>
+  | { kind: 'empty' }
+  | { kind: 'invalid' };
 
 const SCHEME_AHEAD = /^[a-z][a-z0-9+.-]*:(?!\d)/i;
 
@@ -33,5 +37,5 @@ export const readWebAddress = (typed: string): WebAddressReading => {
     return { kind: 'invalid' };
   }
 
-  return { kind: 'address', href: url.href };
+  return { kind: 'address', url: url.href };
 };
