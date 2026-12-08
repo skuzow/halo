@@ -1,3 +1,5 @@
+import type { GradientConfig } from 'hazeglow/core';
+
 const PRIMARY = 'var(--primary, #cfe858)';
 const SECONDARY = 'var(--secondary, #16181a)';
 
@@ -26,4 +28,4 @@ export const LANDING_HAZE = {
   effect: 'none',
   effectSize: 32,
   effectAmount: 0.5
-};
+} satisfies GradientConfig;

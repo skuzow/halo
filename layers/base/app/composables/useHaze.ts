@@ -26,7 +26,7 @@ const bufferSize = (canvas: HTMLCanvasElement, maxSize: number) => {
 
 export const useHaze = (
   canvas: Readonly<Ref<HTMLCanvasElement | null>>,
-  config: MaybeRefOrGetter<unknown>,
+  config: MaybeRefOrGetter<GradientConfig>,
   paused: MaybeRefOrGetter<boolean>
 ) => {
   const supported = ref<boolean>();

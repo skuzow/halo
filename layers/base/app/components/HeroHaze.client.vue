@@ -1,6 +1,8 @@
 <script lang="ts" setup>
+import type { GradientConfig } from 'hazeglow/core';
+
 const { config, paused = false } = defineProps<{
-  config: unknown;
+  config: GradientConfig;
   paused?: boolean;
 }>();
 
