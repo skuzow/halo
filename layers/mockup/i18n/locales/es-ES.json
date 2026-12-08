@@ -32,6 +32,18 @@
       "size": "Tamaño",
       "help": "{name}, {width} × {height} px."
     },
+    "frame": {
+      "kind": "Marco",
+      "kinds": {
+        "dark": "Oscuro",
+        "light": "Claro",
+        "plain": "Simple"
+      },
+      "address": "Barra de direcciones",
+      "addressPlaceholder": "tusitio.com",
+      "radius": "Radio de las esquinas",
+      "pixels": "{value} px"
+    },
     "lightTheme": "Cambiar al tema claro",
     "darkTheme": "Cambiar al tema oscuro",
     "inspector": "Opciones del mockup",
