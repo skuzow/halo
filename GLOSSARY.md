@@ -12,6 +12,10 @@ _Avoid_: image, render, post
 What a **Mockup** starts from: either a web address the person pastes or a screenshot they upload.
 _Avoid_: input
 
+**Sample**:
+A web address Halo suggests on the Create page, which the person can pick instead of typing a **Source**.
+_Avoid_: example, demo
+
 **Capture**:
 Halo's server opening a pasted web address and taking a screenshot of it, which becomes the **Shot**.
 _Avoid_: scrape, fetch
