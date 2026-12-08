@@ -7,6 +7,7 @@ import { inputGroupVariants } from '.';
 const props = withDefaults(
   defineProps<{
     size?: InputGroupVariants['size'];
+    dragging?: boolean;
     class?: HTMLAttributes['class'];
   }>(),
   {
@@ -21,6 +22,7 @@ const props = withDefaults(
     data-slot="input-group"
     role="group"
     :data-size="props.size"
+    :data-drag="props.dragging || undefined"
     :class="cn(inputGroupVariants({ size: props.size }), props.class)"
   >
     <slot />
