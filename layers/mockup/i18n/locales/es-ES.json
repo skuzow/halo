@@ -1,0 +1,12 @@
+{
+  "create": {
+    "form": "Crear un mockup",
+    "field": "Enlace web o imagen",
+    "placeholder": "Pega un enlace o suelta una imagen aquí",
+    "generate": "Generar",
+    "empty": "Primero pega un enlace o añade una captura de pantalla.",
+    "invalid": "Eso no es una dirección web. Prueba con una como vuejs.org.",
+    "editorNotReady": "El editor aún no está listo. Vuelve pronto.",
+    "samples": "Prueba"
+  }
+}

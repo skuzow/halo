@@ -1,0 +1,37 @@
+export type WebAddressReading =
+  { kind: 'address'; href: string } | { kind: 'empty' } | { kind: 'invalid' };
+
+const SCHEME_AHEAD = /^[a-z][a-z0-9+.-]*:(?!\d)/i;
+
+const WEB_PROTOCOLS = new Set(['http:', 'https:']);
+
+const withScheme = (address: string) =>
+  SCHEME_AHEAD.test(address) ? address : `https://${address}`;
+
+const parseUrl = (address: string) => {
+  try {
+    return new URL(withScheme(address));
+  } catch {
+    return undefined;
+  }
+};
+
+export const readWebAddress = (typed: string): WebAddressReading => {
+  const address = typed.trim();
+
+  if (!address) {
+    return { kind: 'empty' };
+  }
+
+  if (/\s/.test(address)) {
+    return { kind: 'invalid' };
+  }
+
+  const url = parseUrl(address);
+
+  if (!url || !WEB_PROTOCOLS.has(url.protocol) || !url.hostname.includes('.')) {
+    return { kind: 'invalid' };
+  }
+
+  return { kind: 'address', href: url.href };
+};
