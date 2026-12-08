@@ -35,6 +35,14 @@
     "lightTheme": "Switch to light theme",
     "darkTheme": "Switch to dark theme",
     "inspector": "Mockup options",
+    "style": {
+      "label": "Background style",
+      "glow": "Glow",
+      "mesh": "Mesh",
+      "blur": "Blur",
+      "solid": "Solid",
+      "none": "None"
+    },
     "section": {
       "canvas": "Canvas",
       "background": "Background",

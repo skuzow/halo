@@ -226,6 +226,18 @@ export const paintBackdrop = (context: Context, painting: MockupPainting) => {
   paintGrain(context, painting);
 };
 
+export const paintStyleThumbnail = (
+  canvas: HTMLCanvasElement,
+  painting: MockupPainting
+) => {
+  canvas.width = painting.width;
+  canvas.height = painting.height;
+  const context = canvas.getContext('2d');
+  if (!context) return;
+
+  paintBackdrop(context, painting);
+};
+
 const roundedRect = (context: Context, rect: Rect, radius: number) => {
   context.beginPath();
   context.roundRect(rect.x, rect.y, rect.width, rect.height, radius);

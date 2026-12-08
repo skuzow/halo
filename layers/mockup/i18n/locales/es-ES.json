@@ -35,6 +35,14 @@
     "lightTheme": "Cambiar al tema claro",
     "darkTheme": "Cambiar al tema oscuro",
     "inspector": "Opciones del mockup",
+    "style": {
+      "label": "Estilo del fondo",
+      "glow": "Brillo",
+      "mesh": "Malla",
+      "blur": "Desenfoque",
+      "solid": "Sólido",
+      "none": "Ninguno"
+    },
     "section": {
       "canvas": "Lienzo",
       "background": "Fondo",

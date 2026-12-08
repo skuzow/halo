@@ -58,6 +58,10 @@ watchEffect(() => {
     >
       <div
         class="relative w-[min(100%,calc((100svh-200px)*var(--stage-ratio)))] flex-none overflow-hidden rounded-md shadow-[0_0_0_1px_var(--border),0_20px_50px_rgb(0_0_0/0.25)] lg:w-[min(100cqw,100cqh*var(--stage-ratio))]"
+        :class="{
+          'bg-checker-b bg-[conic-gradient(var(--checker-a)_25%,transparent_0_50%,var(--checker-a)_0_75%,transparent_0)] bg-size-[16px_16px]':
+            look?.style === 'none'
+        }"
         :style="{ aspectRatio: `${size.width} / ${size.height}` }"
       >
         <canvas

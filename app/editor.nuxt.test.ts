@@ -4,14 +4,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './app.vue';
 import type { ShotReading } from '#layers/mockup/app/utils/readShot';
 import { readShot } from '#layers/mockup/app/utils/readShot';
-import { paintMockup } from '#layers/mockup/app/utils/paintMockup';
+import {
+  paintMockup,
+  paintStyleThumbnail
+} from '#layers/mockup/app/utils/paintMockup';
 
 vi.mock(import('#layers/mockup/app/utils/readShot'), () => ({
   readShot: vi.fn()
 }));
 
 vi.mock(import('#layers/mockup/app/utils/paintMockup'), () => ({
-  paintMockup: vi.fn()
+  paintMockup: vi.fn(),
+  paintStyleThumbnail: vi.fn()
 }));
 
 const PALETTE = ['#0a0a0b', '#2a7d94', '#45d1f2', '#13404f'];
@@ -433,6 +437,50 @@ describe('editor', () => {
     ).toEqual(['None', 'Soft', 'Medium']);
   });
 
+  it.each([
+    ['Glow', 'glow'],
+    ['Mesh', 'mesh'],
+    ['Blur', 'blur'],
+    ['Solid', 'solid'],
+    ['None', 'none']
+  ])('draws the %s Backdrop when it is chosen', async (choice, style) => {
+    await openEditor();
+    await choose('Background style', choice === 'Mesh' ? 'Solid' : 'Mesh');
+
+    await choose('Background style', choice);
+
+    expect(lastPainting()?.look.style).toBe(style);
+    expect(
+      group('Background style')
+        .findAll('button[aria-pressed="true"]')
+        .map((button) => button.text())
+    ).toEqual([choice]);
+  });
+
+  it('previews each Backdrop Style from the Palette', async () => {
+    await openEditor();
+
+    const previews = group('Background style')
+      .findAll('button')
+      .map((button) => {
+        const call = vi
+          .mocked(paintStyleThumbnail)
+          .mock.calls.findLast(
+            ([canvas]) => canvas === button.find('canvas').element
+          );
+
+        return [button.text(), call?.[1].look.style, call?.[1].palette];
+      });
+
+    expect(previews).toEqual([
+      ['Glow', 'glow', PALETTE],
+      ['Mesh', 'mesh', PALETTE],
+      ['Blur', 'blur', PALETTE],
+      ['Solid', 'solid', PALETTE],
+      ['None', 'none', PALETTE]
+    ]);
+  });
+
   it('labels the inspector, its sections and each group of choices', async () => {
     await openEditor();
 
@@ -447,7 +495,7 @@ describe('editor', () => {
           ?.textContent?.trim()
       );
 
-    expect(sections).toEqual(['Canvas', 'Layout']);
+    expect(sections).toEqual(['Canvas', 'Background', 'Layout']);
     expect(group('Size').exists()).toBe(true);
     expect(slider('Padding').exists()).toBe(true);
     expect(group('Shadow').exists()).toBe(true);
@@ -483,5 +531,10 @@ describe('editor', () => {
     ).toBe('NingunaSuaveMedia');
     expect(inspector('Opciones del mockup').text()).toContain('Lienzo');
     expect(inspector('Opciones del mockup').text()).toContain('Diseño');
+    expect(
+      inspector('Opciones del mockup')
+        .find('[role="group"][aria-label="Estilo del fondo"]')
+        .text()
+    ).toBe('Brillo Malla Desenfoque Sólido Ninguno');
   });
 });

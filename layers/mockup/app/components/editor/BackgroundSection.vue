@@ -2,13 +2,17 @@
 import type { Look, LookChange } from '#layers/mockup/shared/domain/look';
 import type { Shot } from '#layers/mockup/app/utils/readShot';
 
-defineProps<{ look: Look; shot: Shot }>();
+const { look, shot } = defineProps<{ look: Look; shot: Shot }>();
 
-defineEmits<{ change: LookChange }>();
+const emit = defineEmits<{ change: LookChange }>();
 
 const { t } = useI18n();
+
+const forward = (...change: LookChange) => emit('change', ...change);
 </script>
 
 <template>
-  <EditorInspectorSection :title="t('editor.section.background')" />
+  <EditorInspectorSection :title="t('editor.section.background')">
+    <EditorStylePicker :look="look" :shot="shot" @change="forward" />
+  </EditorInspectorSection>
 </template>
