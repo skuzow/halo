@@ -1,4 +1,8 @@
 {
+  "create": {
+    "headline": "Enmarca cualquier web en segundos",
+    "lede": "Pega un enlace o suelta una captura. Halo lee sus colores, pinta un fondo a juego y la coloca en un marco de navegador limpio."
+  },
   "error": {
     "notFound": {
       "title": "Página no encontrada",
