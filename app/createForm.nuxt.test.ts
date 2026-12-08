@@ -417,6 +417,20 @@ describe('create form', () => {
     );
   });
 
+  it.each([
+    ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', '⌘ V'],
+    ['Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Ctrl V']
+  ])(
+    'reads the paste shortcut from the user agent %s when the platform is blank',
+    async (userAgent, shortcut) => {
+      onPlatform('');
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(userAgent);
+      await mountCreatePage();
+
+      expect(help().find('kbd').text()).toBe(shortcut);
+    }
+  );
+
   it('explains screenshots in Spanish on /es', async () => {
     onPlatform('Win32');
     await mountCreatePage('/es');

@@ -142,7 +142,7 @@ const APPLE_PLATFORM = /Mac|iPhone|iPad|iPod/;
 const pasteShortcut = ref('Ctrl V');
 
 onMounted(() => {
-  if (APPLE_PLATFORM.test(navigator.platform)) {
+  if (APPLE_PLATFORM.test(navigator.platform || navigator.userAgent)) {
     pasteShortcut.value = '⌘ V';
   }
 });
