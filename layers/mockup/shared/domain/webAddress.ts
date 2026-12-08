@@ -5,12 +5,16 @@ export type WebAddressReading =
   | { kind: 'empty' }
   | { kind: 'invalid' };
 
-const SCHEME_AHEAD = /^[a-z][a-z0-9+.-]*:(?!\d)/i;
+const SCHEME_AHEAD = /^[a-z][a-z0-9+.-]*:/i;
+
+const HOST_AND_PORT = /^[^\s/:@]+:\d+(?:[/?#]|$)/;
 
 const WEB_PROTOCOLS = new Set(['http:', 'https:']);
 
 const withScheme = (address: string) =>
-  SCHEME_AHEAD.test(address) ? address : `https://${address}`;
+  SCHEME_AHEAD.test(address) && !HOST_AND_PORT.test(address)
+    ? address
+    : `https://${address}`;
 
 const parseUrl = (address: string) => {
   try {

@@ -148,6 +148,9 @@ const pick = (event: Event) => {
         :aria-label="t('create.field')"
         :placeholder="t('create.placeholder')"
         :aria-invalid="status?.tone === 'error' || undefined"
+        :aria-describedby="
+          status?.tone === 'error' ? 'create-status' : undefined
+        "
       />
       <UiButton
         type="button"
@@ -186,6 +189,7 @@ const pick = (event: Event) => {
       </template>
     </i18n-t>
     <output
+      id="create-status"
       aria-live="polite"
       :class="[
         'min-h-5 text-center text-sm/5',

@@ -122,6 +122,7 @@ describe('create form', () => {
     'ftp://vuejs.org',
     'javascript:alert(1)',
     'mailto:hi@vuejs.org',
+    'mailto:123@vuejs.org',
     'https://localhost',
     'https://'
   ])('rejects %j as not a web address', async (typed) => {
@@ -134,6 +135,10 @@ describe('create form', () => {
       "That isn't a web address. Try one like vuejs.org."
     );
     expect(status().classes()).toContain('text-destructive');
+    expect(status().attributes('id')).toBeTruthy();
+    expect(field().attributes('aria-describedby')).toBe(
+      status().attributes('id')
+    );
   });
 
   it.each(['', '   '])(
