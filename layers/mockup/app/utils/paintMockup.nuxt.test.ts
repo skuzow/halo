@@ -22,10 +22,13 @@ const recordingContext = (): CanvasRenderingContext2D => {
   }) as unknown as CanvasRenderingContext2D;
 };
 
-const painting = (address: string): MockupPainting => ({
+const painting = (
+  address: string,
+  image = { width: 1440, height: 900 } as ImageBitmap
+): MockupPainting => ({
   look: { ...defaultLook(1), address },
   shot: {
-    image: {} as ImageBitmap,
+    image,
     width: 1440,
     height: 900,
     palette: PALETTE
@@ -108,6 +111,21 @@ describe('paintMockup', () => {
 
     const painted = paintMockup(canvas, painting('halo.skuz.dev'));
     stopPainting(canvas);
+    releaseFont();
+    await painted;
+
+    expect(writtenText).toEqual([]);
+  });
+
+  it('drops a paint still waiting for the font once its screenshot is closed', async () => {
+    const canvas = document.createElement('canvas');
+    const image = { width: 1440, height: 900 };
+
+    const painted = paintMockup(
+      canvas,
+      painting('halo.skuz.dev', image as ImageBitmap)
+    );
+    Object.assign(image, { width: 0, height: 0 });
     releaseFont();
     await painted;
 

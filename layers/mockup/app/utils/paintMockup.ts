@@ -334,6 +334,8 @@ export const stopPainting = (canvas: HTMLCanvasElement) => {
   latestPainting.delete(canvas);
 };
 
+const isClosed = (image: ImageBitmap) => image.width === 0;
+
 export const paintMockup = async (
   canvas: HTMLCanvasElement,
   painting: MockupPainting
@@ -342,7 +344,11 @@ export const paintMockup = async (
 
   if (writesAddress(painting.look)) {
     await document.fonts.load(ADDRESS_FONT(16)).catch(() => []);
-    if (latestPainting.get(canvas) !== painting) return;
+    if (
+      latestPainting.get(canvas) !== painting ||
+      isClosed(painting.shot.image)
+    )
+      return;
   }
 
   canvas.width = painting.width;
