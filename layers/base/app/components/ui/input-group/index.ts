@@ -6,7 +6,7 @@ export { default as InputGroupAddon } from './InputGroupAddon.vue';
 export { default as InputGroupInput } from './InputGroupInput.vue';
 
 export const inputGroupVariants = cva(
-  'group/input-group relative flex w-full min-w-0 items-center gap-1 bg-secondary shadow-field transition-colors duration-150 ease-[cubic-bezier(.2,0,0,1)] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring has-[[data-slot=input-group-control][aria-invalid=true]]:shadow-[var(--well-shadow),inset_0_0_0_1.5px_var(--destructive)] motion-reduce:transition-none',
+  'group/input-group relative flex w-full min-w-0 items-center gap-1 bg-secondary shadow-field transition-colors duration-150 ease-[cubic-bezier(.2,0,0,1)] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring has-[[data-slot=input-group-control][aria-invalid=true]]:shadow-[var(--well-shadow),inset_0_0_0_1.5px_var(--destructive)] data-[drag=true]:bg-primary-soft data-[drag=true]:shadow-[var(--well-shadow),inset_0_0_0_1.5px_var(--primary-ink)] motion-reduce:transition-none',
   {
     variants: {
       size: {
