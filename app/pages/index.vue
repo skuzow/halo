@@ -1,13 +1,11 @@
 <script lang="ts" setup>
 import { Pause, Play } from '@lucide/vue';
-import { usePreferredReducedMotion } from '@vueuse/core';
 import { LANDING_HAZE } from '~/landing-haze';
 
 definePageMeta({ layout: 'landing' });
 
-const hazeSupported = ref(false);
+const hazeCanAnimate = ref(false);
 const hazePaused = ref(false);
-const motion = usePreferredReducedMotion();
 </script>
 
 <template>
@@ -17,7 +15,7 @@ const motion = usePreferredReducedMotion();
     <HeroHaze
       :config="LANDING_HAZE"
       :paused="hazePaused"
-      @support="hazeSupported = $event"
+      @can-animate="hazeCanAnimate = $event"
     />
     <div
       aria-hidden="true"
@@ -38,7 +36,7 @@ const motion = usePreferredReducedMotion();
       <CreateForm />
     </main>
     <UiButton
-      v-if="hazeSupported && motion === 'no-preference'"
+      v-if="hazeCanAnimate"
       variant="ghost"
       size="icon-sm"
       class="absolute right-4 bottom-4"

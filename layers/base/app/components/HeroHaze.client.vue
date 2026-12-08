@@ -4,19 +4,17 @@ const { config, paused = false } = defineProps<{
   paused?: boolean;
 }>();
 
-const emit = defineEmits<{ support: [supported: boolean] }>();
+const emit = defineEmits<{ canAnimate: [canAnimate: boolean] }>();
 
 const canvas = useTemplateRef<HTMLCanvasElement>('canvas');
 
-const { supported, drawing } = useHaze(
+const { supported, drawing, canAnimate } = useHaze(
   canvas,
   () => config,
   () => paused
 );
 
-watch(supported, (isSupported) => {
-  if (isSupported !== undefined) emit('support', isSupported);
-});
+watch(canAnimate, (isAnimatable) => emit('canAnimate', isAnimatable));
 </script>
 
 <template>

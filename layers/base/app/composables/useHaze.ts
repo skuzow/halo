@@ -82,13 +82,16 @@ export const useHaze = (
     cancelAnimationFrame(frame);
   };
 
+  const canAnimate = computed(
+    () => supported.value === true && motion.value === 'no-preference'
+  );
+
   const animating = computed(
     () =>
-      supported.value === true &&
+      canAnimate.value &&
       onScreen.value &&
       !toValue(paused) &&
-      tabVisibility.value === 'visible' &&
-      motion.value === 'no-preference'
+      tabVisibility.value === 'visible'
   );
 
   watch(animating, (isAnimating) => (isAnimating ? startLoop() : stopLoop()));
@@ -137,5 +140,5 @@ export const useHaze = (
     renderer = null;
   });
 
-  return { supported, drawing };
+  return { supported, drawing, canAnimate };
 };
