@@ -83,6 +83,12 @@
     "hero": "Perdida, pero bien enmarcada",
     "lede": "Esta página no existe. Aquí tienes un mockup de ella.",
     "stage": "Un mockup de {address}: 404, página no encontrada",
-    "toolbar": "Exportar"
+    "toolbar": "Exportar",
+    "download": "Descargar PNG",
+    "status": {
+      "rendering": "Renderizando…",
+      "saved": "Se guardó {file}.",
+      "failed": "No se pudo guardar la imagen. Inténtalo de nuevo."
+    }
   }
 }

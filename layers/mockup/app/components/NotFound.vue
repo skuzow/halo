@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowRight } from '@lucide/vue';
+import { ArrowRight, Download } from '@lucide/vue';
 import type { MockupPainting } from '#layers/mockup/app/utils/paintMockup';
 import type { Palette } from '#layers/mockup/shared/domain/palette';
 import { drawNotFoundShot } from '#layers/mockup/app/utils/drawNotFoundShot';
@@ -7,6 +7,7 @@ import {
   paintMockup,
   stopPainting
 } from '#layers/mockup/app/utils/paintMockup';
+import { saveMockupPng } from '#layers/mockup/app/utils/saveMockupPng';
 import { CANVAS_SIZES, defaultLook } from '#layers/mockup/shared/domain/look';
 
 const BLUES: Palette = ['#0a0d1a', '#2b3a7a', '#4c62c4', '#1a2350'];
@@ -14,6 +15,8 @@ const BLUES: Palette = ['#0a0d1a', '#2b3a7a', '#4c62c4', '#1a2350'];
 const ACCENT = BLUES.indexOf('#4c62c4');
 
 const EXPORT_SCALE = 2;
+
+const FILENAME = 'halo-404.png';
 
 const { t } = useI18n();
 
@@ -33,6 +36,24 @@ const stage = useTemplateRef<HTMLCanvasElement>('stage');
 
 let shown: ImageBitmap | undefined;
 
+let painting: MockupPainting | undefined;
+
+type DownloadState = 'idle' | 'rendering' | 'saved' | 'failed';
+
+const downloadState = ref<DownloadState>('idle');
+
+const painted = ref(false);
+
+const canDownload = computed(
+  () => painted.value && downloadState.value !== 'rendering'
+);
+
+const status = computed(() =>
+  downloadState.value === 'idle'
+    ? ''
+    : t(`notFound.status.${downloadState.value}`, { file: FILENAME })
+);
+
 onMounted(async () => {
   const image = await drawNotFoundShot();
 
@@ -42,13 +63,26 @@ onMounted(async () => {
   }
 
   shown = image;
-  const painting: MockupPainting = {
+  painting = {
     look: { ...defaultLook(ACCENT), address },
     shot: { image, width: image.width, height: image.height, palette: BLUES },
     ...pixels
   };
-  void paintMockup(stage.value, painting);
+  await paintMockup(stage.value, painting);
+  painted.value = true;
 });
+
+const download = async () => {
+  if (!painting || !canDownload.value) return;
+
+  downloadState.value = 'rendering';
+  try {
+    await saveMockupPng(painting, FILENAME);
+    downloadState.value = 'saved';
+  } catch {
+    downloadState.value = 'failed';
+  }
+};
 
 onBeforeUnmount(() => {
   if (stage.value) stopPainting(stage.value);
@@ -86,6 +120,10 @@ onBeforeUnmount(() => {
       >
         {{ pixels.width }} × {{ pixels.height }}
       </span>
+      <UiButton size="sm" :disabled="!canDownload" @click="download">
+        <Download />
+        {{ t('notFound.download') }}
+      </UiButton>
       <UiButton as-child variant="ghost" size="sm">
         <NuxtLinkLocale to="/">
           {{ t('site.open') }}
@@ -93,5 +131,11 @@ onBeforeUnmount(() => {
         </NuxtLinkLocale>
       </UiButton>
     </div>
+    <p
+      role="status"
+      class="text-muted-foreground -mt-3 min-h-[22px] text-[13px]/5"
+    >
+      {{ status }}
+    </p>
   </section>
 </template>

@@ -83,6 +83,12 @@
     "hero": "Lost, but nicely framed",
     "lede": "This page doesn't exist. Here's a mockup of it anyway.",
     "stage": "A mockup of {address}: 404, page not found",
-    "toolbar": "Export"
+    "toolbar": "Export",
+    "download": "Download PNG",
+    "status": {
+      "rendering": "Rendering…",
+      "saved": "Saved {file}.",
+      "failed": "Couldn't save the image. Try again."
+    }
   }
 }

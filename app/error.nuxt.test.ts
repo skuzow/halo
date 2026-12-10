@@ -7,6 +7,7 @@ import {
   paintMockup,
   stopPainting
 } from '#layers/mockup/app/utils/paintMockup';
+import { saveMockupPng } from '#layers/mockup/app/utils/saveMockupPng';
 
 vi.mock(import('#layers/mockup/app/utils/drawNotFoundShot'), () => ({
   drawNotFoundShot: vi.fn()
@@ -18,6 +19,10 @@ vi.mock(import('#layers/mockup/app/utils/paintMockup'), () => ({
   stopPainting: vi.fn()
 }));
 
+vi.mock(import('#layers/mockup/app/utils/saveMockupPng'), () => ({
+  saveMockupPng: vi.fn()
+}));
+
 const DRAWN_SHOT_SIZE = { width: 1824, height: 892 };
 
 const drawnShot = () =>
@@ -25,6 +30,8 @@ const drawnShot = () =>
 
 beforeEach(() => {
   vi.mocked(drawNotFoundShot).mockImplementation(async () => drawnShot());
+  vi.mocked(paintMockup).mockResolvedValue();
+  vi.mocked(saveMockupPng).mockResolvedValue();
 });
 
 let mounted: Awaited<ReturnType<typeof mountSuspended>> | undefined;
@@ -42,6 +49,9 @@ const mountErrorPage = async (
 
   return mounted;
 };
+
+const downloadButton = (page: Awaited<ReturnType<typeof mountSuspended>>) =>
+  page.find('main [role="toolbar"] button');
 
 afterEach(() => {
   mounted?.unmount();
@@ -121,6 +131,107 @@ describe('error page', () => {
 
     expect(stopPainting).toHaveBeenCalledWith(stage);
     expect(image.close).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['/typo', 'localhost:3000/typo'],
+    ['/es/typo', 'localhost:3000/es/typo']
+  ])(
+    'downloads the Mockup of %s as halo-404.png at 2400 × 1260 with the stage Look',
+    async (route, address) => {
+      const page = await mountErrorPage(404, route);
+      await flushPromises();
+
+      await downloadButton(page).trigger('click');
+      await flushPromises();
+
+      expect(saveMockupPng).toHaveBeenCalledOnce();
+      expect(saveMockupPng).toHaveBeenCalledWith(
+        {
+          look: expect.objectContaining({
+            canvas: 'og',
+            style: 'glow',
+            frame: 'dark',
+            address
+          }),
+          shot: expect.objectContaining({
+            palette: ['#0a0d1a', '#2b3a7a', '#4c62c4', '#1a2350']
+          }),
+          width: 2400,
+          height: 1260
+        },
+        'halo-404.png'
+      );
+    }
+  );
+
+  it.each([
+    ['/typo', 'Rendering…', 'Saved halo-404.png.'],
+    ['/es/typo', 'Renderizando…', 'Se guardó halo-404.png.']
+  ])(
+    'says the download at %s is %s and then %s once it saves',
+    async (route, rendering, saved) => {
+      const save = Promise.withResolvers<undefined>();
+      vi.mocked(saveMockupPng).mockReturnValue(save.promise);
+      const page = await mountErrorPage(404, route);
+      await flushPromises();
+
+      await downloadButton(page).trigger('click');
+
+      expect(page.find('main [role="status"]').text()).toBe(rendering);
+
+      save.resolve(undefined);
+      await flushPromises();
+
+      expect(page.find('main [role="status"]').text()).toBe(saved);
+    }
+  );
+
+  it.each([
+    ['/typo', "Couldn't save the image. Try again."],
+    ['/es/typo', 'No se pudo guardar la imagen. Inténtalo de nuevo.']
+  ])(
+    'says the download at %s failed with %s when the save rejects',
+    async (route, failed) => {
+      vi.mocked(saveMockupPng).mockRejectedValue(new Error('Quota exceeded'));
+      const page = await mountErrorPage(404, route);
+      await flushPromises();
+
+      await downloadButton(page).trigger('click');
+      await flushPromises();
+
+      expect(page.find('main [role="status"]').text()).toBe(failed);
+    }
+  );
+
+  it('keeps Download PNG disabled until the stage has painted', async () => {
+    const painted = Promise.withResolvers<undefined>();
+    vi.mocked(paintMockup).mockReturnValue(painted.promise);
+    const page = await mountErrorPage(404, '/typo');
+    await flushPromises();
+
+    expect(downloadButton(page).attributes('disabled')).toBeDefined();
+
+    painted.resolve(undefined);
+    await flushPromises();
+
+    expect(downloadButton(page).attributes('disabled')).toBeUndefined();
+  });
+
+  it('disables Download PNG while a download is in progress', async () => {
+    const save = Promise.withResolvers<undefined>();
+    vi.mocked(saveMockupPng).mockReturnValue(save.promise);
+    const page = await mountErrorPage(404, '/typo');
+    await flushPromises();
+
+    await downloadButton(page).trigger('click');
+
+    expect(downloadButton(page).attributes('disabled')).toBeDefined();
+
+    save.resolve(undefined);
+    await flushPromises();
+
+    expect(downloadButton(page).attributes('disabled')).toBeUndefined();
   });
 
   it.each([
