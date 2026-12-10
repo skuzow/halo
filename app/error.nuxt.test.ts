@@ -140,30 +140,58 @@ describe('error page', () => {
     }
   );
 
-  it.each([500, 403])(
-    'shows the generic variant with the %i status and hides the error message',
-    async (status) => {
+  it.each([
+    [
+      500,
+      '/',
+      'Something went wrong',
+      'An unexpected error occurred. Please try again later.',
+      'Back home',
+      '/'
+    ],
+    [
+      403,
+      '/',
+      'Something went wrong',
+      'An unexpected error occurred. Please try again later.',
+      'Back home',
+      '/'
+    ],
+    [
+      500,
+      '/es',
+      'Algo salió mal',
+      'Ha ocurrido un error inesperado. Inténtalo de nuevo más tarde.',
+      'Volver al inicio',
+      '/es'
+    ],
+    [
+      403,
+      '/es/private',
+      'Algo salió mal',
+      'Ha ocurrido un error inesperado. Inténtalo de nuevo más tarde.',
+      'Volver al inicio',
+      '/es'
+    ]
+  ])(
+    'shows the generic page of a %i at %s with its status, hero, lede and one way home, hiding the error message',
+    async (status, route, hero, lede, home, homeHref) => {
       const page = await mountErrorPage(
         status,
-        '/',
+        route,
         'Cannot read db of undefined'
       );
+      const main = page.find('main');
 
-      expect(page.find('main').text()).toContain(String(status));
-      expect(page.find('h1').text()).toBe('Something went wrong');
-      expect(page.find('main').text()).toContain(
-        'An unexpected error occurred. Please try again later.'
-      );
+      expect(main.text()).toContain(String(status));
+      expect(page.find('h1').text()).toBe(hero);
+      expect(main.text()).toContain(lede);
+      expect(main.findAll('a')).toHaveLength(1);
+      expect(main.find('a').text()).toBe(home);
+      expect(main.find('a').attributes('href')).toBe(homeHref);
       expect(page.text()).not.toContain('Cannot read db of undefined');
     }
   );
-
-  it('shows the Spanish generic variant at a Spanish path', async () => {
-    const page = await mountErrorPage(500, '/es');
-
-    expect(page.find('h1').text()).toBe('Algo salió mal');
-    expect(page.find('main a').attributes('href')).toBe('/es');
-  });
 
   it.each([
     ['/typo', 'Open Halo', '/'],
