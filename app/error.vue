@@ -17,7 +17,9 @@ useSeoMeta({
 <template>
   <NuxtRouteAnnouncer />
   <NuxtLayout name="default">
+    <GenericError v-if="variant === 'generic'" :status="error.status" />
     <section
+      v-else
       class="site-container flex flex-col items-center gap-6 py-24 text-center"
     >
       <p class="text-faint font-mono text-xs/4 font-medium tracking-[.06em]">
