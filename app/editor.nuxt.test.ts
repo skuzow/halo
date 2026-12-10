@@ -1,0 +1,1136 @@
+import { mountSuspended } from '@nuxt/test-utils/runtime';
+import { DOMWrapper, flushPromises } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import App from './app.vue';
+import {
+  createForm,
+  dispatchTransfer,
+  fileTransfer,
+  formStatus,
+  imageFile,
+  uploadFile
+} from './testing/createForm';
+import type { ShotReading } from '#layers/mockup/app/utils/readShot';
+import { readShot } from '#layers/mockup/app/utils/readShot';
+import {
+  paintMockup,
+  paintStyleThumbnail,
+  stopPainting
+} from '#layers/mockup/app/utils/paintMockup';
+import type { Theme } from '#layers/mockup/shared/domain/accentTint';
+import { accentTint } from '#layers/mockup/shared/domain/accentTint';
+
+vi.mock(import('#layers/mockup/app/utils/readShot'), () => ({
+  readShot: vi.fn()
+}));
+
+vi.mock(import('#layers/mockup/app/utils/paintMockup'), () => ({
+  paintMockup: vi.fn(),
+  paintStyleThumbnail: vi.fn(),
+  stopPainting: vi.fn()
+}));
+
+const PALETTE = ['#0a0a0b', '#2a7d94', '#45d1f2', '#13404f'];
+
+const GREY_PALETTE = ['#101010', '#808080', '#a0a0a0', '#f0f0f0'];
+
+const SHOT_SIZE = { width: 1440, height: 900 };
+
+const STAGE_SIZE = { width: 600, height: 315 };
+
+const decodedImage = () => ({ close: vi.fn() }) as unknown as ImageBitmap;
+
+const shotReading = (palette = PALETTE): ShotReading => ({
+  kind: 'shot',
+  image: decodedImage(),
+  ...SHOT_SIZE,
+  palette
+});
+
+const readsAs = (reading: ShotReading) => {
+  vi.mocked(readShot).mockResolvedValue(reading);
+};
+
+const readsLater = () => {
+  let finish: (reading: ShotReading) => void = () => {};
+  vi.mocked(readShot).mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    })
+  );
+
+  return async (reading: ShotReading) => {
+    finish(reading);
+    await flushPromises();
+  };
+};
+
+let mounted: Awaited<ReturnType<typeof mountSuspended>> | undefined;
+
+const mountApp = async (route = '/') => {
+  mounted = await mountSuspended(App, { route, attachTo: document.body });
+
+  return mounted;
+};
+
+const currentPath = () => useRouter().currentRoute.value.path;
+
+const reachPath = (path: string) =>
+  vi.waitFor(() => expect(currentPath()).toBe(path));
+
+const openEditor = async (route = '/', file = imageFile()) => {
+  await mountApp(route);
+  await uploadFile(file, route === '/es' ? 'Crear un mockup' : undefined);
+  await reachPath(route === '/' ? '/editor' : `${route}/editor`);
+  await flushPromises();
+};
+
+const header = () => new DOMWrapper(document.querySelector('header'));
+
+const stageImage = () =>
+  new DOMWrapper(document.querySelector('svg[role="img"]'));
+
+const stage = () =>
+  new DOMWrapper(stageImage().element.parentElement!.querySelector('canvas'));
+
+const inspector = (label = 'Mockup options') =>
+  new DOMWrapper(document.querySelector(`aside[aria-label="${label}"]`));
+
+const group = (label: string, inspectorLabel?: string) =>
+  inspector(inspectorLabel)
+    .findAll('[role="group"], fieldset')
+    .find(
+      (choices) =>
+        (choices.attributes('aria-label') ?? choices.find('legend').text()) ===
+        label
+    ) ?? inspector(inspectorLabel).find(`[aria-label="${label}"]`);
+
+const choose = async (
+  groupLabel: string,
+  choice: string,
+  inspectorLabel?: string
+) => {
+  const item = group(groupLabel, inspectorLabel)
+    .findAll('button')
+    .find((button) => button.text() === choice);
+  await item!.trigger('click');
+  await flushPromises();
+};
+
+const slider = (label: string) =>
+  inspector().find(`[role="slider"][aria-label="${label}"]`);
+
+const addressField = (label = 'Address bar') => {
+  const id = [...document.querySelectorAll('aside label')]
+    .find((element) => element.textContent?.trim() === label)
+    ?.getAttribute('for');
+
+  return inspector().find<HTMLInputElement>(`input[id="${id}"]`);
+};
+
+const press = async (label: string, key: string) => {
+  await slider(label).trigger('keydown', { key });
+  await flushPromises();
+};
+
+const lastPainting = () => vi.mocked(paintMockup).mock.lastCall?.[1];
+
+const swatches = (groupLabel = 'Palette', inspectorLabel?: string) =>
+  group(groupLabel, inspectorLabel).findAll('button');
+
+const pressedSwatches = () =>
+  swatches()
+    .filter((swatch) => swatch.attributes('aria-pressed') === 'true')
+    .map((swatch) => swatch.attributes('aria-label'));
+
+const TINT_VARIABLES = [
+  '--primary',
+  '--primary-hi',
+  '--primary-lo',
+  '--primary-foreground',
+  '--primary-ink',
+  '--primary-soft',
+  '--ring'
+];
+
+const HALO_TINT = Object.fromEntries(
+  TINT_VARIABLES.map((variable) => [variable, ''])
+);
+
+const controlsTint = () => {
+  const style = (inspector().element as HTMLElement).closest<HTMLElement>(
+    '[style]'
+  )?.style;
+
+  return Object.fromEntries(
+    TINT_VARIABLES.map((variable) => [
+      variable,
+      style?.getPropertyValue(variable) ?? ''
+    ])
+  );
+};
+
+const tintVariables = (accent: string, theme: Theme) => {
+  const tint = accentTint(accent, theme)!;
+
+  return {
+    '--primary': tint.fill,
+    '--primary-hi': tint.highlight,
+    '--primary-lo': tint.lowlight,
+    '--primary-foreground': tint.foreground,
+    '--primary-ink': tint.ink,
+    '--primary-soft': tint.soft,
+    '--ring': tint.ink
+  };
+};
+
+const headerButton = (label: string) =>
+  header().find<HTMLButtonElement>(`button[aria-label="${label}"]`);
+
+const click = async (label: string) => {
+  await headerButton(label).trigger('click');
+  await flushPromises();
+};
+
+const shortcut = async (
+  modifier: 'metaKey' | 'ctrlKey',
+  { shiftKey = false, target = document.body as Element } = {}
+) => {
+  target.dispatchEvent(
+    new KeyboardEvent('keydown', {
+      key: shiftKey ? 'Z' : 'z',
+      [modifier]: true,
+      shiftKey,
+      bubbles: true,
+      cancelable: true
+    })
+  );
+  await flushPromises();
+};
+
+const tooltip = async (label: string) => {
+  (headerButton(label).element as HTMLElement).focus();
+  await headerButton(label).trigger('focus');
+  await flushPromises();
+
+  return [...document.querySelectorAll('[role="tooltip"]')]
+    .map((tip) => tip.textContent?.trim())
+    .at(-1);
+};
+
+const toolbar = (label = 'Screenshot') =>
+  new DOMWrapper(
+    document.querySelector(`section [role="toolbar"][aria-label="${label}"]`)
+  );
+
+const replacePicker = (label?: string) =>
+  toolbar(label).find<HTMLInputElement>('input[type="file"]');
+
+const replaceImage = async (file: File, label?: string) => {
+  const input = replacePicker(label);
+  Object.defineProperty(input.element, 'files', {
+    configurable: true,
+    value: [file]
+  });
+  await input.trigger('change');
+  await flushPromises();
+};
+
+const replaceStatus = () =>
+  new DOMWrapper(document.querySelector('section output'));
+
+const pickSwatch = async (hex: string) => {
+  await swatches()
+    .find((swatch) => swatch.attributes('aria-label') === hex)!
+    .trigger('click');
+  await flushPromises();
+};
+
+beforeEach(() => {
+  readsAs(shotReading());
+  vi.spyOn(
+    HTMLCanvasElement.prototype,
+    'getBoundingClientRect'
+  ).mockReturnValue(DOMRect.fromRect(STAGE_SIZE));
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  vi.clearAllMocks();
+  useColorMode().preference = 'system';
+  localStorage.clear();
+  mounted?.unmount();
+  mounted = undefined;
+  document.body.innerHTML = '';
+});
+
+describe('editor', () => {
+  it('opens an uploaded screenshot in the editor', async () => {
+    const file = imageFile({ type: 'image/webp' });
+
+    await openEditor('/', file);
+
+    expect(readShot).toHaveBeenCalledExactlyOnceWith(file);
+  });
+
+  it.each(['paste', 'drop'])(
+    'opens a screenshot taken by %s in the editor',
+    async (type) => {
+      await mountApp();
+      const file = imageFile({ type: 'image/jpeg' });
+
+      dispatchTransfer(document.body, type, fileTransfer([file]));
+
+      await reachPath('/editor');
+      expect(readShot).toHaveBeenCalledExactlyOnceWith(file);
+    }
+  );
+
+  it.each([
+    ['a typed web address', 'vuejs.org'],
+    ['a Sample', null]
+  ])('keeps the editor closed for %s', async (_name, typed) => {
+    await mountApp();
+
+    if (typed) {
+      await createForm()
+        .find('input[aria-label="Website link or image"]')
+        .setValue(typed);
+    } else {
+      await createForm()
+        .findAll('button[type="button"]:not([aria-label])')[0]!
+        .trigger('click');
+    }
+    await createForm().trigger('submit');
+    await flushPromises();
+
+    expect(currentPath()).toBe('/');
+    expect(formStatus().text()).toBe(
+      "The editor isn't ready yet. Check back soon."
+    );
+    expect(readShot).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['/editor', '/'],
+    ['/es/editor', '/es']
+  ])('sends a visit to %s with no Source back to %s', async (route, home) => {
+    await mountApp(route);
+
+    await reachPath(home);
+    expect(readShot).not.toHaveBeenCalled();
+  });
+
+  it('returns to Create when the screenshot cannot be read', async () => {
+    readsAs({ kind: 'unreadable' });
+
+    await mountApp();
+    await uploadFile(imageFile());
+
+    await vi.waitFor(() =>
+      expect(formStatus().text()).toBe(
+        "Couldn't read that image. Try another screenshot."
+      )
+    );
+    expect(currentPath()).toBe('/');
+    expect(formStatus().classes()).toContain('text-destructive');
+    expect(paintMockup).not.toHaveBeenCalled();
+  });
+
+  it('ignores an upload that turns out unreadable after the editor closed', async () => {
+    const finishReading = readsLater();
+    await openEditor();
+    await useRouter().push('/');
+    await reachPath('/');
+
+    await finishReading({ kind: 'unreadable' });
+    mounted?.unmount();
+    await mountApp();
+
+    expect(currentPath()).toBe('/');
+    expect(formStatus().text()).toBe('');
+  });
+
+  it('drops the unreadable refusal when the way back to Create is cut short', async () => {
+    const finishReading = readsLater();
+    await openEditor();
+    const removeGuard = useRouter().beforeEach((to) => to.path !== '/');
+
+    await finishReading({ kind: 'unreadable' });
+    removeGuard();
+    await useRouter().push('/');
+    await reachPath('/');
+
+    expect(formStatus().text()).toBe('');
+  });
+
+  it('drops an upload whose way to the editor was cut short', async () => {
+    await mountApp();
+    const removeGuard = useRouter().beforeEach((to) => to.path !== '/editor');
+    await uploadFile(imageFile());
+    removeGuard();
+
+    await useRouter().push('/editor');
+    await flushPromises();
+
+    expect(currentPath()).toBe('/');
+    expect(readShot).not.toHaveBeenCalled();
+  });
+
+  it('shows the Palette is being read until the Shot is ready', async () => {
+    const finishReading = readsLater();
+
+    await openEditor();
+    const reading = document.querySelector('main')?.textContent;
+    await finishReading(shotReading());
+
+    expect(reading).toContain('Reading colours…');
+    expect(document.querySelector('main')?.textContent).not.toContain(
+      'Reading colours…'
+    );
+  });
+
+  it('asks the painter for the default Look at the stage size times the pixel ratio', async () => {
+    vi.stubGlobal('devicePixelRatio', 2);
+
+    await openEditor();
+
+    expect(lastPainting()).toEqual({
+      look: {
+        canvas: 'og',
+        style: 'glow',
+        accent: 2,
+        frame: 'dark',
+        address: '',
+        padding: 12,
+        radius: 12,
+        shadow: 'medium'
+      },
+      shot: expect.objectContaining({ ...SHOT_SIZE, palette: PALETTE }),
+      width: 1200,
+      height: 630
+    });
+    expect(vi.mocked(paintMockup).mock.lastCall?.[0]).toBe(stage().element);
+  });
+
+  it('stops painting the stage once the editor closes', async () => {
+    await openEditor();
+    const canvas = stage().element;
+
+    await useRouter().push('/');
+    await reachPath('/');
+
+    expect(stopPainting).toHaveBeenCalledWith(canvas);
+  });
+
+  it('leads a grey Shot with its second Swatch', async () => {
+    readsAs(shotReading(GREY_PALETTE));
+
+    await openEditor();
+
+    expect(lastPainting()?.look.accent).toBe(1);
+    expect(lastPainting()?.shot.palette).toEqual(GREY_PALETTE);
+  });
+
+  it('announces the stage as an image of a Mockup of the Shot', async () => {
+    await openEditor();
+
+    expect(stageImage().attributes('aria-label')).toBe('Mockup of landing.png');
+  });
+
+  it('heads the editor with the way back, the logo, the Shot and the Canvas', async () => {
+    await openEditor();
+
+    expect(
+      header().find('a[aria-label="Back to Create"]').attributes('href')
+    ).toBe('/');
+    expect(header().find('a svg').exists()).toBe(true);
+    expect(header().text()).toContain('Halo');
+    expect(header().find('strong').text()).toBe('landing.png');
+    expect(header().text()).toContain('OG image · 1200 × 630');
+    expect(document.querySelector('footer')).toBeNull();
+  });
+
+  it('switches between the light and dark theme from the header', async () => {
+    useColorMode().preference = 'dark';
+    await openEditor();
+
+    await header()
+      .find('button[aria-label="Switch to light theme"]')
+      .trigger('click');
+    const afterLight = useColorMode().preference;
+    await header()
+      .find('button[aria-label="Switch to dark theme"]')
+      .trigger('click');
+
+    expect(afterLight).toBe('light');
+    expect(useColorMode().preference).toBe('dark');
+  });
+
+  it('speaks Spanish on /es', async () => {
+    await openEditor('/es');
+
+    expect(
+      header().find('a[aria-label="Volver a Crear"]').attributes('href')
+    ).toBe('/es');
+    expect(header().text()).toContain('Imagen OG · 1200 × 630');
+    expect(stageImage().attributes('aria-label')).toBe('Mockup de landing.png');
+  });
+
+  it('explains an unreadable screenshot in Spanish on /es', async () => {
+    readsAs({ kind: 'unreadable' });
+
+    await mountApp('/es');
+    await uploadFile(imageFile(), 'Crear un mockup');
+
+    await vi.waitFor(() =>
+      expect(formStatus('Crear un mockup').text()).toBe(
+        'No se pudo leer esa imagen. Prueba con otra captura.'
+      )
+    );
+    expect(currentPath()).toBe('/es');
+  });
+
+  it('releases the decoded Shot when the editor closes', async () => {
+    const reading = shotReading();
+    readsAs(reading);
+    await openEditor();
+
+    await useRouter().push('/');
+    await reachPath('/');
+
+    expect(reading.kind === 'shot' && reading.image.close).toHaveBeenCalled();
+  });
+
+  it('keeps the screenshot out of the URL, cookies and storage', async () => {
+    const cookies = document.cookie;
+
+    await openEditor();
+
+    expect(Object.keys(localStorage)).toEqual(
+      Object.keys(localStorage).filter((key) => key === 'nuxt-color-mode')
+    );
+    expect(Object.keys(sessionStorage)).toEqual(
+      Object.keys(sessionStorage).filter((key) => key === 'vue-router:scroll')
+    );
+    expect(document.cookie).toBe(cookies);
+    expect(useRouter().currentRoute.value.fullPath).toBe('/editor');
+  });
+
+  it.each([
+    [
+      'OG',
+      'og',
+      'OG image, 1200 × 630 px.',
+      'OG image · 1200 × 630',
+      '1200 / 630'
+    ],
+    [
+      '16:9',
+      '16:9',
+      'Widescreen, 1920 × 1080 px.',
+      'Widescreen · 1920 × 1080',
+      '1920 / 1080'
+    ],
+    [
+      '1:1',
+      '1:1',
+      'Square post, 1080 × 1080 px.',
+      'Square post · 1080 × 1080',
+      '1080 / 1080'
+    ],
+    [
+      '4:5',
+      '4:5',
+      'Portrait post, 1080 × 1350 px.',
+      'Portrait post · 1080 × 1350',
+      '1080 / 1350'
+    ]
+  ])(
+    'draws the %s Canvas when it is chosen',
+    async (choice, canvas, help, summary, ratio) => {
+      await openEditor();
+      await choose('Size', choice === '1:1' ? '4:5' : '1:1');
+
+      await choose('Size', choice);
+
+      expect(lastPainting()?.look.canvas).toBe(canvas);
+      expect(inspector().text()).toContain(help);
+      expect(header().text()).toContain(summary);
+      expect(stage().element.parentElement?.style.aspectRatio).toBe(ratio);
+    }
+  );
+
+  it.each([
+    ['Dark', 'dark'],
+    ['Light', 'light'],
+    ['Plain', 'plain']
+  ])('draws the %s Frame when it is chosen', async (choice, frame) => {
+    await openEditor();
+    await choose('Frame', choice === 'Light' ? 'Plain' : 'Light');
+
+    await choose('Frame', choice);
+
+    expect(lastPainting()?.look.frame).toBe(frame);
+    expect(
+      group('Frame')
+        .findAll('button')
+        .map((button) => button.text())
+    ).toEqual(['Dark', 'Light', 'Plain']);
+  });
+
+  it('draws the address typed in the Address bar field', async () => {
+    await openEditor();
+    const field = addressField();
+
+    expect(field.element.value).toBe('');
+    expect(field.attributes('placeholder')).toBe('yoursite.com');
+    expect(lastPainting()?.look.address).toBe('');
+
+    await field.setValue('halo.skuz.dev');
+    await flushPromises();
+
+    expect(lastPainting()?.look.address).toBe('halo.skuz.dev');
+  });
+
+  it('runs the Corner radius slider from 0 to 24 and announces it in px', async () => {
+    await openEditor();
+
+    expect(slider('Corner radius').attributes()).toMatchObject({
+      'aria-valuemin': '0',
+      'aria-valuemax': '24',
+      'aria-valuenow': '12',
+      'aria-valuetext': '12px'
+    });
+
+    await press('Corner radius', 'ArrowRight');
+    expect(lastPainting()?.look.radius).toBe(13);
+    expect(slider('Corner radius').attributes('aria-valuetext')).toBe('13px');
+
+    await press('Corner radius', 'End');
+    expect(lastPainting()?.look.radius).toBe(24);
+
+    await press('Corner radius', 'Home');
+    expect(lastPainting()?.look.radius).toBe(0);
+    expect(slider('Corner radius').attributes('aria-valuetext')).toBe('0px');
+  });
+
+  it('speaks Spanish in the Frame section on /es', async () => {
+    await openEditor('/es');
+    const spanish = inspector('Opciones del mockup');
+
+    expect(spanish.text()).toContain('Marco');
+    expect(group('Marco', 'Opciones del mockup').text()).toBe(
+      'OscuroClaroSimple'
+    );
+    expect(
+      spanish
+        .find('[role="slider"][aria-label="Radio de las esquinas"]')
+        .attributes('aria-valuetext')
+    ).toBe('12 px');
+
+    const label = spanish
+      .findAll('label')
+      .find((element) => element.text() === 'Barra de direcciones');
+    expect(
+      spanish
+        .find(`input[id="${label?.attributes('for')}"]`)
+        .attributes('placeholder')
+    ).toBe('tusitio.com');
+  });
+
+  it('runs the Padding slider from 0 to 20 and announces it in %', async () => {
+    await openEditor();
+
+    expect(slider('Padding').attributes()).toMatchObject({
+      'aria-valuemin': '0',
+      'aria-valuemax': '20',
+      'aria-valuenow': '12',
+      'aria-valuetext': '12%'
+    });
+
+    await press('Padding', 'ArrowRight');
+    expect(lastPainting()?.look.padding).toBe(13);
+    expect(slider('Padding').attributes('aria-valuetext')).toBe('13%');
+
+    await press('Padding', 'End');
+    expect(lastPainting()?.look.padding).toBe(20);
+
+    await press('Padding', 'Home');
+    expect(lastPainting()?.look.padding).toBe(0);
+    expect(slider('Padding').attributes('aria-valuetext')).toBe('0%');
+  });
+
+  it.each([
+    ['None', 'none'],
+    ['Soft', 'soft'],
+    ['Medium', 'medium']
+  ])('draws the %s shadow when it is chosen', async (choice, shadow) => {
+    await openEditor();
+    await choose('Shadow', choice === 'Soft' ? 'None' : 'Soft');
+
+    await choose('Shadow', choice);
+
+    expect(lastPainting()?.look.shadow).toBe(shadow);
+    expect(
+      group('Shadow')
+        .findAll('button')
+        .map((button) => button.text())
+    ).toEqual(['None', 'Soft', 'Medium']);
+  });
+
+  it.each([
+    ['Glow', 'glow'],
+    ['Mesh', 'mesh'],
+    ['Blur', 'blur'],
+    ['Solid', 'solid'],
+    ['None', 'none']
+  ])('draws the %s Backdrop when it is chosen', async (choice, style) => {
+    await openEditor();
+    await choose('Background style', choice === 'Mesh' ? 'Solid' : 'Mesh');
+
+    await choose('Background style', choice);
+
+    expect(lastPainting()?.look.style).toBe(style);
+    expect(
+      group('Background style')
+        .findAll('button[aria-pressed="true"]')
+        .map((button) => button.text())
+    ).toEqual([choice]);
+  });
+
+  it('previews each Backdrop Style from the Palette', async () => {
+    await openEditor();
+
+    const previews = group('Background style')
+      .findAll('button')
+      .map((button) => {
+        const call = vi
+          .mocked(paintStyleThumbnail)
+          .mock.calls.findLast(
+            ([canvas]) => canvas === button.find('canvas').element
+          );
+
+        return [button.text(), call?.[1].look.style, call?.[1].shot.palette];
+      });
+
+    expect(previews).toEqual([
+      ['Glow', 'glow', PALETTE],
+      ['Mesh', 'mesh', PALETTE],
+      ['Blur', 'blur', PALETTE],
+      ['Solid', 'solid', PALETTE],
+      ['None', 'none', PALETTE]
+    ]);
+  });
+
+  it('labels the inspector, its sections and each group of choices', async () => {
+    await openEditor();
+
+    const sections = inspector()
+      .findAll('section')
+      .filter(
+        (section) => section.findAll('[role="group"], [role="slider"]').length
+      )
+      .map((section) =>
+        document
+          .getElementById(section.attributes('aria-labelledby')!)
+          ?.textContent?.trim()
+      );
+
+    expect(sections).toEqual(['Canvas', 'Background', 'Frame', 'Layout']);
+    expect(group('Size').exists()).toBe(true);
+    expect(group('Frame').exists()).toBe(true);
+    expect(slider('Padding').exists()).toBe(true);
+    expect(group('Shadow').exists()).toBe(true);
+  });
+
+  it('moves between choices with the arrow keys', async () => {
+    await openEditor();
+    const [og, wide] = group('Size').findAll('button');
+
+    (og!.element as HTMLElement).focus();
+    await og!.trigger('keydown', { key: 'ArrowRight' });
+
+    expect(document.activeElement).toBe(wide!.element);
+  });
+
+  it('speaks Spanish in the inspector on /es', async () => {
+    await openEditor('/es');
+
+    await choose('Tamaño', '1:1', 'Opciones del mockup');
+
+    expect(inspector('Opciones del mockup').text()).toContain(
+      'Post cuadrado, 1080 × 1080 px.'
+    );
+    expect(
+      inspector('Opciones del mockup')
+        .find('[role="slider"][aria-label="Margen"]')
+        .attributes('aria-valuetext')
+    ).toBe('12 %');
+    expect(
+      inspector('Opciones del mockup')
+        .find('[role="group"][aria-label="Sombra"]')
+        .text()
+    ).toBe('NingunaSuaveMedia');
+    expect(inspector('Opciones del mockup').text()).toContain('Lienzo');
+    expect(inspector('Opciones del mockup').text()).toContain('Diseño');
+    expect(
+      inspector('Opciones del mockup')
+        .find('[role="group"][aria-label="Estilo del fondo"]')
+        .text()
+    ).toBe('Brillo Malla Desenfoque Sólido Ninguno');
+  });
+
+  it('shows the four Swatches darkest first, named by hex, with the default Accent pressed', async () => {
+    await openEditor();
+
+    expect(swatches().map((swatch) => swatch.attributes('aria-label'))).toEqual(
+      ['#0A0A0B', '#2A7D94', '#45D1F2', '#13404F']
+    );
+    expect(pressedSwatches()).toEqual(['#45D1F2']);
+  });
+
+  it('leads the Backdrop with the Swatch picked as the Accent', async () => {
+    await openEditor();
+
+    await pickSwatch('#13404F');
+
+    expect(lastPainting()?.look.accent).toBe(3);
+    expect(pressedSwatches()).toEqual(['#13404F']);
+  });
+
+  it('tints the controls with the Accent and retints them when the theme changes', async () => {
+    useColorMode().preference = 'dark';
+    await openEditor();
+    const darkTint = controlsTint();
+
+    await pickSwatch('#2A7D94');
+    const pickedTint = controlsTint();
+    await header()
+      .find('button[aria-label="Switch to light theme"]')
+      .trigger('click');
+    await flushPromises();
+
+    expect(darkTint).toEqual(tintVariables('#45d1f2', 'dark'));
+    expect(pickedTint).toEqual(tintVariables('#2a7d94', 'dark'));
+    expect(controlsTint()).toEqual(tintVariables('#2a7d94', 'light'));
+  });
+
+  it('keeps Halo’s own tint on the controls for a grey Shot', async () => {
+    readsAs(shotReading(GREY_PALETTE));
+
+    await openEditor();
+
+    expect(pressedSwatches()).toEqual(['#808080']);
+    expect(controlsTint()).toEqual(HALO_TINT);
+  });
+
+  it('names the Swatch row in Spanish on /es', async () => {
+    await openEditor('/es');
+
+    expect(swatches('Paleta', 'Opciones del mockup')).toHaveLength(4);
+  });
+
+  it('undoes and redoes a change to the Look with the header buttons', async () => {
+    await openEditor();
+    await press('Padding', 'ArrowRight');
+
+    await click('Undo');
+    const undone = lastPainting()?.look.padding;
+    await click('Redo');
+
+    expect(undone).toBe(12);
+    expect(lastPainting()?.look.padding).toBe(13);
+  });
+
+  it('disables Undo and Redo when there is nothing to undo or redo', async () => {
+    await openEditor();
+    const disabled = () => [
+      headerButton('Undo').element.disabled,
+      headerButton('Redo').element.disabled
+    ];
+    const opened = disabled();
+
+    await choose('Frame', 'Light');
+    const changed = disabled();
+    await click('Undo');
+
+    expect(opened).toEqual([true, true]);
+    expect(changed).toEqual([false, true]);
+    expect(disabled()).toEqual([true, false]);
+  });
+
+  it('clears the steps to redo when the Look changes after an undo', async () => {
+    await openEditor();
+    await choose('Frame', 'Light');
+    await click('Undo');
+
+    await choose('Shadow', 'Soft');
+
+    expect(headerButton('Redo').element.disabled).toBe(true);
+    expect(lastPainting()?.look).toMatchObject({
+      frame: 'dark',
+      shadow: 'soft'
+    });
+  });
+
+  it.each([
+    ['⌘Z and ⇧⌘Z', 'metaKey'],
+    ['Ctrl Z and Ctrl ⇧ Z', 'ctrlKey']
+  ] as const)('undoes and redoes with %s', async (_name, modifier) => {
+    await openEditor();
+    await choose('Size', '1:1');
+
+    await shortcut(modifier);
+    const undone = lastPainting()?.look.canvas;
+    await shortcut(modifier, { shiftKey: true });
+
+    expect(undone).toBe('og');
+    expect(lastPainting()?.look.canvas).toBe('1:1');
+  });
+
+  it('leaves ⌘Z and Ctrl Z to the Address bar field while it has focus', async () => {
+    await openEditor();
+    const field = addressField();
+    await field.setValue('halo.skuz.dev');
+    await flushPromises();
+    field.element.focus();
+
+    await shortcut('metaKey', { target: field.element });
+    await shortcut('ctrlKey', { target: field.element });
+
+    expect(lastPainting()?.look.address).toBe('halo.skuz.dev');
+    expect(headerButton('Undo').element.disabled).toBe(false);
+  });
+
+  it.each([
+    ['an Apple platform', 'MacIntel', 'Undo ⌘ Z', 'Redo ⇧ ⌘ Z'],
+    ['other platforms', 'Win32', 'Undo Ctrl Z', 'Redo Ctrl ⇧ Z']
+  ])(
+    'shows the shortcuts of %s in the tooltips',
+    async (_name, platform, undoTip, redoTip) => {
+      vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
+      await openEditor();
+      await choose('Frame', 'Light');
+      await choose('Shadow', 'Soft');
+      await click('Undo');
+
+      expect(await tooltip('Undo')).toBe(undoTip);
+      expect(await tooltip('Redo')).toBe(redoTip);
+    }
+  );
+
+  it.each([
+    ['Canvas', () => choose('Size', '4:5'), { canvas: '4:5' }],
+    ['Style', () => choose('Background style', 'Solid'), { style: 'solid' }],
+    ['Accent', () => pickSwatch('#13404F'), { accent: 3 }],
+    ['Frame', () => choose('Frame', 'Plain'), { frame: 'plain' }],
+    [
+      'address',
+      async () => {
+        await addressField().setValue('halo.skuz.dev');
+        await flushPromises();
+      },
+      { address: 'halo.skuz.dev' }
+    ],
+    ['corner radius', () => press('Corner radius', 'End'), { radius: 24 }],
+    ['padding', () => press('Padding', 'Home'), { padding: 0 }],
+    ['shadow', () => choose('Shadow', 'None'), { shadow: 'none' }]
+  ])('undoes and redoes a change to the %s', async (_name, act, changed) => {
+    await openEditor();
+    const opened = lastPainting()?.look;
+
+    await act();
+    await click('Undo');
+    const undone = lastPainting()?.look;
+    await click('Redo');
+
+    expect(undone).toEqual(opened);
+    expect(lastPainting()?.look).toEqual({ ...opened, ...changed });
+  });
+
+  it('undoes a burst of slider steps as one step', async () => {
+    await openEditor();
+    await press('Padding', 'ArrowRight');
+    await press('Padding', 'ArrowRight');
+    await press('Padding', 'ArrowRight');
+
+    await click('Undo');
+
+    expect(lastPainting()?.look.padding).toBe(12);
+    expect(headerButton('Undo').element.disabled).toBe(true);
+  });
+
+  it('names Undo and Redo in Spanish on /es', async () => {
+    await openEditor('/es');
+
+    expect(headerButton('Deshacer').exists()).toBe(true);
+    expect(headerButton('Rehacer').exists()).toBe(true);
+  });
+
+  it('names the Shot in a chip on the stage toolbar beside Replace image', async () => {
+    await openEditor();
+
+    expect(toolbar().text()).toContain('landing.png');
+    expect(toolbar().find('button').text()).toBe('Replace image');
+    expect(replacePicker().attributes('accept')).toBe(
+      'image/png,image/jpeg,image/webp'
+    );
+  });
+
+  it('redraws a replaced Shot with the Look kept and its own default Accent', async () => {
+    await openEditor();
+    await choose('Size', '1:1');
+    await choose('Background style', 'Mesh');
+    await pickSwatch('#13404F');
+    await choose('Frame', 'Light');
+    await addressField().setValue('halo.skuz.dev');
+    await press('Corner radius', 'End');
+    await press('Padding', 'Home');
+    await choose('Shadow', 'Soft');
+    const replacement = shotReading(GREY_PALETTE);
+    readsAs(replacement);
+
+    await replaceImage(imageFile({ type: 'image/webp', name: 'pricing.webp' }));
+
+    expect(lastPainting()).toMatchObject({
+      shot: replacement,
+      look: {
+        canvas: '1:1',
+        style: 'mesh',
+        accent: 1,
+        frame: 'light',
+        address: 'halo.skuz.dev',
+        padding: 0,
+        radius: 24,
+        shadow: 'soft'
+      }
+    });
+    expect(toolbar().text()).toContain('pricing.webp');
+    expect(header().text()).toContain('pricing.webp');
+    expect(stageImage().attributes('aria-label')).toBe(
+      'Mockup of pricing.webp'
+    );
+  });
+
+  it('clears Undo and Redo when the image is replaced', async () => {
+    await openEditor();
+    await choose('Frame', 'Light');
+    await choose('Shadow', 'Soft');
+    await click('Undo');
+
+    await replaceImage(imageFile({ type: 'image/jpeg', name: 'pricing.jpg' }));
+
+    expect(headerButton('Undo').element.disabled).toBe(true);
+    expect(headerButton('Redo').element.disabled).toBe(true);
+  });
+
+  it('closes the replaced Shot', async () => {
+    const opened = shotReading();
+    readsAs(opened);
+    await openEditor();
+    readsAs(shotReading());
+
+    await replaceImage(imageFile({ type: 'image/png', name: 'pricing.png' }));
+
+    expect(opened.kind === 'shot' && opened.image.close).toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'a wrong type',
+      () => imageFile({ type: 'image/gif', name: 'loop.gif' }),
+      "That file isn't a PNG, JPG or WebP. Try another screenshot."
+    ],
+    [
+      'a file over 10 MB',
+      () =>
+        new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'huge.png', {
+          type: 'image/png'
+        }),
+      'That image is over 10 MB. Try a smaller screenshot.'
+    ],
+    [
+      'an unreadable file',
+      () => {
+        readsAs({ kind: 'unreadable' });
+        return imageFile({ type: 'image/png', name: 'broken.png' });
+      },
+      "Couldn't read that image. Try another screenshot."
+    ]
+  ])(
+    'refuses %s with the message Create gives and keeps the Mockup',
+    async (_name, file, message) => {
+      await openEditor();
+      await choose('Frame', 'Light');
+      const kept = lastPainting();
+      const paintings = vi.mocked(paintMockup).mock.calls.length;
+
+      await replaceImage(file());
+
+      expect(replaceStatus().text()).toBe(message);
+      expect(vi.mocked(paintMockup).mock.calls).toHaveLength(paintings);
+      expect(kept?.shot.image.close).not.toHaveBeenCalled();
+      expect(toolbar().text()).toContain('landing.png');
+      expect(headerButton('Undo').element.disabled).toBe(false);
+    }
+  );
+
+  it('clears the refusal once a replace works', async () => {
+    await openEditor();
+    await replaceImage(imageFile({ type: 'image/gif', name: 'loop.gif' }));
+
+    await replaceImage(imageFile({ type: 'image/png', name: 'pricing.png' }));
+
+    expect(replaceStatus().text()).toBe('');
+  });
+
+  it('keeps the newer replace when an older one finishes after it', async () => {
+    await openEditor();
+    const older = shotReading(GREY_PALETTE);
+    const newer = shotReading();
+    const finishOlder = readsLater();
+    const finishNewer = readsLater();
+    await replaceImage(imageFile({ name: 'older.png' }));
+    await replaceImage(imageFile({ name: 'newer.png' }));
+
+    await finishNewer(newer);
+    await finishOlder(older);
+
+    expect(older.kind === 'shot' && older.image.close).toHaveBeenCalled();
+    expect(newer.kind === 'shot' && newer.image.close).not.toHaveBeenCalled();
+    expect(lastPainting()?.shot.image).toBe(
+      newer.kind === 'shot' && newer.image
+    );
+    expect(toolbar().text()).toContain('newer.png');
+  });
+
+  it('shows no refusal from an older replace that fails after a newer one worked', async () => {
+    await openEditor();
+    const finishOlder = readsLater();
+    const finishNewer = readsLater();
+    await replaceImage(imageFile({ name: 'older.png' }));
+    await replaceImage(imageFile({ name: 'newer.png' }));
+
+    await finishNewer(shotReading());
+    await finishOlder({ kind: 'unreadable' });
+
+    expect(replaceStatus().text()).toBe('');
+    expect(toolbar().text()).toContain('newer.png');
+  });
+
+  it('speaks Spanish on the stage toolbar on /es', async () => {
+    await openEditor('/es');
+
+    await replaceImage(
+      imageFile({ type: 'image/gif', name: 'loop.gif' }),
+      'Captura'
+    );
+
+    expect(toolbar('Captura').find('button').text()).toBe('Reemplazar imagen');
+    expect(replaceStatus().text()).toBe(
+      'Ese archivo no es PNG, JPG ni WebP. Prueba con otra captura.'
+    );
+  });
+});

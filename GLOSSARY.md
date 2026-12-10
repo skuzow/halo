@@ -33,12 +33,16 @@ The background painted behind the **Frame**, in one **Style**: Glow, Mesh, Blur,
 _Avoid_: background, wallpaper
 
 **Palette**:
-The colours read from the **Shot**. Each of them is a **Swatch**.
+The four colours read from the **Shot**, darkest first. Each of them is a **Swatch**.
 _Avoid_: colours, theme
 
 **Accent**:
 The **Swatch** the person picked. It tints the **Backdrop** and the editor's controls.
 _Avoid_: primary, brand colour
+
+**Look**:
+Every choice the person makes for a **Mockup** in the editor: **Canvas**, **Style**, **Accent**, **Frame**, the address bar's text, padding, corner radius and shadow. Undo and redo step through it.
+_Avoid_: settings, options, config
 
 **Canvas**:
 The **Mockup**'s size: OG, 16:9, 1:1 or 4:5.

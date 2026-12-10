@@ -1,0 +1,42 @@
+import { DOMWrapper, flushPromises } from '@vue/test-utils';
+
+export const createForm = (label = 'Create a mockup') =>
+  new DOMWrapper(document.querySelector(`main form[aria-label="${label}"]`));
+
+export const formStatus = (label?: string) => createForm(label).find('output');
+
+export const imageFile = ({
+  type = 'image/png',
+  name = 'landing.png',
+  size = 1024
+} = {}) => new File([new Uint8Array(size)], name, { type });
+
+export const uploadFile = async (file: File, formLabel?: string) => {
+  const input =
+    createForm(formLabel).find<HTMLInputElement>('input[type="file"]');
+  Object.defineProperty(input.element, 'files', {
+    configurable: true,
+    value: [file]
+  });
+  await input.trigger('change');
+  await flushPromises();
+};
+
+export const fileTransfer = (files: File[], text = '') => ({
+  files,
+  types: files.length ? ['Files'] : ['text/plain'],
+  getData: (format: string) => (format === 'text/plain' ? text : '')
+});
+
+export const dispatchTransfer = (
+  target: EventTarget,
+  type: string,
+  data: ReturnType<typeof fileTransfer>
+) => {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'clipboardData', { value: data });
+  Object.defineProperty(event, 'dataTransfer', { value: data });
+  target.dispatchEvent(event);
+
+  return event;
+};
