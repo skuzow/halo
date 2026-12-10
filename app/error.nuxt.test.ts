@@ -1,6 +1,31 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ErrorPage from './error.vue';
+import { drawNotFoundShot } from '#layers/mockup/app/utils/drawNotFoundShot';
+import {
+  paintMockup,
+  stopPainting
+} from '#layers/mockup/app/utils/paintMockup';
+
+vi.mock(import('#layers/mockup/app/utils/drawNotFoundShot'), () => ({
+  drawNotFoundShot: vi.fn()
+}));
+
+vi.mock(import('#layers/mockup/app/utils/paintMockup'), () => ({
+  paintMockup: vi.fn(),
+  paintStyleThumbnail: vi.fn(),
+  stopPainting: vi.fn()
+}));
+
+const DRAWN_SHOT_SIZE = { width: 1824, height: 892 };
+
+const drawnShot = () =>
+  ({ ...DRAWN_SHOT_SIZE, close: vi.fn() }) as unknown as ImageBitmap;
+
+beforeEach(() => {
+  vi.mocked(drawNotFoundShot).mockImplementation(async () => drawnShot());
+});
 
 let mounted: Awaited<ReturnType<typeof mountSuspended>> | undefined;
 
@@ -25,29 +50,95 @@ afterEach(() => {
 });
 
 describe('error page', () => {
-  it('shows the English not-found variant and links home at an unprefixed path', async () => {
+  it.each([
+    [
+      '/typo',
+      'Lost, but nicely framed',
+      "This page doesn't exist. Here's a mockup of it anyway.",
+      'A mockup of localhost:3000/typo: 404, page not found'
+    ],
+    [
+      '/es/typo',
+      'Perdida, pero bien enmarcada',
+      'Esta página no existe. Aquí tienes un mockup de ella.',
+      'Un mockup de localhost:3000/es/typo: 404, página no encontrada'
+    ]
+  ])(
+    'shows the missing page as a Mockup at %s',
+    async (route, hero, lede, stageLabel) => {
+      const page = await mountErrorPage(404, route);
+
+      expect(page.find('main h1').text()).toBe(hero);
+      expect(page.find('main').text()).toContain(lede);
+      expect(
+        page.find('main canvas[role="img"]').attributes('aria-label')
+      ).toBe(stageLabel);
+    }
+  );
+
+  it.each([
+    ['/typo?ref=mail#top', 'localhost:3000/typo'],
+    ['/es/typo?ref=mail#top', 'localhost:3000/es/typo']
+  ])(
+    'paints the Mockup of %s at the OG Canvas times 2 with the fixed Look',
+    async (route, address) => {
+      const page = await mountErrorPage(404, route);
+      await flushPromises();
+
+      expect(paintMockup).toHaveBeenLastCalledWith(
+        page.find('main canvas[role="img"]').element,
+        {
+          look: {
+            canvas: 'og',
+            style: 'glow',
+            accent: 2,
+            frame: 'dark',
+            address,
+            padding: 12,
+            radius: 12,
+            shadow: 'medium'
+          },
+          shot: expect.objectContaining({
+            ...DRAWN_SHOT_SIZE,
+            palette: ['#0a0d1a', '#2b3a7a', '#4c62c4', '#1a2350']
+          }),
+          width: 2400,
+          height: 1260
+        }
+      );
+    }
+  );
+
+  it('stops painting the stage and closes the drawn Shot once the page closes', async () => {
+    const image = drawnShot();
+    vi.mocked(drawNotFoundShot).mockResolvedValue(image);
     const page = await mountErrorPage(404, '/typo');
+    await flushPromises();
+    const stage = page.find('main canvas[role="img"]').element;
 
-    expect(page.find('main').text()).toContain('404');
-    expect(page.find('h1').text()).toBe('Page not found');
-    expect(page.find('main').text()).toContain(
-      "The page you're looking for doesn't exist."
-    );
-    expect(page.find('main a').text()).toBe('Back home');
-    expect(page.find('main a').attributes('href')).toBe('/');
+    page.unmount();
+    mounted = undefined;
+
+    expect(stopPainting).toHaveBeenCalledWith(stage);
+    expect(image.close).toHaveBeenCalled();
   });
 
-  it('shows the Spanish not-found variant and links to the Spanish home at a Spanish path', async () => {
-    const page = await mountErrorPage(404, '/es/typo');
+  it.each([
+    ['/typo', 'Open Halo', '/'],
+    ['/es/typo', 'Abrir Halo', '/es']
+  ])(
+    'offers %s in the Toolbar as %s to the home page at %s',
+    async (route, label, home) => {
+      const page = await mountErrorPage(404, route);
 
-    expect(page.find('main').text()).toContain('404');
-    expect(page.find('h1').text()).toBe('Página no encontrada');
-    expect(page.find('main').text()).toContain(
-      'La página que buscas no existe.'
-    );
-    expect(page.find('main a').text()).toBe('Volver al inicio');
-    expect(page.find('main a').attributes('href')).toBe('/es');
-  });
+      const toolbar = page.find('main [role="toolbar"]');
+      const openHalo = toolbar.find('a');
+
+      expect(toolbar.text()).toContain('2400 × 1260');
+      expect(openHalo.text()).toBe(label);
+      expect(openHalo.attributes('href')).toBe(home);
+    }
+  );
 
   it.each([500, 403])(
     'shows the generic variant with the %i status and hides the error message',

@@ -78,5 +78,11 @@
         "medium": "Media"
       }
     }
+  },
+  "notFound": {
+    "hero": "Perdida, pero bien enmarcada",
+    "lede": "Esta página no existe. Aquí tienes un mockup de ella.",
+    "stage": "Un mockup de {address}: 404, página no encontrada",
+    "toolbar": "Exportar"
   }
 }
