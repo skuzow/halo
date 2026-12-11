@@ -53,6 +53,9 @@ const mountErrorPage = async (
 const exportButton = (page: Awaited<ReturnType<typeof mountSuspended>>) =>
   page.find('main [role="toolbar"] button');
 
+const exportStatus = (page: Awaited<ReturnType<typeof mountSuspended>>) =>
+  page.find('main output[aria-live="polite"]');
+
 afterEach(() => {
   mounted?.unmount();
   mounted = undefined;
@@ -178,14 +181,12 @@ describe('error page', () => {
 
       await exportButton(page).trigger('click');
 
-      expect(page.find('main output[aria-live="polite"]').text()).toBe(
-        rendering
-      );
+      expect(exportStatus(page).text()).toBe(rendering);
 
       save.resolve(undefined);
       await flushPromises();
 
-      expect(page.find('main output[aria-live="polite"]').text()).toBe(saved);
+      expect(exportStatus(page).text()).toBe(saved);
     }
   );
 
@@ -202,7 +203,7 @@ describe('error page', () => {
       await exportButton(page).trigger('click');
       await flushPromises();
 
-      expect(page.find('main output[aria-live="polite"]').text()).toBe(failed);
+      expect(exportStatus(page).text()).toBe(failed);
     }
   );
 
