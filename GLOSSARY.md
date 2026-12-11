@@ -21,7 +21,7 @@ Halo's server opening a pasted web address and taking a screenshot of it, which 
 _Avoid_: scrape, fetch
 
 **Shot**:
-The screenshot shown inside the **Frame**, whether it was captured or uploaded.
+The screenshot shown inside the **Frame**, whether it was captured or uploaded. On the not-found page, Halo draws its own "404" page as the **Shot** of a **Mockup** of the missing address.
 _Avoid_: screenshot (for the one in the Mockup), preview
 
 **Frame**:

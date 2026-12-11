@@ -1,6 +1,38 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ErrorPage from './error.vue';
+import { drawNotFoundShot } from '#layers/mockup/app/utils/drawNotFoundShot';
+import {
+  paintMockup,
+  stopPainting
+} from '#layers/mockup/app/utils/paintMockup';
+import { exportMockupPng } from '#layers/mockup/app/utils/exportMockupPng';
+
+vi.mock(import('#layers/mockup/app/utils/drawNotFoundShot'), () => ({
+  drawNotFoundShot: vi.fn()
+}));
+
+vi.mock(import('#layers/mockup/app/utils/paintMockup'), () => ({
+  paintMockup: vi.fn(),
+  paintStyleThumbnail: vi.fn(),
+  stopPainting: vi.fn()
+}));
+
+vi.mock(import('#layers/mockup/app/utils/exportMockupPng'), () => ({
+  exportMockupPng: vi.fn()
+}));
+
+const DRAWN_SHOT_SIZE = { width: 1824, height: 892 };
+
+const drawnShot = () =>
+  ({ ...DRAWN_SHOT_SIZE, close: vi.fn() }) as unknown as ImageBitmap;
+
+beforeEach(() => {
+  vi.mocked(drawNotFoundShot).mockImplementation(async () => drawnShot());
+  vi.mocked(paintMockup).mockResolvedValue();
+  vi.mocked(exportMockupPng).mockResolvedValue();
+});
 
 let mounted: Awaited<ReturnType<typeof mountSuspended>> | undefined;
 
@@ -18,6 +50,12 @@ const mountErrorPage = async (
   return mounted;
 };
 
+const exportButton = (page: Awaited<ReturnType<typeof mountSuspended>>) =>
+  page.find('main [role="toolbar"] button');
+
+const exportStatus = (page: Awaited<ReturnType<typeof mountSuspended>>) =>
+  page.find('main output[aria-live="polite"]');
+
 afterEach(() => {
   mounted?.unmount();
   mounted = undefined;
@@ -25,54 +63,249 @@ afterEach(() => {
 });
 
 describe('error page', () => {
-  it('shows the English not-found variant and links home at an unprefixed path', async () => {
-    const page = await mountErrorPage(404, '/typo');
+  it.each([
+    [
+      '/typo',
+      'Lost, but nicely framed',
+      "This page doesn't exist. Here's a mockup of it anyway.",
+      'A mockup of localhost:3000/typo: 404, page not found'
+    ],
+    [
+      '/es/typo',
+      'Perdida, pero bien enmarcada',
+      'Esta página no existe. Aquí tienes un mockup de ella.',
+      'Un mockup de localhost:3000/es/typo: 404, página no encontrada'
+    ]
+  ])(
+    'shows the missing page as a Mockup at %s',
+    async (route, hero, lede, stageLabel) => {
+      const page = await mountErrorPage(404, route);
 
-    expect(page.find('main').text()).toContain('404');
-    expect(page.find('h1').text()).toBe('Page not found');
-    expect(page.find('main').text()).toContain(
-      "The page you're looking for doesn't exist."
-    );
-    expect(page.find('main a').text()).toBe('Back home');
-    expect(page.find('main a').attributes('href')).toBe('/');
-  });
-
-  it('shows the Spanish not-found variant and links to the Spanish home at a Spanish path', async () => {
-    const page = await mountErrorPage(404, '/es/typo');
-
-    expect(page.find('main').text()).toContain('404');
-    expect(page.find('h1').text()).toBe('Página no encontrada');
-    expect(page.find('main').text()).toContain(
-      'La página que buscas no existe.'
-    );
-    expect(page.find('main a').text()).toBe('Volver al inicio');
-    expect(page.find('main a').attributes('href')).toBe('/es');
-  });
-
-  it.each([500, 403])(
-    'shows the generic variant with the %i status and hides the error message',
-    async (status) => {
-      const page = await mountErrorPage(
-        status,
-        '/',
-        'Cannot read db of undefined'
+      expect(page.find('main h1').text()).toBe(hero);
+      expect(page.find('main').text()).toContain(lede);
+      expect(page.find('main svg[role="img"]').attributes('aria-label')).toBe(
+        stageLabel
       );
-
-      expect(page.find('main').text()).toContain(String(status));
-      expect(page.find('h1').text()).toBe('Something went wrong');
-      expect(page.find('main').text()).toContain(
-        'An unexpected error occurred. Please try again later.'
-      );
-      expect(page.text()).not.toContain('Cannot read db of undefined');
     }
   );
 
-  it('shows the Spanish generic variant at a Spanish path', async () => {
-    const page = await mountErrorPage(500, '/es');
+  it.each([
+    ['/typo?ref=mail#top', 'localhost:3000/typo'],
+    ['/es/typo?ref=mail#top', 'localhost:3000/es/typo']
+  ])(
+    'paints the Mockup of %s at the OG Canvas times 2 with the fixed Look',
+    async (route, address) => {
+      const page = await mountErrorPage(404, route);
+      await flushPromises();
 
-    expect(page.find('h1').text()).toBe('Algo salió mal');
-    expect(page.find('main a').attributes('href')).toBe('/es');
+      expect(paintMockup).toHaveBeenLastCalledWith(
+        page.find('main canvas').element,
+        {
+          look: {
+            canvas: 'og',
+            style: 'glow',
+            accent: 2,
+            frame: 'dark',
+            address,
+            padding: 12,
+            radius: 12,
+            shadow: 'medium'
+          },
+          shot: expect.objectContaining({
+            ...DRAWN_SHOT_SIZE,
+            palette: ['#0a0d1a', '#2b3a7a', '#4c62c4', '#1a2350']
+          }),
+          width: 2400,
+          height: 1260
+        }
+      );
+    }
+  );
+
+  it('stops painting the stage and closes the drawn Shot once the page closes', async () => {
+    const image = drawnShot();
+    vi.mocked(drawNotFoundShot).mockResolvedValue(image);
+    const page = await mountErrorPage(404, '/typo');
+    await flushPromises();
+    const stage = page.find('main canvas').element;
+
+    page.unmount();
+    mounted = undefined;
+
+    expect(stopPainting).toHaveBeenCalledWith(stage);
+    expect(image.close).toHaveBeenCalled();
   });
+
+  it.each([
+    ['/typo', 'localhost:3000/typo'],
+    ['/es/typo', 'localhost:3000/es/typo']
+  ])(
+    'exports the Mockup of %s as halo-404.png at 2400 × 1260 with the stage Look',
+    async (route, address) => {
+      const page = await mountErrorPage(404, route);
+      await flushPromises();
+
+      await exportButton(page).trigger('click');
+      await flushPromises();
+
+      expect(exportMockupPng).toHaveBeenCalledOnce();
+      expect(exportMockupPng).toHaveBeenCalledWith(
+        {
+          look: expect.objectContaining({
+            canvas: 'og',
+            style: 'glow',
+            frame: 'dark',
+            address
+          }),
+          shot: expect.objectContaining({
+            palette: ['#0a0d1a', '#2b3a7a', '#4c62c4', '#1a2350']
+          }),
+          width: 2400,
+          height: 1260
+        },
+        'halo-404.png'
+      );
+    }
+  );
+
+  it.each([
+    ['/typo', 'Rendering…', 'Saved halo-404.png.'],
+    ['/es/typo', 'Renderizando…', 'Se guardó halo-404.png.']
+  ])(
+    'says the Export at %s is %s and then %s once it saves',
+    async (route, rendering, saved) => {
+      const save = Promise.withResolvers<undefined>();
+      vi.mocked(exportMockupPng).mockReturnValue(save.promise);
+      const page = await mountErrorPage(404, route);
+      await flushPromises();
+
+      await exportButton(page).trigger('click');
+
+      expect(exportStatus(page).text()).toBe(rendering);
+
+      save.resolve(undefined);
+      await flushPromises();
+
+      expect(exportStatus(page).text()).toBe(saved);
+    }
+  );
+
+  it.each([
+    ['/typo', "Couldn't save the image. Try again."],
+    ['/es/typo', 'No se pudo guardar la imagen. Inténtalo de nuevo.']
+  ])(
+    'says the Export at %s failed with %s when the save rejects',
+    async (route, failed) => {
+      vi.mocked(exportMockupPng).mockRejectedValue(new Error('Quota exceeded'));
+      const page = await mountErrorPage(404, route);
+      await flushPromises();
+
+      await exportButton(page).trigger('click');
+      await flushPromises();
+
+      expect(exportStatus(page).text()).toBe(failed);
+    }
+  );
+
+  it('keeps Download PNG disabled until the stage has painted', async () => {
+    const painted = Promise.withResolvers<undefined>();
+    vi.mocked(paintMockup).mockReturnValue(painted.promise);
+    const page = await mountErrorPage(404, '/typo');
+    await flushPromises();
+
+    expect(exportButton(page).attributes('disabled')).toBeDefined();
+
+    painted.resolve(undefined);
+    await flushPromises();
+
+    expect(exportButton(page).attributes('disabled')).toBeUndefined();
+  });
+
+  it('disables Download PNG while an Export is in progress', async () => {
+    const save = Promise.withResolvers<undefined>();
+    vi.mocked(exportMockupPng).mockReturnValue(save.promise);
+    const page = await mountErrorPage(404, '/typo');
+    await flushPromises();
+
+    await exportButton(page).trigger('click');
+
+    expect(exportButton(page).attributes('disabled')).toBeDefined();
+
+    save.resolve(undefined);
+    await flushPromises();
+
+    expect(exportButton(page).attributes('disabled')).toBeUndefined();
+  });
+
+  it.each([
+    ['/typo', 'Open Halo', '/'],
+    ['/es/typo', 'Abrir Halo', '/es']
+  ])(
+    'offers %s in the Toolbar as %s to the home page at %s',
+    async (route, label, home) => {
+      const page = await mountErrorPage(404, route);
+
+      const toolbar = page.find('main [role="toolbar"]');
+      const openHalo = toolbar.find('a');
+
+      expect(toolbar.text()).toContain('2400 × 1260');
+      expect(openHalo.text()).toBe(label);
+      expect(openHalo.attributes('href')).toBe(home);
+    }
+  );
+
+  it.each([
+    [
+      500,
+      '/',
+      'Something went wrong',
+      'An unexpected error occurred. Please try again later.',
+      'Back home',
+      '/'
+    ],
+    [
+      403,
+      '/',
+      'Something went wrong',
+      'An unexpected error occurred. Please try again later.',
+      'Back home',
+      '/'
+    ],
+    [
+      500,
+      '/es',
+      'Algo salió mal',
+      'Ha ocurrido un error inesperado. Inténtalo de nuevo más tarde.',
+      'Volver al inicio',
+      '/es'
+    ],
+    [
+      403,
+      '/es/private',
+      'Algo salió mal',
+      'Ha ocurrido un error inesperado. Inténtalo de nuevo más tarde.',
+      'Volver al inicio',
+      '/es'
+    ]
+  ])(
+    'shows the generic page of a %i at %s with its status, hero, lede and one way home, hiding the error message',
+    async (status, route, hero, lede, home, homeHref) => {
+      const page = await mountErrorPage(
+        status,
+        route,
+        'Cannot read db of undefined'
+      );
+      const main = page.find('main');
+
+      expect(main.text()).toContain(String(status));
+      expect(page.find('h1').text()).toBe(hero);
+      expect(main.text()).toContain(lede);
+      expect(main.findAll('a')).toHaveLength(1);
+      expect(main.find('a').text()).toBe(home);
+      expect(main.find('a').attributes('href')).toBe(homeHref);
+      expect(page.text()).not.toContain('Cannot read db of undefined');
+    }
+  );
 
   it.each([
     ['/typo', 'Open Halo', '/'],

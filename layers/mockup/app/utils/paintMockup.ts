@@ -5,6 +5,7 @@ import type { Shot } from './readShot';
 import { backdropRecipe } from '#layers/mockup/shared/domain/backdrop';
 import { mix, toRgb } from '#layers/mockup/shared/domain/colour';
 import { layoutMockup } from '#layers/mockup/shared/domain/layout';
+import { loadFont } from '#layers/mockup/app/utils/loadFont';
 
 export type MockupPainting = Size & {
   look: Look;
@@ -343,7 +344,7 @@ export const paintMockup = async (
   latestPainting.set(canvas, painting);
 
   if (writesAddress(painting.look)) {
-    await document.fonts.load(ADDRESS_FONT(16)).catch(() => []);
+    await loadFont(ADDRESS_FONT(16));
     if (
       latestPainting.get(canvas) !== painting ||
       isClosed(painting.shot.image)
