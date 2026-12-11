@@ -7,12 +7,16 @@ import {
   paintMockup,
   stopPainting
 } from '#layers/mockup/app/utils/paintMockup';
-import { saveMockupPng } from '#layers/mockup/app/utils/saveMockupPng';
+import { exportMockupPng } from '#layers/mockup/app/utils/exportMockupPng';
 import { CANVAS_SIZES, defaultLook } from '#layers/mockup/shared/domain/look';
 
-const BLUES: Palette = ['#0a0d1a', '#2b3a7a', '#4c62c4', '#1a2350'];
+const NIGHT = '#0a0d1a';
 
-const ACCENT = BLUES.indexOf('#4c62c4');
+const ACCENT_BLUE = '#4c62c4';
+
+const BLUES: Palette = [NIGHT, '#2b3a7a', ACCENT_BLUE, '#1a2350'];
+
+const ACCENT = BLUES.indexOf(ACCENT_BLUE);
 
 const EXPORT_SCALE = 2;
 
@@ -34,24 +38,22 @@ const pixels = {
 
 const stage = useTemplateRef<HTMLCanvasElement>('stage');
 
-let shown: ImageBitmap | undefined;
-
 let painting: MockupPainting | undefined;
 
-type DownloadState = 'idle' | 'rendering' | 'saved' | 'failed';
+type ExportState = 'idle' | 'rendering' | 'saved' | 'failed';
 
-const downloadState = ref<DownloadState>('idle');
+const exportState = ref<ExportState>('idle');
 
 const painted = ref(false);
 
-const canDownload = computed(
-  () => painted.value && downloadState.value !== 'rendering'
+const canExport = computed(
+  () => painted.value && exportState.value !== 'rendering'
 );
 
 const status = computed(() =>
-  downloadState.value === 'idle'
+  exportState.value === 'idle'
     ? ''
-    : t(`notFound.status.${downloadState.value}`, { file: FILENAME })
+    : t(`notFound.status.${exportState.value}`, { file: FILENAME })
 );
 
 onMounted(async () => {
@@ -62,7 +64,6 @@ onMounted(async () => {
     return;
   }
 
-  shown = image;
   painting = {
     look: { ...defaultLook(ACCENT), address },
     shot: { image, width: image.width, height: image.height, palette: BLUES },
@@ -72,21 +73,21 @@ onMounted(async () => {
   painted.value = true;
 });
 
-const download = async () => {
-  if (!painting || !canDownload.value) return;
+const exportPng = async () => {
+  if (!painting || !canExport.value) return;
 
-  downloadState.value = 'rendering';
+  exportState.value = 'rendering';
   try {
-    await saveMockupPng(painting, FILENAME);
-    downloadState.value = 'saved';
+    await exportMockupPng(painting, FILENAME);
+    exportState.value = 'saved';
   } catch {
-    downloadState.value = 'failed';
+    exportState.value = 'failed';
   }
 };
 
 onBeforeUnmount(() => {
   if (stage.value) stopPainting(stage.value);
-  shown?.close();
+  painting?.shot.image.close();
 });
 </script>
 
@@ -108,7 +109,8 @@ onBeforeUnmount(() => {
       :aria-label="t('notFound.stage', { address })"
       :width="canvasSize.width"
       :height="canvasSize.height"
-      class="block aspect-[1200/630] h-auto w-[min(100%,880px)] rounded-md bg-[#0a0d1a] shadow-[0_0_0_1px_var(--border),0_20px_50px_rgb(0_0_0/0.25)]"
+      :style="{ backgroundColor: NIGHT }"
+      class="block aspect-[1200/630] h-auto w-[min(100%,880px)] rounded-md shadow-[0_0_0_1px_var(--border),0_20px_50px_rgb(0_0_0/0.25)]"
     />
     <div
       role="toolbar"
@@ -120,7 +122,7 @@ onBeforeUnmount(() => {
       >
         {{ pixels.width }} × {{ pixels.height }}
       </span>
-      <UiButton size="sm" :disabled="!canDownload" @click="download">
+      <UiButton size="sm" :disabled="!canExport" @click="exportPng">
         <Download />
         {{ t('notFound.download') }}
       </UiButton>

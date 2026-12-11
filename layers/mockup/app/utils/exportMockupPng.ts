@@ -1,5 +1,5 @@
-import type { MockupPainting } from './paintMockup';
-import { paintMockup } from './paintMockup';
+import type { MockupPainting } from '#layers/mockup/app/utils/paintMockup';
+import { paintMockup } from '#layers/mockup/app/utils/paintMockup';
 
 const encodePng = (canvas: HTMLCanvasElement) =>
   new Promise<Blob>((resolve, reject) => {
@@ -19,7 +19,7 @@ const offerDownload = (blob: Blob, filename: string) => {
   setTimeout(() => URL.revokeObjectURL(url));
 };
 
-export const saveMockupPng = async (
+export const exportMockupPng = async (
   painting: MockupPainting,
   filename: string
 ) => {
