@@ -15,7 +15,7 @@ useSeoMeta({
 
 <template>
   <NuxtRouteAnnouncer />
-  <NuxtLayout name="default">
+  <NuxtLayout name="default" :fill="variant === 'generic'">
     <NotFound v-if="variant === 'notFound'" />
     <GenericError v-else :status="error.status" />
   </NuxtLayout>

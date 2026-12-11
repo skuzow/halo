@@ -4,7 +4,7 @@ const { status = undefined } = defineProps<{ status?: number }>();
 
 <template>
   <section
-    class="flex flex-col items-center justify-center gap-7 px-6 pt-24 pb-28 text-center max-sm:px-4 max-sm:pt-18 max-sm:pb-22"
+    class="flex flex-1 flex-col items-center justify-center gap-7 px-6 pt-24 pb-28 text-center max-sm:px-4 max-sm:pt-18 max-sm:pb-22"
   >
     <p
       class="text-muted-foreground -mb-2 font-mono text-[13px]/5 font-medium tracking-[.08em] uppercase tabular-nums"
