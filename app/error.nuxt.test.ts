@@ -80,9 +80,9 @@ describe('error page', () => {
 
       expect(page.find('main h1').text()).toBe(hero);
       expect(page.find('main').text()).toContain(lede);
-      expect(
-        page.find('main canvas[role="img"]').attributes('aria-label')
-      ).toBe(stageLabel);
+      expect(page.find('main svg[role="img"]').attributes('aria-label')).toBe(
+        stageLabel
+      );
     }
   );
 
@@ -96,7 +96,7 @@ describe('error page', () => {
       await flushPromises();
 
       expect(paintMockup).toHaveBeenLastCalledWith(
-        page.find('main canvas[role="img"]').element,
+        page.find('main canvas').element,
         {
           look: {
             canvas: 'og',
@@ -124,7 +124,7 @@ describe('error page', () => {
     vi.mocked(drawNotFoundShot).mockResolvedValue(image);
     const page = await mountErrorPage(404, '/typo');
     await flushPromises();
-    const stage = page.find('main canvas[role="img"]').element;
+    const stage = page.find('main canvas').element;
 
     page.unmount();
     mounted = undefined;
@@ -178,12 +178,14 @@ describe('error page', () => {
 
       await exportButton(page).trigger('click');
 
-      expect(page.find('main [role="status"]').text()).toBe(rendering);
+      expect(page.find('main output[aria-live="polite"]').text()).toBe(
+        rendering
+      );
 
       save.resolve(undefined);
       await flushPromises();
 
-      expect(page.find('main [role="status"]').text()).toBe(saved);
+      expect(page.find('main output[aria-live="polite"]').text()).toBe(saved);
     }
   );
 
@@ -200,7 +202,7 @@ describe('error page', () => {
       await exportButton(page).trigger('click');
       await flushPromises();
 
-      expect(page.find('main [role="status"]').text()).toBe(failed);
+      expect(page.find('main output[aria-live="polite"]').text()).toBe(failed);
     }
   );
 

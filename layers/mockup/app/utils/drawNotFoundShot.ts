@@ -16,7 +16,7 @@ const HEADING_FONT = (size: number) =>
 const MONO_FONT = (size: number) => `500 ${size}px "JetBrains Mono", monospace`;
 
 const waitForFonts = () =>
-  Promise.all([HEADING_FONT(150), MONO_FONT(15)].map(loadFont));
+  Promise.all([HEADING_FONT(150), MONO_FONT(15)].map((font) => loadFont(font)));
 
 const write = (
   context: OffscreenCanvasRenderingContext2D,

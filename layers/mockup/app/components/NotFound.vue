@@ -103,15 +103,22 @@ onBeforeUnmount(() => {
     >
       {{ t('notFound.lede') }}
     </p>
-    <canvas
-      ref="stage"
-      role="img"
-      :aria-label="t('notFound.stage', { address })"
-      :width="canvasSize.width"
-      :height="canvasSize.height"
+    <div
       :style="{ backgroundColor: NIGHT }"
-      class="block aspect-[1200/630] h-auto w-[min(100%,880px)] rounded-md shadow-[0_0_0_1px_var(--border),0_20px_50px_rgb(0_0_0/0.25)]"
-    />
+      class="relative aspect-[1200/630] w-[min(100%,880px)] overflow-hidden rounded-md shadow-[0_0_0_1px_var(--border),0_20px_50px_rgb(0_0_0/0.25)]"
+    >
+      <canvas
+        ref="stage"
+        :width="canvasSize.width"
+        :height="canvasSize.height"
+        class="block size-full"
+      />
+      <svg
+        role="img"
+        :aria-label="t('notFound.stage', { address })"
+        class="absolute inset-0 size-full"
+      />
+    </div>
     <div
       role="toolbar"
       :aria-label="t('notFound.toolbar')"
@@ -133,11 +140,11 @@ onBeforeUnmount(() => {
         </NuxtLinkLocale>
       </UiButton>
     </div>
-    <p
-      role="status"
-      class="text-muted-foreground -mt-3 min-h-[22px] text-[13px]/5"
+    <output
+      aria-live="polite"
+      class="text-muted-foreground -mt-3 block min-h-[22px] text-[13px]/5"
     >
       {{ status }}
-    </p>
+    </output>
   </section>
 </template>
