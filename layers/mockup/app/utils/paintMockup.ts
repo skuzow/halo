@@ -5,6 +5,7 @@ import type { Shot } from './readShot';
 import { backdropRecipe } from '#layers/mockup/shared/domain/backdrop';
 import { mix, toRgb } from '#layers/mockup/shared/domain/colour';
 import { layoutMockup } from '#layers/mockup/shared/domain/layout';
+import { loadFont } from '#layers/mockup/app/utils/loadFont';
 
 export type MockupPainting = Size & {
   look: Look;
@@ -339,22 +340,22 @@ const isClosed = (image: ImageBitmap) => image.width === 0;
 export const paintMockup = async (
   canvas: HTMLCanvasElement,
   painting: MockupPainting
-) => {
+): Promise<boolean> => {
   latestPainting.set(canvas, painting);
 
   if (writesAddress(painting.look)) {
-    await document.fonts.load(ADDRESS_FONT(16)).catch(() => []);
+    await loadFont(ADDRESS_FONT(16));
     if (
       latestPainting.get(canvas) !== painting ||
       isClosed(painting.shot.image)
     )
-      return;
+      return false;
   }
 
   canvas.width = painting.width;
   canvas.height = painting.height;
   const context = canvas.getContext('2d');
-  if (!context) return;
+  if (!context) return false;
 
   const layout = layoutMockup({
     size: painting,
@@ -369,4 +370,6 @@ export const paintMockup = async (
 
   paintBackdrop(context, painting);
   paintFrame(context, layout, painting);
+
+  return true;
 };

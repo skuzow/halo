@@ -1,5 +1,8 @@
 <script lang="ts" setup>
-const { bare = false } = defineProps<{ bare?: boolean }>();
+const { bare = false, fill = false } = defineProps<{
+  bare?: boolean;
+  fill?: boolean;
+}>();
 </script>
 
 <template>
@@ -7,7 +10,7 @@ const { bare = false } = defineProps<{ bare?: boolean }>();
     <slot v-if="bare" />
     <template v-else>
       <SiteHeader bordered />
-      <main class="flex-[1_0_auto]">
+      <main class="flex-[1_0_auto]" :class="{ 'flex flex-col': fill }">
         <slot />
       </main>
     </template>
