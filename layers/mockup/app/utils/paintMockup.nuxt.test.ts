@@ -69,8 +69,8 @@ describe('paintMockup', () => {
 
     const painted = paintMockup(canvas, painting('halo.skuz.dev'));
     releaseFont();
-    await painted;
 
+    expect(await painted).toBe(true);
     expect(writtenText).toEqual(['halo.skuz.dev']);
   });
 
@@ -78,9 +78,10 @@ describe('paintMockup', () => {
     const canvas = document.createElement('canvas');
 
     const older = paintMockup(canvas, painting('halo.skuz.dev'));
-    await paintMockup(canvas, painting(''));
+    expect(await paintMockup(canvas, painting(''))).toBe(true);
     releaseFont();
-    await older;
+
+    expect(await older).toBe(false);
 
     expect(writtenText).toEqual([]);
   });
@@ -112,7 +113,8 @@ describe('paintMockup', () => {
     const painted = paintMockup(canvas, painting('halo.skuz.dev'));
     stopPainting(canvas);
     releaseFont();
-    await painted;
+
+    expect(await painted).toBe(false);
 
     expect(writtenText).toEqual([]);
   });
@@ -127,8 +129,16 @@ describe('paintMockup', () => {
     );
     Object.assign(image, { width: 0, height: 0 });
     releaseFont();
-    await painted;
 
+    expect(await painted).toBe(false);
     expect(writtenText).toEqual([]);
+  });
+
+  it('reports nothing painted when the canvas has no 2D context', async () => {
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(null);
+
+    expect(
+      await paintMockup(document.createElement('canvas'), painting(''))
+    ).toBe(false);
   });
 });

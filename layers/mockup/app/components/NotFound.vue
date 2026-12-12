@@ -40,6 +40,8 @@ const stage = useTemplateRef<HTMLCanvasElement>('stage');
 
 let painting: MockupPainting | undefined;
 
+let closing = false;
+
 type ExportState = 'idle' | 'rendering' | 'saved' | 'failed';
 
 const exportState = ref<ExportState>('idle');
@@ -69,8 +71,7 @@ onMounted(async () => {
     shot: { image, width: image.width, height: image.height, palette: BLUES },
     ...pixels
   };
-  await paintMockup(stage.value, painting);
-  painted.value = true;
+  painted.value = await paintMockup(stage.value, painting);
 });
 
 const exportPng = async () => {
@@ -82,12 +83,16 @@ const exportPng = async () => {
     exportState.value = 'saved';
   } catch {
     exportState.value = 'failed';
+  } finally {
+    if (closing) painting.shot.image.close();
   }
 };
 
 onBeforeUnmount(() => {
   if (stage.value) stopPainting(stage.value);
-  painting?.shot.image.close();
+  closing = true;
+  // why: an Export in progress still paints from the drawn Shot, so it closes the Shot once it settles.
+  if (exportState.value !== 'rendering') painting?.shot.image.close();
 });
 </script>
 

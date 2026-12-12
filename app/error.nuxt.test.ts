@@ -30,7 +30,7 @@ const drawnShot = () =>
 
 beforeEach(() => {
   vi.mocked(drawNotFoundShot).mockImplementation(async () => drawnShot());
-  vi.mocked(paintMockup).mockResolvedValue();
+  vi.mocked(paintMockup).mockResolvedValue(true);
   vi.mocked(exportMockupPng).mockResolvedValue();
 });
 
@@ -136,6 +136,26 @@ describe('error page', () => {
     expect(image.close).toHaveBeenCalled();
   });
 
+  it('keeps the drawn Shot open until an Export in progress settles once the page closes', async () => {
+    const image = drawnShot();
+    vi.mocked(drawNotFoundShot).mockResolvedValue(image);
+    const save = Promise.withResolvers<undefined>();
+    vi.mocked(exportMockupPng).mockReturnValue(save.promise);
+    const page = await mountErrorPage(404, '/typo');
+    await flushPromises();
+    await exportButton(page).trigger('click');
+
+    page.unmount();
+    mounted = undefined;
+
+    expect(image.close).not.toHaveBeenCalled();
+
+    save.resolve(undefined);
+    await flushPromises();
+
+    expect(image.close).toHaveBeenCalled();
+  });
+
   it.each([
     ['/typo', 'localhost:3000/typo'],
     ['/es/typo', 'localhost:3000/es/typo']
@@ -208,14 +228,14 @@ describe('error page', () => {
   );
 
   it('keeps Download PNG disabled until the stage has painted', async () => {
-    const painted = Promise.withResolvers<undefined>();
+    const painted = Promise.withResolvers<boolean>();
     vi.mocked(paintMockup).mockReturnValue(painted.promise);
     const page = await mountErrorPage(404, '/typo');
     await flushPromises();
 
     expect(exportButton(page).attributes('disabled')).toBeDefined();
 
-    painted.resolve(undefined);
+    painted.resolve(true);
     await flushPromises();
 
     expect(exportButton(page).attributes('disabled')).toBeUndefined();

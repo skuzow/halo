@@ -24,6 +24,8 @@ export const exportMockupPng = async (
   filename: string
 ) => {
   const canvas = document.createElement('canvas');
-  await paintMockup(canvas, painting);
+  if (!(await paintMockup(canvas, painting)))
+    throw new Error('The Mockup was not painted');
+
   offerDownload(await encodePng(canvas), filename);
 };
