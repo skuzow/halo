@@ -136,25 +136,38 @@ describe('error page', () => {
     expect(image.close).toHaveBeenCalled();
   });
 
-  it('keeps the drawn Shot open until an Export in progress settles once the page closes', async () => {
-    const image = drawnShot();
-    vi.mocked(drawNotFoundShot).mockResolvedValue(image);
-    const save = Promise.withResolvers<undefined>();
-    vi.mocked(exportMockupPng).mockReturnValue(save.promise);
-    const page = await mountErrorPage(404, '/typo');
-    await flushPromises();
-    await exportButton(page).trigger('click');
+  it.each([
+    [
+      'saves',
+      (save: PromiseWithResolvers<undefined>) => save.resolve(undefined)
+    ],
+    [
+      'fails',
+      (save: PromiseWithResolvers<undefined>) =>
+        save.reject(new Error('Quota exceeded'))
+    ]
+  ])(
+    'keeps the drawn Shot open until an Export in progress %s once the page closes',
+    async (_outcome, settle) => {
+      const image = drawnShot();
+      vi.mocked(drawNotFoundShot).mockResolvedValue(image);
+      const save = Promise.withResolvers<undefined>();
+      vi.mocked(exportMockupPng).mockReturnValue(save.promise);
+      const page = await mountErrorPage(404, '/typo');
+      await flushPromises();
+      await exportButton(page).trigger('click');
 
-    page.unmount();
-    mounted = undefined;
+      page.unmount();
+      mounted = undefined;
 
-    expect(image.close).not.toHaveBeenCalled();
+      expect(image.close).not.toHaveBeenCalled();
 
-    save.resolve(undefined);
-    await flushPromises();
+      settle(save);
+      await flushPromises();
 
-    expect(image.close).toHaveBeenCalled();
-  });
+      expect(image.close).toHaveBeenCalled();
+    }
+  );
 
   it.each([
     ['/typo', 'localhost:3000/typo'],
