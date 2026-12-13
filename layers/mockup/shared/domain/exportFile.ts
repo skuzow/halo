@@ -1,4 +1,4 @@
-import type { CanvasName, Size } from './look';
+import type { CanvasName, Size, Style } from './look';
 import { CANVAS_SIZES } from './look';
 
 export type ExportFormat = 'png' | 'jpeg' | 'webp';
@@ -7,22 +7,42 @@ const LOSSY_QUALITY = 0.92;
 
 export const EXPORT_FORMATS: Record<
   ExportFormat,
-  { label: string; type: string; extension: string; quality?: number }
+  {
+    label: string;
+    type: string;
+    extension: string;
+    quality?: number;
+    keepsTransparency: boolean;
+  }
 > = {
-  png: { label: 'PNG', type: 'image/png', extension: 'png' },
+  png: {
+    label: 'PNG',
+    type: 'image/png',
+    extension: 'png',
+    keepsTransparency: true
+  },
   jpeg: {
     label: 'JPEG',
     type: 'image/jpeg',
     extension: 'jpg',
-    quality: LOSSY_QUALITY
+    quality: LOSSY_QUALITY,
+    keepsTransparency: false
   },
   webp: {
     label: 'WebP',
     type: 'image/webp',
     extension: 'webp',
-    quality: LOSSY_QUALITY
+    quality: LOSSY_QUALITY,
+    keepsTransparency: true
   }
 };
+
+const OPAQUE_BACKGROUND = '#ffffff';
+
+export const exportBackground = (format: ExportFormat, style: Style) =>
+  style === 'none' && !EXPORT_FORMATS[format].keepsTransparency
+    ? OPAQUE_BACKGROUND
+    : undefined;
 
 export const EXPORT_FORMAT_NAMES: ExportFormat[] = ['png', 'jpeg', 'webp'];
 

@@ -1407,6 +1407,29 @@ describe('editor', () => {
     }
   );
 
+  it.each([
+    ['JPEG', 'None', '#ffffff'],
+    ['PNG', 'None', undefined],
+    ['WebP', 'None', undefined],
+    ['JPEG', 'Glow', undefined]
+  ])(
+    'gives a %s with the %s Backdrop the background fill %s',
+    async (format, style, background) => {
+      stubExportEdge();
+      await openEditor();
+      await choose('Background style', style === 'Glow' ? 'None' : 'Glow');
+      await choose('Background style', style);
+      await openExport();
+      await chooseExport('Format', format);
+
+      await download(`Download ${format}`);
+
+      expect(vi.mocked(paintMockup).mock.lastCall?.[1].background).toBe(
+        background
+      );
+    }
+  );
+
   it('leaves scale changes out of undo and redo', async () => {
     await openEditor();
     await openExport();

@@ -1,6 +1,9 @@
 import type { MockupPainting } from './paintMockup';
 import type { ExportFormat } from '#layers/mockup/shared/domain/exportFile';
-import { EXPORT_FORMATS } from '#layers/mockup/shared/domain/exportFile';
+import {
+  EXPORT_FORMATS,
+  exportBackground
+} from '#layers/mockup/shared/domain/exportFile';
 import { paintMockup } from './paintMockup';
 
 const encode = (canvas: HTMLCanvasElement, format: ExportFormat) =>
@@ -19,7 +22,11 @@ export const drawExport = async (
   format: ExportFormat
 ) => {
   const canvas = document.createElement('canvas');
-  await paintMockup(canvas, painting);
+  const background = exportBackground(format, painting.look.style);
+  await paintMockup(
+    canvas,
+    background ? { ...painting, background } : painting
+  );
 
   return encode(canvas, format);
 };
