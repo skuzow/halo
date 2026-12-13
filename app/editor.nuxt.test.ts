@@ -326,7 +326,7 @@ const download = async (label?: string) => {
   await flushPromises();
 };
 
-const exportStatus = () => exportPanel().find('[role="status"]');
+const exportStatus = () => exportPanel().find('output');
 
 const stubClipboard = ({
   supportsImages = true,
