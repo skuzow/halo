@@ -75,7 +75,7 @@ export const useMockupExport = (source: () => ExportSource) => {
     }
 
     if (blob.type !== EXPORT_FORMATS[fileFormat].type) {
-      show(fileFormat === 'webp' ? 'cannotMakeWebp' : 'tooBig');
+      if (fileFormat === 'webp') show('cannotMakeWebp');
       return;
     }
 
@@ -92,9 +92,9 @@ export const useMockupExport = (source: () => ExportSource) => {
     const png = drawExport({ look, shot, ...size.value }, 'png').then(
       (blob) => {
         if (isStale(shot)) throw new Error('The Shot of this Export is gone');
-        if (blob) return blob;
-        failure = 'tooBig';
-        throw new Error('The Mockup could not be encoded');
+        if (blob?.type === EXPORT_FORMATS.png.type) return blob;
+        if (!blob) failure = 'tooBig';
+        throw new Error('The Mockup could not be encoded as a PNG');
       }
     );
     const isCopied = await copyFile(png);

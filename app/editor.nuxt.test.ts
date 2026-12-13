@@ -1557,6 +1557,45 @@ describe('editor', () => {
     );
   });
 
+  it.each([
+    ['PNG', 'image/webp'],
+    ['JPEG', 'image/png']
+  ])(
+    'saves nothing and blames no size when a %s is encoded as %s',
+    async (format, encodedType) => {
+      const edge = stubExportEdge();
+      edge.toBlob.mockImplementation((callback) => {
+        callback(new Blob(['mockup'], { type: encodedType }));
+      });
+      await openEditor();
+      await openExport();
+      await chooseExport('Format', format);
+
+      await download(`Download ${format}`);
+
+      expect(edge.saved).toEqual([]);
+      expect(edge.createObjectURL).not.toHaveBeenCalled();
+      expect(exportStatus().text()).toBe('2400 × 1260 px');
+    }
+  );
+
+  it('copies nothing and suggests Download when the copy is encoded as another type', async () => {
+    const edge = stubExportEdge();
+    edge.toBlob.mockImplementation((callback) => {
+      callback(new Blob(['mockup'], { type: 'image/jpeg' }));
+    });
+    const clipboard = stubClipboard();
+    await openEditor();
+    await openExport();
+
+    await copy();
+
+    expect(clipboard.written).toEqual([]);
+    expect(exportStatus().text()).toBe(
+      "This browser can't copy images. Use Download instead."
+    );
+  });
+
   it('puts an icon-only Copy button next to Download', async () => {
     await openEditor();
     await openExport();
