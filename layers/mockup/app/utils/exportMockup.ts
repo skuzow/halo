@@ -31,7 +31,7 @@ export const drawExport = async (
   return isPainted ? encode(canvas, format) : null;
 };
 
-export const saveFile = (blob: Blob, fileName: string) => {
+export const downloadBlob = (blob: Blob, fileName: string) => {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -40,7 +40,7 @@ export const saveFile = (blob: Blob, fileName: string) => {
   setTimeout(() => URL.revokeObjectURL(url));
 };
 
-export const copyFile = async (png: Promise<Blob>) => {
+export const copyToClipboard = async (png: Promise<Blob>) => {
   png.catch(() => {});
 
   try {

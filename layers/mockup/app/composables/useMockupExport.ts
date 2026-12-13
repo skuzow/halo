@@ -12,9 +12,9 @@ import {
   exportSize
 } from '#layers/mockup/shared/domain/exportFile';
 import {
-  copyFile,
-  drawExport,
-  saveFile
+  copyToClipboard,
+  downloadBlob,
+  drawExport
 } from '#layers/mockup/app/utils/exportMockup';
 
 export type ExportResult = 'tooBig' | 'cannotMakeWebp' | 'copied' | 'cantCopy';
@@ -22,6 +22,8 @@ export type ExportResult = 'tooBig' | 'cannotMakeWebp' | 'copied' | 'cantCopy';
 const RESULT_SHOWN_FOR = 4000;
 
 export type ExportSource = { name: string; look?: Look; shot?: Shot };
+
+type ReadySource = Required<ExportSource>;
 
 export const useMockupExport = (source: () => ExportSource) => {
   const format = ref<ExportFormat>(DEFAULT_EXPORT_FORMAT);
@@ -53,57 +55,58 @@ export const useMockupExport = (source: () => ExportSource) => {
     exportSize(source().look?.canvas ?? 'og', scale.value)
   );
 
-  const download = async () => {
+  const exportOnce = async (run: (ready: ReadySource) => Promise<void>) => {
     const { name, look, shot } = source();
     if (!look || !shot || isExporting.value) return;
 
-    const fileSize = size.value;
-    const fileFormat = format.value;
     isExporting.value = true;
-    const blob = await drawExport(
-      { look, shot, ...fileSize },
-      fileFormat
-    ).finally(() => {
+    try {
+      await run({ name, look, shot });
+    } finally {
       isExporting.value = false;
+    }
+  };
+
+  const download = () =>
+    exportOnce(async ({ name, look, shot }) => {
+      const fileSize = size.value;
+      const fileFormat = format.value;
+      const { type, otherTypeRefusal } = EXPORT_FORMATS[fileFormat];
+      const blob = await drawExport({ look, shot, ...fileSize }, fileFormat);
+
+      if (isStale(shot)) return;
+
+      if (!blob) {
+        show('tooBig');
+        return;
+      }
+
+      if (blob.type !== type) {
+        if (otherTypeRefusal) show(otherTypeRefusal);
+        return;
+      }
+
+      hide();
+      downloadBlob(blob, exportFileName(name, fileSize, fileFormat));
     });
 
-    if (isStale(shot)) return;
-
-    if (!blob) {
-      show('tooBig');
-      return;
-    }
-
-    if (blob.type !== EXPORT_FORMATS[fileFormat].type) {
-      if (fileFormat === 'webp') show('cannotMakeWebp');
-      return;
-    }
-
-    hide();
-    saveFile(blob, exportFileName(name, fileSize, fileFormat));
-  };
-
-  const copy = async () => {
-    const { look, shot } = source();
-    if (!look || !shot || isExporting.value) return;
-
-    isExporting.value = true;
-    let failure: ExportResult = 'cantCopy';
-    const png = drawExport({ look, shot, ...size.value }, 'png').then(
-      (blob) => {
+  const copy = () =>
+    exportOnce(async ({ look, shot }) => {
+      const drawn = drawExport({ look, shot, ...size.value }, 'png');
+      const png = drawn.then((blob) => {
         if (isStale(shot)) throw new Error('The Shot of this Export is gone');
-        if (blob?.type === EXPORT_FORMATS.png.type) return blob;
-        if (!blob) failure = 'tooBig';
-        throw new Error('The Mockup could not be encoded as a PNG');
-      }
-    );
-    const isCopied = await copyFile(png);
-    isExporting.value = false;
+        if (blob?.type !== EXPORT_FORMATS.png.type)
+          throw new Error('The Mockup could not be encoded as a PNG');
 
-    if (isStale(shot)) return;
+        return blob;
+      });
+      const isCopied = await copyToClipboard(png);
 
-    show(isCopied ? 'copied' : failure);
-  };
+      if (isStale(shot)) return;
+
+      if (isCopied) show('copied');
+      else show((await drawn) ? 'cantCopy' : 'tooBig');
+    });
 
   return { format, scale, size, result, isExporting, download, copy };
 };
