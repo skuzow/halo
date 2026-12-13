@@ -31,12 +31,15 @@ export const useMockupExport = (source: () => ExportSource) => {
   let hideResult: ReturnType<typeof setTimeout> | undefined;
   let isClosed = false;
 
+  const hide = () => {
+    clearTimeout(hideResult);
+    result.value = undefined;
+  };
+
   const show = (shown: ExportResult) => {
     clearTimeout(hideResult);
     result.value = shown;
-    hideResult = setTimeout(() => {
-      result.value = undefined;
-    }, RESULT_SHOWN_FOR);
+    hideResult = setTimeout(hide, RESULT_SHOWN_FOR);
   };
 
   onScopeDispose(() => {
@@ -72,6 +75,7 @@ export const useMockupExport = (source: () => ExportSource) => {
       return;
     }
 
+    hide();
     saveFile(blob, exportFileName(name, fileSize, fileFormat));
   };
 

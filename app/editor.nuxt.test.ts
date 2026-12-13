@@ -1391,6 +1391,21 @@ describe('editor', () => {
     expect(exportStatus().text()).toBe('2400 × 1260 px');
   });
 
+  it('clears the last message when a Download then works', async () => {
+    const edge = stubExportEdge({ encodes: false });
+    await openEditor();
+    await openExport();
+    await download();
+    edge.toBlob.mockImplementation((callback, type) => {
+      callback(new Blob(['mockup'], { type }));
+    });
+
+    await download();
+
+    expect(edge.saved).toHaveLength(1);
+    expect(exportStatus().text()).toBe('2400 × 1260 px');
+  });
+
   it('disables Download while an Export is being encoded', async () => {
     const edge = stubExportEdge();
     let finishEncoding = () => {};
