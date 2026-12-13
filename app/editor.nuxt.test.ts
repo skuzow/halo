@@ -157,10 +157,17 @@ const HALO_TINT = Object.fromEntries(
   TINT_VARIABLES.map((variable) => [variable, ''])
 );
 
-const tintingAncestor = (element: Element | null): HTMLElement | null =>
-  !element || (element as HTMLElement).style?.getPropertyValue('--primary')
-    ? (element as HTMLElement | null)
-    : tintingAncestor(element.parentElement);
+const tintingAncestor = (element: Element | null): HTMLElement | null => {
+  if (!element) return null;
+
+  if (
+    element instanceof HTMLElement &&
+    element.style.getPropertyValue('--primary')
+  )
+    return element;
+
+  return tintingAncestor(element.parentElement);
+};
 
 const tintOf = (element: Element) => {
   const style = tintingAncestor(element)?.style;

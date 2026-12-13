@@ -13,25 +13,25 @@ const props = withDefaults(
   defineProps<
     PopoverContentProps & {
       class?: HTMLAttributes['class'];
-      inline?: boolean;
+      portal?: boolean;
     }
   >(),
   {
     align: 'center',
     sideOffset: 8,
     class: undefined,
-    inline: false
+    portal: true
   }
 );
 const emits = defineEmits<PopoverContentEmits>();
 
-const delegatedProps = reactiveOmit(props, 'class', 'inline');
+const delegatedProps = reactiveOmit(props, 'class', 'portal');
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits);
 </script>
 
 <template>
-  <PopoverPortal :disabled="inline">
+  <PopoverPortal :disabled="!portal">
     <PopoverContent
       data-slot="popover-content"
       v-bind="{ ...$attrs, ...forwarded }"
