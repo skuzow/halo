@@ -1,22 +1,27 @@
 import type { MockupPainting } from './paintMockup';
+import type { ExportFormat } from '#layers/mockup/shared/domain/exportFile';
+import { EXPORT_FORMATS } from '#layers/mockup/shared/domain/exportFile';
 import { paintMockup } from './paintMockup';
 
-export const EXPORT_TYPE = 'image/png';
-
-const encode = (canvas: HTMLCanvasElement) =>
+const encode = (canvas: HTMLCanvasElement, format: ExportFormat) =>
   new Promise<Blob | null>((resolve) => {
+    const { type, quality } = EXPORT_FORMATS[format];
     try {
-      canvas.toBlob(resolve, EXPORT_TYPE);
+      if (quality === undefined) canvas.toBlob(resolve, type);
+      else canvas.toBlob(resolve, type, quality);
     } catch {
       resolve(null);
     }
   });
 
-export const drawExport = async (painting: MockupPainting) => {
+export const drawExport = async (
+  painting: MockupPainting,
+  format: ExportFormat
+) => {
   const canvas = document.createElement('canvas');
   await paintMockup(canvas, painting);
 
-  return encode(canvas);
+  return encode(canvas, format);
 };
 
 export const saveFile = (blob: Blob, fileName: string) => {

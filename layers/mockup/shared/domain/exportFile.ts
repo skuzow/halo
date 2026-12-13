@@ -1,6 +1,33 @@
 import type { CanvasName, Size } from './look';
 import { CANVAS_SIZES } from './look';
 
+export type ExportFormat = 'png' | 'jpeg' | 'webp';
+
+const LOSSY_QUALITY = 0.92;
+
+export const EXPORT_FORMATS: Record<
+  ExportFormat,
+  { label: string; type: string; extension: string; quality?: number }
+> = {
+  png: { label: 'PNG', type: 'image/png', extension: 'png' },
+  jpeg: {
+    label: 'JPEG',
+    type: 'image/jpeg',
+    extension: 'jpg',
+    quality: LOSSY_QUALITY
+  },
+  webp: {
+    label: 'WebP',
+    type: 'image/webp',
+    extension: 'webp',
+    quality: LOSSY_QUALITY
+  }
+};
+
+export const EXPORT_FORMAT_NAMES: ExportFormat[] = ['png', 'jpeg', 'webp'];
+
+export const DEFAULT_EXPORT_FORMAT: ExportFormat = 'png';
+
 export type ExportScale = 1 | 2 | 3;
 
 export const EXPORT_SCALES: ExportScale[] = [1, 2, 3];
@@ -21,5 +48,9 @@ const sourceSlug = (sourceName: string) =>
     .replaceAll(/[^a-z0-9]+/g, '-')
     .replaceAll(/^-+|-+$/g, '') || FALLBACK_SLUG;
 
-export const exportFileName = (sourceName: string, { width, height }: Size) =>
-  `halo-${sourceSlug(sourceName)}-${width}x${height}.png`;
+export const exportFileName = (
+  sourceName: string,
+  { width, height }: Size,
+  format: ExportFormat
+) =>
+  `halo-${sourceSlug(sourceName)}-${width}x${height}.${EXPORT_FORMATS[format].extension}`;

@@ -1362,6 +1362,51 @@ describe('editor', () => {
     expect(downloadButton().element.disabled).toBe(false);
   });
 
+  it.each([
+    ['JPEG', 'Download JPEG'],
+    ['WebP', 'Download WebP'],
+    ['PNG', 'Download PNG']
+  ])('names the %s format on the Download button', async (format, label) => {
+    await openEditor();
+    await openExport();
+    await chooseExport('Format', format === 'PNG' ? 'JPEG' : 'PNG');
+
+    await chooseExport('Format', format);
+
+    expect(
+      exportChoices('Format')
+        .findAll('button')
+        .map((button) => button.text())
+    ).toEqual(['PNG', 'JPEG', 'WebP']);
+    expect(pressedExportChoice('Format')).toEqual([format]);
+    expect(downloadButton(label).exists()).toBe(true);
+  });
+
+  it.each([
+    ['JPEG', 'image/jpeg', 'halo-landing-2400x1260.jpg'],
+    ['WebP', 'image/webp', 'halo-landing-2400x1260.webp']
+  ])(
+    'downloads a %s as %s at a quality of 0.92',
+    async (format, type, fileName) => {
+      const edge = stubExportEdge();
+      await openEditor();
+      await openExport();
+      await chooseExport('Format', format);
+
+      await download(`Download ${format}`);
+
+      expect(edge.toBlob).toHaveBeenCalledWith(
+        expect.any(Function),
+        type,
+        0.92
+      );
+      expect(edge.createObjectURL).toHaveBeenCalledWith(
+        expect.objectContaining({ type })
+      );
+      expect(edge.saved).toEqual([{ href: OBJECT_URL, download: fileName }]);
+    }
+  );
+
   it('leaves scale changes out of undo and redo', async () => {
     await openEditor();
     await openExport();

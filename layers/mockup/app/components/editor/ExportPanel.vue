@@ -2,7 +2,11 @@
 import { ChevronDown, Download } from '@lucide/vue';
 import type { Look } from '#layers/mockup/shared/domain/look';
 import type { Shot } from '#layers/mockup/app/utils/readShot';
-import { EXPORT_SCALES } from '#layers/mockup/shared/domain/exportFile';
+import {
+  EXPORT_FORMAT_NAMES,
+  EXPORT_FORMATS,
+  EXPORT_SCALES
+} from '#layers/mockup/shared/domain/exportFile';
 
 const props = defineProps<{
   name: string;
@@ -14,9 +18,15 @@ const { t } = useI18n();
 
 const headingId = useId();
 
-const { scale, size, result, isExporting, download } = useMockupExport(
+const { format, scale, size, result, isExporting, download } = useMockupExport(
   () => props
 );
+
+const chooseFormat = (value: unknown) => {
+  const choice = EXPORT_FORMAT_NAMES.find((option) => option === value);
+
+  if (choice) format.value = choice;
+};
 
 const chooseScale = (value: unknown) => {
   const choice = EXPORT_SCALES.find((option) => option === value);
@@ -50,10 +60,17 @@ const chooseScale = (value: unknown) => {
         <UiToggleGroup
           type="single"
           :aria-label="t('editor.export.format')"
-          model-value="png"
+          :model-value="format"
           class="flex-[3_1_160px]"
+          @update:model-value="chooseFormat"
         >
-          <UiToggleGroupItem value="png">PNG</UiToggleGroupItem>
+          <UiToggleGroupItem
+            v-for="option in EXPORT_FORMAT_NAMES"
+            :key="option"
+            :value="option"
+          >
+            {{ EXPORT_FORMATS[option].label }}
+          </UiToggleGroupItem>
         </UiToggleGroup>
         <UiToggleGroup
           type="single"
@@ -78,7 +95,9 @@ const chooseScale = (value: unknown) => {
         @click="download"
       >
         <Download />
-        {{ t('editor.export.download', { format: 'PNG' }) }}
+        {{
+          t('editor.export.download', { format: EXPORT_FORMATS[format].label })
+        }}
       </UiButton>
       <p
         role="status"

@@ -1,7 +1,11 @@
 import type { Look } from '#layers/mockup/shared/domain/look';
-import type { ExportScale } from '#layers/mockup/shared/domain/exportFile';
+import type {
+  ExportFormat,
+  ExportScale
+} from '#layers/mockup/shared/domain/exportFile';
 import type { Shot } from '#layers/mockup/app/utils/readShot';
 import {
+  DEFAULT_EXPORT_FORMAT,
   DEFAULT_EXPORT_SCALE,
   exportFileName,
   exportSize
@@ -15,6 +19,7 @@ const RESULT_SHOWN_FOR = 4000;
 export type ExportSource = { name: string; look?: Look; shot?: Shot };
 
 export const useMockupExport = (source: () => ExportSource) => {
+  const format = ref<ExportFormat>(DEFAULT_EXPORT_FORMAT);
   const scale = ref<ExportScale>(DEFAULT_EXPORT_SCALE);
   const isExporting = ref(false);
   const result = ref<ExportResult>();
@@ -39,8 +44,9 @@ export const useMockupExport = (source: () => ExportSource) => {
     if (!look || !shot || isExporting.value) return;
 
     const fileSize = size.value;
+    const fileFormat = format.value;
     isExporting.value = true;
-    const blob = await drawExport({ look, shot, ...fileSize });
+    const blob = await drawExport({ look, shot, ...fileSize }, fileFormat);
     isExporting.value = false;
 
     if (!blob) {
@@ -48,8 +54,8 @@ export const useMockupExport = (source: () => ExportSource) => {
       return;
     }
 
-    saveFile(blob, exportFileName(name, fileSize));
+    saveFile(blob, exportFileName(name, fileSize, fileFormat));
   };
 
-  return { scale, size, result, isExporting, download };
+  return { format, scale, size, result, isExporting, download };
 };
