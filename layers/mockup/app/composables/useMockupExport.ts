@@ -19,6 +19,7 @@ export const useMockupExport = (source: () => ExportSource) => {
   const isExporting = ref(false);
   const result = ref<ExportResult>();
   let hideResult: ReturnType<typeof setTimeout> | undefined;
+  let isClosed = false;
 
   const show = (shown: ExportResult) => {
     clearTimeout(hideResult);
@@ -28,7 +29,12 @@ export const useMockupExport = (source: () => ExportSource) => {
     }, RESULT_SHOWN_FOR);
   };
 
-  onScopeDispose(() => clearTimeout(hideResult));
+  onScopeDispose(() => {
+    isClosed = true;
+    clearTimeout(hideResult);
+  });
+
+  const isStale = (shot: Shot) => isClosed || source().shot !== shot;
 
   const size = computed(() =>
     exportSize(source().look?.canvas ?? 'og', scale.value)
@@ -42,6 +48,8 @@ export const useMockupExport = (source: () => ExportSource) => {
     isExporting.value = true;
     const blob = await drawExport({ look, shot, ...fileSize });
     isExporting.value = false;
+
+    if (isStale(shot)) return;
 
     if (!blob) {
       show('tooBig');
