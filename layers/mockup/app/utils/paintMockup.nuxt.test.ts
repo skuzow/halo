@@ -78,8 +78,8 @@ describe('paintMockup', () => {
 
     const painted = paintMockup(canvas, painting('halo.skuz.dev'));
     releaseFont();
-    await painted;
 
+    expect(await painted).toBe(true);
     expect(writtenText).toEqual(['halo.skuz.dev']);
   });
 
@@ -87,9 +87,10 @@ describe('paintMockup', () => {
     const canvas = document.createElement('canvas');
 
     const older = paintMockup(canvas, painting('halo.skuz.dev'));
-    await paintMockup(canvas, painting(''));
+    expect(await paintMockup(canvas, painting(''))).toBe(true);
     releaseFont();
-    await older;
+
+    expect(await older).toBe(false);
 
     expect(writtenText).toEqual([]);
   });
@@ -121,7 +122,8 @@ describe('paintMockup', () => {
     const painted = paintMockup(canvas, painting('halo.skuz.dev'));
     stopPainting(canvas);
     releaseFont();
-    await painted;
+
+    expect(await painted).toBe(false);
 
     expect(writtenText).toEqual([]);
   });
@@ -136,8 +138,8 @@ describe('paintMockup', () => {
     );
     Object.assign(image, { width: 0, height: 0 });
     releaseFont();
-    await painted;
 
+    expect(await painted).toBe(false);
     expect(writtenText).toEqual([]);
   });
 
