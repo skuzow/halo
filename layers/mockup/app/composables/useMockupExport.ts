@@ -11,9 +11,13 @@ import {
   exportFileName,
   exportSize
 } from '#layers/mockup/shared/domain/exportFile';
-import { drawExport, saveFile } from '#layers/mockup/app/utils/exportMockup';
+import {
+  copyFile,
+  drawExport,
+  saveFile
+} from '#layers/mockup/app/utils/exportMockup';
 
-export type ExportResult = 'tooBig' | 'cannotMakeWebp';
+export type ExportResult = 'tooBig' | 'cannotMakeWebp' | 'copied' | 'cantCopy';
 
 const RESULT_SHOWN_FOR = 4000;
 
@@ -25,6 +29,7 @@ export const useMockupExport = (source: () => ExportSource) => {
   const isExporting = ref(false);
   const result = ref<ExportResult>();
   let hideResult: ReturnType<typeof setTimeout> | undefined;
+  let isClosed = false;
 
   const show = (shown: ExportResult) => {
     clearTimeout(hideResult);
@@ -34,7 +39,12 @@ export const useMockupExport = (source: () => ExportSource) => {
     }, RESULT_SHOWN_FOR);
   };
 
-  onScopeDispose(() => clearTimeout(hideResult));
+  onScopeDispose(() => {
+    isClosed = true;
+    clearTimeout(hideResult);
+  });
+
+  const isStale = (shot: Shot) => isClosed || source().shot !== shot;
 
   const size = computed(() =>
     exportSize(source().look?.canvas ?? 'og', scale.value)
@@ -50,6 +60,8 @@ export const useMockupExport = (source: () => ExportSource) => {
     const blob = await drawExport({ look, shot, ...fileSize }, fileFormat);
     isExporting.value = false;
 
+    if (isStale(shot)) return;
+
     if (!blob) {
       show('tooBig');
       return;
@@ -63,5 +75,27 @@ export const useMockupExport = (source: () => ExportSource) => {
     saveFile(blob, exportFileName(name, fileSize, fileFormat));
   };
 
-  return { format, scale, size, result, isExporting, download };
+  const copy = async () => {
+    const { look, shot } = source();
+    if (!look || !shot || isExporting.value) return;
+
+    isExporting.value = true;
+    let failure: ExportResult = 'cantCopy';
+    const png = drawExport({ look, shot, ...size.value }, 'png').then(
+      (blob) => {
+        if (isStale(shot)) throw new Error('The Shot of this Export is gone');
+        if (blob) return blob;
+        failure = 'tooBig';
+        throw new Error('The Mockup could not be encoded');
+      }
+    );
+    const isCopied = await copyFile(png);
+    isExporting.value = false;
+
+    if (isStale(shot)) return;
+
+    show(isCopied ? 'copied' : failure);
+  };
+
+  return { format, scale, size, result, isExporting, download, copy };
 };

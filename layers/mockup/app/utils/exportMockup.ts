@@ -39,3 +39,16 @@ export const saveFile = (blob: Blob, fileName: string) => {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url));
 };
+
+export const copyFile = async (png: Promise<Blob>) => {
+  png.catch(() => {});
+
+  try {
+    await navigator.clipboard.write([
+      new ClipboardItem({ [EXPORT_FORMATS.png.type]: png })
+    ]);
+    return true;
+  } catch {
+    return false;
+  }
+};

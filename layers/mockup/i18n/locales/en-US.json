@@ -86,7 +86,10 @@
       "size": "{width} × {height} px",
       "download": "Download {format}",
       "tooBig": "This Mockup is too big for this browser at that scale. Try a smaller one.",
-      "cannotMakeWebp": "This browser can't make WebP. Pick PNG or JPEG."
+      "cannotMakeWebp": "This browser can't make WebP. Pick PNG or JPEG.",
+      "copy": "Copy image to clipboard",
+      "copied": "Copied the image.",
+      "cantCopy": "This browser can't copy images. Use Download instead."
     }
   }
 }
