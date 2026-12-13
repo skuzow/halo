@@ -14,6 +14,12 @@ const {
   replaceRefusal
 } = useMockupEditor();
 
+const exportSource = computed(() => ({
+  name: name.value,
+  look: look.value,
+  shot: shot.value
+}));
+
 const accent = computed(() =>
   look.value ? shot.value?.palette[look.value.accent] : undefined
 );
@@ -22,12 +28,10 @@ const accent = computed(() =>
 <template>
   <EditorAccentTint :accent="accent" class="flex min-h-0 flex-1 flex-col">
     <EditorHeader
-      :name="name"
+      :export-source="exportSource"
       :canvas="look?.canvas ?? 'og'"
       :can-undo="canUndo"
       :can-redo="canRedo"
-      :look="look"
-      :shot="shot"
       @undo="undo"
       @redo="redo"
     />

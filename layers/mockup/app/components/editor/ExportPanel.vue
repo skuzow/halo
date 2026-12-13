@@ -1,43 +1,39 @@
 <script setup lang="ts">
 import { ChevronDown, Copy, Download } from '@lucide/vue';
-import type { Look } from '#layers/mockup/shared/domain/look';
-import type { Shot } from '#layers/mockup/app/utils/readShot';
+import type { Ref } from 'vue';
+import type { ExportSource } from '#layers/mockup/app/composables/useMockupExport';
 import {
   EXPORT_FORMAT_NAMES,
   EXPORT_FORMATS,
   EXPORT_SCALES
 } from '#layers/mockup/shared/domain/exportFile';
 
-const props = defineProps<{
-  name: string;
-  look?: Look;
-  shot?: Shot;
-}>();
+const { source } = defineProps<{ source: ExportSource }>();
 
 const { t } = useI18n();
 
 const headingId = useId();
 
 const { format, scale, size, result, isExporting, download, copy } =
-  useMockupExport(() => props);
+  useMockupExport(() => source);
 
-const chooseFormat = (value: unknown) => {
-  const choice = EXPORT_FORMAT_NAMES.find((option) => option === value);
+const chooseFrom =
+  <Option,>(options: Option[], chosen: Ref<Option>) =>
+  (value: unknown) => {
+    const choice = options.find((option) => option === value);
 
-  if (choice) format.value = choice;
-};
+    if (choice !== undefined) chosen.value = choice;
+  };
 
-const chooseScale = (value: unknown) => {
-  const choice = EXPORT_SCALES.find((option) => option === value);
+const chooseFormat = chooseFrom(EXPORT_FORMAT_NAMES, format);
 
-  if (choice) scale.value = choice;
-};
+const chooseScale = chooseFrom(EXPORT_SCALES, scale);
 </script>
 
 <template>
   <UiPopover>
     <UiPopoverTrigger as-child>
-      <UiButton variant="default" :disabled="!props.look || !props.shot">
+      <UiButton variant="default" :disabled="!source.look || !source.shot">
         <Download />
         {{ t('editor.export.open') }}
         <ChevronDown />
