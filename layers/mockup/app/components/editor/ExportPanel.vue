@@ -110,6 +110,7 @@ const chooseScale = chooseFrom(EXPORT_SCALES, scale);
         </UiButton>
       </div>
       <output
+        role="status"
         class="block text-center"
         :class="
           result === 'copied'
