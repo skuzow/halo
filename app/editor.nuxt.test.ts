@@ -292,6 +292,18 @@ const stubExportEdge = ({ encodes = true } = {}) => {
   return { saved, toBlob, createObjectURL, revokeObjectURL };
 };
 
+const encodesLater = (edge: ReturnType<typeof stubExportEdge>) => {
+  let finishEncoding = () => {};
+  edge.toBlob.mockImplementationOnce((callback, type) => {
+    finishEncoding = () => callback(new Blob(['mockup'], { type }));
+  });
+
+  return async () => {
+    finishEncoding();
+    await flushPromises();
+  };
+};
+
 const downloadButton = (label = 'Download PNG') =>
   exportPanel()
     .findAll<HTMLButtonElement>('button')
@@ -340,18 +352,6 @@ const copyButton = (label = 'Copy image to clipboard') =>
 const copy = async (label?: string) => {
   await copyButton(label).trigger('click');
   await flushPromises();
-};
-
-const encodesLater = (edge: ReturnType<typeof stubExportEdge>) => {
-  let finishEncoding = () => {};
-  edge.toBlob.mockImplementation((callback, type) => {
-    finishEncoding = () => callback(new Blob(['mockup'], { type }));
-  });
-
-  return async () => {
-    finishEncoding();
-    await flushPromises();
-  };
 };
 
 const pickSwatch = async (hex: string) => {
@@ -1494,7 +1494,7 @@ describe('editor', () => {
   it('disables Download and Copy while either one is in progress', async () => {
     const edge = stubExportEdge();
     const clipboard = stubClipboard();
-    const finishEncoding = encodesLater(edge);
+    const finishCopying = encodesLater(edge);
     await openEditor();
     await openExport();
 
@@ -1504,14 +1504,15 @@ describe('editor', () => {
       copyButton().element.disabled
     ];
     await download();
-    await finishEncoding();
+    await finishCopying();
+    const finishDownloading = encodesLater(edge);
     await download();
     const whileDownloading = [
       downloadButton().element.disabled,
       copyButton().element.disabled
     ];
     await copy();
-    await finishEncoding();
+    await finishDownloading();
 
     expect(whileCopying).toEqual([true, true]);
     expect(whileDownloading).toEqual([true, true]);
@@ -1549,6 +1550,43 @@ describe('editor', () => {
     await finishEncoding();
 
     expect(clipboard.written).toEqual([]);
+  });
+
+  it('drops an Export whose Shot is replaced before it finishes, and exports the new Shot', async () => {
+    const edge = stubExportEdge();
+    const finishEncoding = encodesLater(edge);
+    await openEditor();
+    await openExport();
+    await download();
+    readsAs(shotReading());
+    await replaceImage(imageFile({ type: 'image/png', name: 'pricing.png' }));
+
+    await finishEncoding();
+    const droppedSaves = [...edge.saved];
+    const droppedStatus = exportStatus().text();
+    await download();
+
+    expect(droppedSaves).toEqual([]);
+    expect(droppedStatus).toBe('2400 × 1260 px');
+    expect(edge.saved).toEqual([
+      { href: OBJECT_URL, download: 'halo-pricing-2400x1260.png' }
+    ]);
+    expect(downloadButton().element.disabled).toBe(false);
+  });
+
+  it('drops an Export still drawing when the editor closes', async () => {
+    const edge = stubExportEdge();
+    const finishEncoding = encodesLater(edge);
+    await openEditor();
+    await openExport();
+    await download();
+    mounted?.unmount();
+    mounted = undefined;
+
+    await finishEncoding();
+
+    expect(edge.saved).toEqual([]);
+    expect(edge.createObjectURL).not.toHaveBeenCalled();
   });
 
   it('leaves scale changes out of undo and redo', async () => {
