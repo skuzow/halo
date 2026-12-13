@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronDown, Download } from '@lucide/vue';
+import { ChevronDown, Copy, Download } from '@lucide/vue';
 import type { Look } from '#layers/mockup/shared/domain/look';
 import type { Shot } from '#layers/mockup/app/utils/readShot';
 import { EXPORT_SCALES } from '#layers/mockup/shared/domain/exportFile';
@@ -14,7 +14,7 @@ const { t } = useI18n();
 
 const headingId = useId();
 
-const { scale, size, result, isExporting, download } = useMockupExport(
+const { scale, size, result, isExporting, download, copy } = useMockupExport(
   () => props
 );
 
@@ -71,22 +71,36 @@ const chooseScale = (value: unknown) => {
           </UiToggleGroupItem>
         </UiToggleGroup>
       </div>
-      <UiButton
-        variant="default"
-        size="lg"
-        :disabled="isExporting"
-        @click="download"
-      >
-        <Download />
-        {{ t('editor.export.download', { format: 'PNG' }) }}
-      </UiButton>
+      <div class="flex gap-2">
+        <UiButton
+          variant="default"
+          size="lg"
+          class="flex-1"
+          :disabled="isExporting"
+          @click="download"
+        >
+          <Download />
+          {{ t('editor.export.download', { format: 'PNG' }) }}
+        </UiButton>
+        <UiButton
+          variant="secondary"
+          size="icon-lg"
+          :aria-label="t('editor.export.copy')"
+          :disabled="isExporting"
+          @click="copy"
+        >
+          <Copy />
+        </UiButton>
+      </div>
       <p
         role="status"
         class="m-0 text-center"
         :class="
-          result
-            ? 'text-destructive text-[13px]/5'
-            : 'text-muted-foreground font-mono text-xs/5 font-medium tabular-nums'
+          result === 'copied'
+            ? 'text-foreground text-[13px]/5'
+            : result
+              ? 'text-destructive text-[13px]/5'
+              : 'text-muted-foreground font-mono text-xs/5 font-medium tabular-nums'
         "
       >
         {{

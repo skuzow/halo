@@ -304,6 +304,56 @@ const download = async (label?: string) => {
 
 const exportStatus = () => exportPanel().find('[role="status"]');
 
+const stubClipboard = ({
+  supportsImages = true,
+  refuses = false
+}: { supportsImages?: boolean; refuses?: boolean } = {}) => {
+  const created: Record<string, Promise<Blob>>[] = [];
+  const written: Blob[] = [];
+
+  class FakeClipboardItem {
+    constructor(readonly items: Record<string, Promise<Blob>>) {
+      if (!supportsImages) throw new TypeError('image/png is not supported');
+      created.push(items);
+    }
+  }
+
+  vi.stubGlobal('ClipboardItem', FakeClipboardItem);
+  const write = vi
+    .spyOn(navigator.clipboard, 'write')
+    .mockImplementation(async (items) => {
+      const blobs = await Promise.all(
+        items.flatMap((item) =>
+          Object.values((item as unknown as FakeClipboardItem).items)
+        )
+      );
+      if (refuses) throw new DOMException('Write refused', 'NotAllowedError');
+      written.push(...blobs);
+    });
+
+  return { created, written, write };
+};
+
+const copyButton = (label = 'Copy image to clipboard') =>
+  exportPanel().find<HTMLButtonElement>(`button[aria-label="${label}"]`);
+
+const copy = async (label?: string) => {
+  await copyButton(label).trigger('click');
+  await flushPromises();
+};
+
+const encodesLater = (edge: ReturnType<typeof stubExportEdge>) => {
+  let finishEncoding = () => {};
+  edge.toBlob.mockImplementation((callback, type) => {
+    finishEncoding = () => callback(new Blob(['mockup'], { type }));
+  });
+
+  return async () => {
+    finishEncoding();
+    await flushPromises();
+  };
+};
+
 const pickSwatch = async (hex: string) => {
   await swatches()
     .find((swatch) => swatch.attributes('aria-label') === hex)!
@@ -1362,6 +1412,145 @@ describe('editor', () => {
     expect(downloadButton().element.disabled).toBe(false);
   });
 
+  it('puts an icon-only Copy button next to Download', async () => {
+    await openEditor();
+    await openExport();
+
+    const buttons = exportPanel().findAll('button');
+    const download = buttons.findIndex(
+      (button) => button.element === downloadButton().element
+    );
+
+    expect(buttons[download + 1]?.element).toBe(copyButton().element);
+    expect(copyButton().text()).toBe('');
+    expect(copyButton().find('svg').exists()).toBe(true);
+  });
+
+  it('copies the Mockup as a PNG made in the click, says so, then shows the size again', async () => {
+    const edge = stubExportEdge();
+    const clipboard = stubClipboard();
+    await openEditor();
+    await openExport();
+    await chooseExport('Scale', '3×');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    copyButton().element.click();
+    const madeInClick = [
+      clipboard.created.length,
+      clipboard.write.mock.calls.length
+    ];
+    await flushPromises();
+    const copied = exportStatus().text();
+    vi.advanceTimersByTime(5000);
+    await flushPromises();
+    vi.useRealTimers();
+
+    expect(madeInClick).toEqual([1, 1]);
+    expect(Object.keys(clipboard.created[0]!)).toEqual(['image/png']);
+    expect(vi.mocked(paintMockup).mock.lastCall?.[1]).toMatchObject({
+      width: 3600,
+      height: 1890
+    });
+    expect(clipboard.written.map((blob) => blob.type)).toEqual(['image/png']);
+    expect(edge.saved).toEqual([]);
+    expect(copied).toBe('Copied the image.');
+    expect(exportPanel().exists()).toBe(true);
+    expect(exportStatus().text()).toBe('3600 × 1890 px');
+  });
+
+  it.each([
+    ['has no ClipboardItem', () => vi.stubGlobal('ClipboardItem', undefined)],
+    ['cannot copy images', () => stubClipboard({ supportsImages: false })],
+    ['refuses the write', () => stubClipboard({ refuses: true })]
+  ])('suggests Download when the browser %s', async (_name, stubBrowser) => {
+    const edge = stubExportEdge();
+    stubBrowser();
+    await openEditor();
+    await openExport();
+
+    await copy();
+
+    expect(exportStatus().text()).toBe(
+      "This browser can't copy images. Use Download instead."
+    );
+    expect(edge.saved).toEqual([]);
+    expect(copyButton().element.disabled).toBe(false);
+  });
+
+  it('says the Mockup is too big when the copy cannot be encoded', async () => {
+    stubExportEdge({ encodes: false });
+    const clipboard = stubClipboard();
+    await openEditor();
+    await openExport();
+
+    await copy();
+
+    expect(exportStatus().text()).toBe(
+      'This Mockup is too big for this browser at that scale. Try a smaller one.'
+    );
+    expect(clipboard.written).toEqual([]);
+  });
+
+  it('disables Download and Copy while either one is in progress', async () => {
+    const edge = stubExportEdge();
+    const clipboard = stubClipboard();
+    const finishEncoding = encodesLater(edge);
+    await openEditor();
+    await openExport();
+
+    await copy();
+    const whileCopying = [
+      downloadButton().element.disabled,
+      copyButton().element.disabled
+    ];
+    await download();
+    await finishEncoding();
+    await download();
+    const whileDownloading = [
+      downloadButton().element.disabled,
+      copyButton().element.disabled
+    ];
+    await copy();
+    await finishEncoding();
+
+    expect(whileCopying).toEqual([true, true]);
+    expect(whileDownloading).toEqual([true, true]);
+    expect(clipboard.written).toHaveLength(1);
+    expect(edge.saved).toHaveLength(1);
+    expect(edge.toBlob).toHaveBeenCalledTimes(2);
+    expect(downloadButton().element.disabled).toBe(false);
+    expect(copyButton().element.disabled).toBe(false);
+  });
+
+  it('drops a Copy whose Shot is replaced before it finishes', async () => {
+    const finishEncoding = encodesLater(stubExportEdge());
+    const clipboard = stubClipboard();
+    await openEditor();
+    await openExport();
+
+    await copy();
+    readsAs(shotReading());
+    await replaceImage(imageFile({ type: 'image/png', name: 'pricing.png' }));
+    await finishEncoding();
+
+    expect(clipboard.written).toEqual([]);
+    expect(exportStatus().text()).toBe('2400 × 1260 px');
+  });
+
+  it('drops a Copy whose editor closes before it finishes', async () => {
+    const finishEncoding = encodesLater(stubExportEdge());
+    const clipboard = stubClipboard();
+    await openEditor();
+    await openExport();
+
+    await copy();
+    await useRouter().push('/');
+    await reachPath('/');
+    await finishEncoding();
+
+    expect(clipboard.written).toEqual([]);
+  });
+
   it('leaves scale changes out of undo and redo', async () => {
     await openEditor();
     await openExport();
@@ -1404,6 +1593,23 @@ describe('editor', () => {
     expect(labels).toEqual(['Exportar', true, true, true]);
     expect(exportStatus().text()).toBe(
       'Este mockup es demasiado grande para este navegador a esa escala. Prueba con una más pequeña.'
+    );
+  });
+
+  it('speaks Spanish when copying on /es', async () => {
+    stubExportEdge();
+    const clipboard = stubClipboard();
+    await openEditor('/es');
+    await openExport('Exportar');
+
+    await copy('Copiar imagen al portapapeles');
+    const copied = exportStatus().text();
+    clipboard.write.mockRejectedValue(new DOMException('', 'NotAllowedError'));
+    await copy('Copiar imagen al portapapeles');
+
+    expect(copied).toBe('Imagen copiada.');
+    expect(exportStatus().text()).toBe(
+      'Este navegador no puede copiar imágenes. Usa Descargar.'
     );
   });
 
