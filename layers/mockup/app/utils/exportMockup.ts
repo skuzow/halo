@@ -23,10 +23,14 @@ export const drawExport = async (
 ) => {
   const canvas = document.createElement('canvas');
   const background = exportBackground(format, painting.look.style);
-  await paintMockup(
-    canvas,
-    background ? { ...painting, background } : painting
-  );
+  try {
+    await paintMockup(
+      canvas,
+      background ? { ...painting, background } : painting
+    );
+  } catch {
+    return null;
+  }
 
   return encode(canvas, format);
 };

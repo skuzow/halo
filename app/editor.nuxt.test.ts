@@ -1406,6 +1406,27 @@ describe('editor', () => {
     expect(exportStatus().text()).toBe('2400 × 1260 px');
   });
 
+  it('says the Mockup is too big and enables Download and Copy again when drawing it throws', async () => {
+    const edge = stubExportEdge();
+    await openEditor();
+    await openExport();
+    vi.mocked(paintMockup).mockRejectedValueOnce(new Error('painter broke'));
+
+    await download();
+    const refused = exportStatus().text();
+    const disabled = [
+      downloadButton().element.disabled,
+      copyButton().element.disabled
+    ];
+    await download();
+
+    expect(refused).toBe(
+      'This Mockup is too big for this browser at that scale. Try a smaller one.'
+    );
+    expect(disabled).toEqual([false, false]);
+    expect(edge.saved).toHaveLength(1);
+  });
+
   it('disables Download while an Export is being encoded', async () => {
     const edge = stubExportEdge();
     let finishEncoding = () => {};

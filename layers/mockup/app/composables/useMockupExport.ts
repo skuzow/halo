@@ -60,8 +60,12 @@ export const useMockupExport = (source: () => ExportSource) => {
     const fileSize = size.value;
     const fileFormat = format.value;
     isExporting.value = true;
-    const blob = await drawExport({ look, shot, ...fileSize }, fileFormat);
-    isExporting.value = false;
+    const blob = await drawExport(
+      { look, shot, ...fileSize },
+      fileFormat
+    ).finally(() => {
+      isExporting.value = false;
+    });
 
     if (isStale(shot)) return;
 
