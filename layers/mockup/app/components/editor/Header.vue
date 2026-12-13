@@ -1,14 +1,24 @@
 <script setup lang="ts">
 import { ChevronLeft, Moon, Redo2, Sun, Undo2 } from '@lucide/vue';
 import { useMounted } from '@vueuse/core';
-import type { CanvasName } from '#layers/mockup/shared/domain/look';
+import type { CanvasName, Look } from '#layers/mockup/shared/domain/look';
+import type { Shot } from '#layers/mockup/app/utils/readShot';
 import { CANVAS_SIZES } from '#layers/mockup/shared/domain/look';
 
-const { name, canvas, canUndo, canRedo } = defineProps<{
+const {
+  name,
+  canvas,
+  canUndo,
+  canRedo,
+  look = undefined,
+  shot = undefined
+} = defineProps<{
   name: string;
   canvas: CanvasName;
   canUndo: boolean;
   canRedo: boolean;
+  look?: Look;
+  shot?: Shot;
 }>();
 
 const emit = defineEmits<{ undo: []; redo: [] }>();
@@ -105,5 +115,6 @@ const shortcuts = computed(() =>
       <Sun v-if="isDark" />
       <Moon v-else />
     </UiButton>
+    <EditorExportPanel :name="name" :look="look" :shot="shot" />
   </header>
 </template>

@@ -77,6 +77,15 @@
         "soft": "Soft",
         "medium": "Medium"
       }
+    },
+    "export": {
+      "open": "Export",
+      "title": "Export",
+      "format": "Format",
+      "scale": "Scale",
+      "size": "{width} × {height} px",
+      "download": "Download {format}",
+      "tooBig": "This Mockup is too big for this browser at that scale. Try a smaller one."
     }
   }
 }

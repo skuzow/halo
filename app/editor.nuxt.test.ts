@@ -239,6 +239,71 @@ const replaceImage = async (file: File, label?: string) => {
 const replaceStatus = () =>
   new DOMWrapper(document.querySelector('section output'));
 
+const exportButton = (label = 'Export') =>
+  header()
+    .findAll<HTMLButtonElement>('button')
+    .find((button) => button.text() === label)!;
+
+const exportPanel = () =>
+  new DOMWrapper(document.querySelector('[role="dialog"]'));
+
+const openExport = async (label?: string) => {
+  await exportButton(label).trigger('click');
+  await flushPromises();
+};
+
+const exportChoices = (label: string) =>
+  exportPanel().find(`[role="group"][aria-label="${label}"]`);
+
+const pressedExportChoice = (label: string) =>
+  exportChoices(label)
+    .findAll('button[aria-pressed="true"], button[data-state="on"]')
+    .map((button) => button.text());
+
+const chooseExport = async (label: string, choice: string) => {
+  await exportChoices(label)
+    .findAll('button')
+    .find((button) => button.text() === choice)!
+    .trigger('click');
+  await flushPromises();
+};
+
+const OBJECT_URL = 'blob:http://localhost:3000/mockup';
+
+const stubExportEdge = ({ encodes = true } = {}) => {
+  const saved: { href: string; download: string }[] = [];
+  const toBlob = vi
+    .spyOn(HTMLCanvasElement.prototype, 'toBlob')
+    .mockImplementation((callback, type) => {
+      callback(encodes ? new Blob(['mockup'], { type }) : null);
+    });
+  const createObjectURL = vi
+    .spyOn(URL, 'createObjectURL')
+    .mockReturnValue(OBJECT_URL);
+  const revokeObjectURL = vi
+    .spyOn(URL, 'revokeObjectURL')
+    .mockImplementation(() => {});
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+    this: HTMLAnchorElement
+  ) {
+    saved.push({ href: this.href, download: this.download });
+  });
+
+  return { saved, toBlob, createObjectURL, revokeObjectURL };
+};
+
+const downloadButton = (label = 'Download PNG') =>
+  exportPanel()
+    .findAll<HTMLButtonElement>('button')
+    .find((button) => button.text() === label)!;
+
+const download = async (label?: string) => {
+  await downloadButton(label).trigger('click');
+  await flushPromises();
+};
+
+const exportStatus = () => exportPanel().find('[role="status"]');
+
 const pickSwatch = async (hex: string) => {
   await swatches()
     .find((swatch) => swatch.attributes('aria-label') === hex)!
@@ -503,10 +568,16 @@ describe('editor', () => {
     expect(reading.kind === 'shot' && reading.image.close).toHaveBeenCalled();
   });
 
-  it('keeps the screenshot out of the URL, cookies and storage', async () => {
+  it('keeps the screenshot and its Export out of the URL, cookies and storage', async () => {
+    const edge = stubExportEdge();
     const cookies = document.cookie;
 
     await openEditor();
+    await openExport();
+    await chooseExport('Scale', '3×');
+    await download();
+
+    expect(edge.saved).toHaveLength(1);
 
     expect(Object.keys(localStorage)).toEqual(
       Object.keys(localStorage).filter((key) => key === 'nuxt-color-mode')
@@ -1118,6 +1189,222 @@ describe('editor', () => {
 
     expect(replaceStatus().text()).toBe('');
     expect(toolbar().text()).toContain('newer.png');
+  });
+
+  it('puts Export after the theme switch and keeps it disabled until the Shot is ready', async () => {
+    const finishReading = readsLater();
+    await openEditor();
+    const waiting = exportButton().element.disabled;
+
+    await finishReading(shotReading());
+
+    expect(waiting).toBe(true);
+    expect(exportButton().element.disabled).toBe(false);
+    expect(exportButton().text()).toBe('Export');
+    expect(header().findAll('button').at(-1)?.element).toBe(
+      exportButton().element
+    );
+  });
+
+  it('opens Export at 2× with the pixel size of the Canvas', async () => {
+    await openEditor();
+
+    await openExport();
+
+    expect(exportPanel().find('h2').text()).toBe('Export');
+    expect(pressedExportChoice('Format')).toEqual(['PNG']);
+    expect(
+      exportChoices('Scale')
+        .findAll('button')
+        .map((button) => button.text())
+    ).toEqual(['1×', '2×', '3×']);
+    expect(pressedExportChoice('Scale')).toEqual(['2×']);
+    expect(exportStatus().text()).toBe('2400 × 1260 px');
+  });
+
+  it('follows the scale and the Canvas in the pixel size', async () => {
+    await openEditor();
+    await openExport();
+
+    await chooseExport('Scale', '3×');
+    const tripled = exportStatus().text();
+    await choose('Size', '4:5');
+
+    expect(tripled).toBe('3600 × 1890 px');
+    expect(exportStatus().text()).toBe('3240 × 4050 px');
+  });
+
+  it('closes Export with Esc and gives focus back to the Export button', async () => {
+    await openEditor();
+    await openExport();
+
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+    );
+    await flushPromises();
+
+    expect(exportPanel().exists()).toBe(false);
+    expect(document.activeElement).toBe(exportButton().element);
+  });
+
+  it('closes Export with a click outside it', async () => {
+    await openEditor();
+    await openExport();
+
+    stage().element.dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true })
+    );
+    await flushPromises();
+
+    expect(exportPanel().exists()).toBe(false);
+  });
+
+  it('reaches the Export choices with Tab and moves through them with the arrow keys', async () => {
+    await openEditor();
+    await openExport();
+    const focusedOnOpen = exportPanel().element.contains(
+      document.activeElement
+    );
+    const [one, two] = exportChoices('Scale').findAll('button');
+
+    (one!.element as HTMLElement).focus();
+    await one!.trigger('keydown', { key: 'ArrowRight' });
+
+    expect(focusedOnOpen).toBe(true);
+    expect(document.activeElement).toBe(two!.element);
+  });
+
+  it('downloads the current Look as a PNG at the Canvas size times the scale', async () => {
+    const edge = stubExportEdge();
+    await openEditor();
+    await choose('Frame', 'Light');
+    await openExport();
+    await chooseExport('Scale', '3×');
+    const stagePainting = lastPainting();
+
+    await download();
+
+    const [canvas, painting] = vi.mocked(paintMockup).mock.lastCall!;
+    expect(canvas).not.toBe(stage().element);
+    expect(painting).toEqual({
+      look: stagePainting?.look,
+      shot: stagePainting?.shot,
+      width: 3600,
+      height: 1890
+    });
+    expect(edge.toBlob).toHaveBeenCalledWith(expect.any(Function), 'image/png');
+    expect(edge.createObjectURL).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'image/png' })
+    );
+    expect(edge.saved).toEqual([
+      { href: OBJECT_URL, download: 'halo-landing-3600x1890.png' }
+    ]);
+    await vi.waitFor(() =>
+      expect(edge.revokeObjectURL).toHaveBeenCalledWith(OBJECT_URL)
+    );
+    expect(exportPanel().exists()).toBe(true);
+    expect(exportStatus().text()).toBe('3600 × 1890 px');
+  });
+
+  it.each([
+    ['Lumen Example.png', 'halo-lumen-example-2400x1260.png'],
+    ['  --Pricing__Page (v2)!!.webp', 'halo-pricing-page-v2-2400x1260.png'],
+    ['café.menu.jpg', 'halo-caf-menu-2400x1260.png'],
+    ['★★★.png', 'halo-mockup-2400x1260.png']
+  ])('names the download of %s as %s', async (fileName, saved) => {
+    const edge = stubExportEdge();
+    await openEditor('/', imageFile({ name: fileName }));
+    await openExport();
+
+    await download();
+
+    expect(edge.saved.map((file) => file.download)).toEqual([saved]);
+  });
+
+  it('says the Mockup is too big when it cannot be encoded, then shows the size again', async () => {
+    const edge = stubExportEdge({ encodes: false });
+    await openEditor();
+    await openExport();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    await download();
+    const refused = exportStatus().text();
+    vi.advanceTimersByTime(5000);
+    await flushPromises();
+    vi.useRealTimers();
+
+    expect(refused).toBe(
+      'This Mockup is too big for this browser at that scale. Try a smaller one.'
+    );
+    expect(edge.saved).toEqual([]);
+    expect(edge.createObjectURL).not.toHaveBeenCalled();
+    expect(exportStatus().text()).toBe('2400 × 1260 px');
+  });
+
+  it('disables Download while an Export is being encoded', async () => {
+    const edge = stubExportEdge();
+    let finishEncoding = () => {};
+    edge.toBlob.mockImplementation((callback, type) => {
+      finishEncoding = () => callback(new Blob(['mockup'], { type }));
+    });
+    await openEditor();
+    await openExport();
+
+    await download();
+    const busy = downloadButton().element.disabled;
+    await download();
+    finishEncoding();
+    await flushPromises();
+
+    expect(busy).toBe(true);
+    expect(edge.toBlob).toHaveBeenCalledOnce();
+    expect(edge.saved).toHaveLength(1);
+    expect(downloadButton().element.disabled).toBe(false);
+  });
+
+  it('leaves scale changes out of undo and redo', async () => {
+    await openEditor();
+    await openExport();
+
+    await chooseExport('Scale', '1×');
+    await shortcut('metaKey');
+
+    expect(headerButton('Undo').element.disabled).toBe(true);
+    expect(pressedExportChoice('Scale')).toEqual(['1×']);
+  });
+
+  it('starts every editor visit at 2×', async () => {
+    await openEditor();
+    await openExport();
+    await chooseExport('Scale', '3×');
+    await useRouter().push('/');
+    await reachPath('/');
+
+    await uploadFile(imageFile());
+    await reachPath('/editor');
+    await flushPromises();
+    await openExport();
+
+    expect(pressedExportChoice('Scale')).toEqual(['2×']);
+  });
+
+  it('speaks Spanish in the Export panel on /es', async () => {
+    stubExportEdge({ encodes: false });
+    await openEditor('/es');
+
+    await openExport('Exportar');
+    const labels = [
+      exportPanel().find('h2').text(),
+      exportChoices('Formato').exists(),
+      exportChoices('Escala').exists(),
+      downloadButton('Descargar PNG').exists()
+    ];
+    await download('Descargar PNG');
+
+    expect(labels).toEqual(['Exportar', true, true, true]);
+    expect(exportStatus().text()).toBe(
+      'Este mockup es demasiado grande para este navegador a esa escala. Prueba con una más pequeña.'
+    );
   });
 
   it('speaks Spanish on the stage toolbar on /es', async () => {

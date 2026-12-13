@@ -26,6 +26,8 @@ const accent = computed(() =>
       :canvas="look?.canvas ?? 'og'"
       :can-undo="canUndo"
       :can-redo="canRedo"
+      :look="look"
+      :shot="shot"
       @undo="undo"
       @redo="redo"
     />
