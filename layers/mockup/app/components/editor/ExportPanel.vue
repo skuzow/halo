@@ -40,6 +40,7 @@ const chooseScale = chooseFrom(EXPORT_SCALES, scale);
       </UiButton>
     </UiPopoverTrigger>
     <UiPopoverContent
+      inline
       align="end"
       :collision-padding="16"
       :aria-labelledby="headingId"

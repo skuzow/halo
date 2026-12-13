@@ -157,10 +157,13 @@ const HALO_TINT = Object.fromEntries(
   TINT_VARIABLES.map((variable) => [variable, ''])
 );
 
-const controlsTint = () => {
-  const style = (inspector().element as HTMLElement).closest<HTMLElement>(
-    '[style]'
-  )?.style;
+const tintingAncestor = (element: Element | null): HTMLElement | null =>
+  !element || (element as HTMLElement).style?.getPropertyValue('--primary')
+    ? (element as HTMLElement | null)
+    : tintingAncestor(element.parentElement);
+
+const tintOf = (element: Element) => {
+  const style = tintingAncestor(element)?.style;
 
   return Object.fromEntries(
     TINT_VARIABLES.map((variable) => [
@@ -169,6 +172,8 @@ const controlsTint = () => {
     ])
   );
 };
+
+const controlsTint = () => tintOf(inspector().element);
 
 const tintVariables = (accent: string, theme: Theme) => {
   const tint = accentTint(accent, theme)!;
@@ -939,6 +944,18 @@ describe('editor', () => {
     expect(controlsTint()).toEqual(tintVariables('#2a7d94', 'light'));
   });
 
+  it('tints the Export panel with the Accent', async () => {
+    useColorMode().preference = 'dark';
+    await openEditor();
+    await pickSwatch('#2A7D94');
+
+    await openExport();
+
+    expect(tintOf(exportPanel().element)).toEqual(
+      tintVariables('#2a7d94', 'dark')
+    );
+  });
+
   it('keeps Halo’s own tint on the controls for a grey Shot', async () => {
     readsAs(shotReading(GREY_PALETTE));
 
@@ -1257,7 +1274,7 @@ describe('editor', () => {
     );
   });
 
-  it('opens Export at 2× with the pixel size of the Canvas', async () => {
+  it('opens Export at 1× with the pixel size of the Canvas', async () => {
     await openEditor();
 
     await openExport();
@@ -1269,8 +1286,8 @@ describe('editor', () => {
         .findAll('button')
         .map((button) => button.text())
     ).toEqual(['1×', '2×', '3×']);
-    expect(pressedExportChoice('Scale')).toEqual(['2×']);
-    expect(exportStatus().text()).toBe('2400 × 1260 px');
+    expect(pressedExportChoice('Scale')).toEqual(['1×']);
+    expect(exportStatus().text()).toBe('1200 × 630 px');
   });
 
   it('follows the scale and the Canvas in the pixel size', async () => {
@@ -1358,10 +1375,10 @@ describe('editor', () => {
   });
 
   it.each([
-    ['Lumen Example.png', 'halo-lumen-example-2400x1260.png'],
-    ['  --Pricing__Page (v2)!!.webp', 'halo-pricing-page-v2-2400x1260.png'],
-    ['café.menu.jpg', 'halo-caf-menu-2400x1260.png'],
-    ['★★★.png', 'halo-mockup-2400x1260.png']
+    ['Lumen Example.png', 'halo-lumen-example-1200x630.png'],
+    ['  --Pricing__Page (v2)!!.webp', 'halo-pricing-page-v2-1200x630.png'],
+    ['café.menu.jpg', 'halo-caf-menu-1200x630.png'],
+    ['★★★.png', 'halo-mockup-1200x630.png']
   ])('names the download of %s as %s', async (fileName, saved) => {
     const edge = stubExportEdge();
     await openEditor('/', imageFile({ name: fileName }));
@@ -1389,7 +1406,7 @@ describe('editor', () => {
     );
     expect(edge.saved).toEqual([]);
     expect(edge.createObjectURL).not.toHaveBeenCalled();
-    expect(exportStatus().text()).toBe('2400 × 1260 px');
+    expect(exportStatus().text()).toBe('1200 × 630 px');
   });
 
   it('clears the last message when a Download then works', async () => {
@@ -1404,7 +1421,7 @@ describe('editor', () => {
     await download();
 
     expect(edge.saved).toHaveLength(1);
-    expect(exportStatus().text()).toBe('2400 × 1260 px');
+    expect(exportStatus().text()).toBe('1200 × 630 px');
   });
 
   it('says the Mockup is too big and enables Download and Copy again when drawing it throws', async () => {
@@ -1492,8 +1509,8 @@ describe('editor', () => {
   });
 
   it.each([
-    ['JPEG', 'image/jpeg', 'halo-landing-2400x1260.jpg'],
-    ['WebP', 'image/webp', 'halo-landing-2400x1260.webp']
+    ['JPEG', 'image/jpeg', 'halo-landing-1200x630.jpg'],
+    ['WebP', 'image/webp', 'halo-landing-1200x630.webp']
   ])(
     'downloads a %s as %s at a quality of 0.92',
     async (format, type, fileName) => {
@@ -1575,7 +1592,7 @@ describe('editor', () => {
 
       expect(edge.saved).toEqual([]);
       expect(edge.createObjectURL).not.toHaveBeenCalled();
-      expect(exportStatus().text()).toBe('2400 × 1260 px');
+      expect(exportStatus().text()).toBe('1200 × 630 px');
     }
   );
 
@@ -1743,7 +1760,7 @@ describe('editor', () => {
     await finishEncoding();
 
     expect(clipboard.written).toEqual([]);
-    expect(exportStatus().text()).toBe('2400 × 1260 px');
+    expect(exportStatus().text()).toBe('1200 × 630 px');
   });
 
   it('drops a Copy whose editor closes before it finishes', async () => {
@@ -1775,9 +1792,9 @@ describe('editor', () => {
     await download();
 
     expect(droppedSaves).toEqual([]);
-    expect(droppedStatus).toBe('2400 × 1260 px');
+    expect(droppedStatus).toBe('1200 × 630 px');
     expect(edge.saved).toEqual([
-      { href: OBJECT_URL, download: 'halo-pricing-2400x1260.png' }
+      { href: OBJECT_URL, download: 'halo-pricing-1200x630.png' }
     ]);
     expect(downloadButton().element.disabled).toBe(false);
   });
@@ -1802,15 +1819,15 @@ describe('editor', () => {
     await openExport();
 
     await chooseExport('Format', 'JPEG');
-    await chooseExport('Scale', '1×');
+    await chooseExport('Scale', '3×');
     await shortcut('metaKey');
 
     expect(headerButton('Undo').element.disabled).toBe(true);
     expect(pressedExportChoice('Format')).toEqual(['JPEG']);
-    expect(pressedExportChoice('Scale')).toEqual(['1×']);
+    expect(pressedExportChoice('Scale')).toEqual(['3×']);
   });
 
-  it('starts every editor visit at PNG, 2×', async () => {
+  it('starts every editor visit at PNG, 1×', async () => {
     await openEditor();
     await openExport();
     await chooseExport('Format', 'WebP');
@@ -1824,7 +1841,7 @@ describe('editor', () => {
     await openExport();
 
     expect(pressedExportChoice('Format')).toEqual(['PNG']);
-    expect(pressedExportChoice('Scale')).toEqual(['2×']);
+    expect(pressedExportChoice('Scale')).toEqual(['1×']);
   });
 
   it('speaks Spanish in the Export panel on /es', async () => {
