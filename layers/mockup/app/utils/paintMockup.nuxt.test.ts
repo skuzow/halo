@@ -165,4 +165,29 @@ describe('paintMockup', () => {
 
     expect(canvasFills).toEqual([]);
   });
+
+  it('reports whether it painted the canvas', async () => {
+    const drawn = await paintMockup(
+      document.createElement('canvas'),
+      painting('')
+    );
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(null);
+
+    const undrawn = await paintMockup(
+      document.createElement('canvas'),
+      painting('')
+    );
+
+    expect([drawn, undrawn]).toEqual([true, false]);
+  });
+
+  it('reports a dropped paint as not painted', async () => {
+    const canvas = document.createElement('canvas');
+
+    const older = paintMockup(canvas, painting('halo.skuz.dev'));
+    await paintMockup(canvas, painting(''));
+    releaseFont();
+
+    expect(await older).toBe(false);
+  });
 });

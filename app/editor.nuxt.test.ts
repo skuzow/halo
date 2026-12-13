@@ -363,6 +363,7 @@ const pickSwatch = async (hex: string) => {
 
 beforeEach(() => {
   readsAs(shotReading());
+  vi.mocked(paintMockup).mockResolvedValue(true);
   vi.spyOn(
     HTMLCanvasElement.prototype,
     'getBoundingClientRect'
@@ -1425,6 +1426,28 @@ describe('editor', () => {
     );
     expect(disabled).toEqual([false, false]);
     expect(edge.saved).toHaveLength(1);
+  });
+
+  it('says the Mockup is too big and encodes nothing when the canvas cannot be drawn at that size', async () => {
+    const edge = stubExportEdge();
+    const clipboard = stubClipboard();
+    await openEditor();
+    await openExport();
+    vi.mocked(paintMockup).mockResolvedValue(false);
+
+    await download();
+    const downloaded = exportStatus().text();
+    await copy();
+
+    expect(downloaded).toBe(
+      'This Mockup is too big for this browser at that scale. Try a smaller one.'
+    );
+    expect(exportStatus().text()).toBe(
+      'This Mockup is too big for this browser at that scale. Try a smaller one.'
+    );
+    expect(edge.toBlob).not.toHaveBeenCalled();
+    expect(edge.saved).toEqual([]);
+    expect(clipboard.written).toEqual([]);
   });
 
   it('disables Download while an Export is being encoded', async () => {

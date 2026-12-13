@@ -23,16 +23,12 @@ export const drawExport = async (
 ) => {
   const canvas = document.createElement('canvas');
   const background = exportBackground(format, painting.look.style);
-  try {
-    await paintMockup(
-      canvas,
-      background ? { ...painting, background } : painting
-    );
-  } catch {
-    return null;
-  }
+  const isPainted = await paintMockup(
+    canvas,
+    background ? { ...painting, background } : painting
+  ).catch(() => false);
 
-  return encode(canvas, format);
+  return isPainted ? encode(canvas, format) : null;
 };
 
 export const saveFile = (blob: Blob, fileName: string) => {

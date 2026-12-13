@@ -340,7 +340,7 @@ const isClosed = (image: ImageBitmap) => image.width === 0;
 export const paintMockup = async (
   canvas: HTMLCanvasElement,
   painting: MockupPainting
-) => {
+): Promise<boolean> => {
   latestPainting.set(canvas, painting);
 
   if (writesAddress(painting.look)) {
@@ -349,13 +349,13 @@ export const paintMockup = async (
       latestPainting.get(canvas) !== painting ||
       isClosed(painting.shot.image)
     )
-      return;
+      return false;
   }
 
   canvas.width = painting.width;
   canvas.height = painting.height;
   const context = canvas.getContext('2d');
-  if (!context) return;
+  if (!context) return false;
 
   const layout = layoutMockup({
     size: painting,
@@ -374,4 +374,6 @@ export const paintMockup = async (
   }
   paintBackdrop(context, painting);
   paintFrame(context, layout, painting);
+
+  return true;
 };
