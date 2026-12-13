@@ -1430,20 +1430,41 @@ describe('editor', () => {
     }
   );
 
-  it('leaves scale changes out of undo and redo', async () => {
+  it('saves nothing and says this browser cannot make WebP when it encodes another type', async () => {
+    const edge = stubExportEdge();
+    edge.toBlob.mockImplementation((callback) => {
+      callback(new Blob(['mockup'], { type: 'image/png' }));
+    });
+    await openEditor();
+    await openExport();
+    await chooseExport('Format', 'WebP');
+
+    await download('Download WebP');
+
+    expect(edge.saved).toEqual([]);
+    expect(edge.createObjectURL).not.toHaveBeenCalled();
+    expect(exportStatus().text()).toBe(
+      "This browser can't make WebP. Pick PNG or JPEG."
+    );
+  });
+
+  it('leaves format and scale changes out of undo and redo', async () => {
     await openEditor();
     await openExport();
 
+    await chooseExport('Format', 'JPEG');
     await chooseExport('Scale', '1×');
     await shortcut('metaKey');
 
     expect(headerButton('Undo').element.disabled).toBe(true);
+    expect(pressedExportChoice('Format')).toEqual(['JPEG']);
     expect(pressedExportChoice('Scale')).toEqual(['1×']);
   });
 
-  it('starts every editor visit at 2×', async () => {
+  it('starts every editor visit at PNG, 2×', async () => {
     await openEditor();
     await openExport();
+    await chooseExport('Format', 'WebP');
     await chooseExport('Scale', '3×');
     await useRouter().push('/');
     await reachPath('/');
@@ -1453,6 +1474,7 @@ describe('editor', () => {
     await flushPromises();
     await openExport();
 
+    expect(pressedExportChoice('Format')).toEqual(['PNG']);
     expect(pressedExportChoice('Scale')).toEqual(['2×']);
   });
 
@@ -1472,6 +1494,22 @@ describe('editor', () => {
     expect(labels).toEqual(['Exportar', true, true, true]);
     expect(exportStatus().text()).toBe(
       'Este mockup es demasiado grande para este navegador a esa escala. Prueba con una más pequeña.'
+    );
+  });
+
+  it('names the format and refuses WebP in Spanish on /es', async () => {
+    const edge = stubExportEdge();
+    edge.toBlob.mockImplementation((callback) => {
+      callback(new Blob(['mockup'], { type: 'image/png' }));
+    });
+    await openEditor('/es');
+    await openExport('Exportar');
+    await chooseExport('Formato', 'WebP');
+
+    await download('Descargar WebP');
+
+    expect(exportStatus().text()).toBe(
+      'Este navegador no puede crear WebP. Elige PNG o JPEG.'
     );
   });
 

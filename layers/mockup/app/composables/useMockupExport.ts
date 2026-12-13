@@ -7,12 +7,13 @@ import type { Shot } from '#layers/mockup/app/utils/readShot';
 import {
   DEFAULT_EXPORT_FORMAT,
   DEFAULT_EXPORT_SCALE,
+  EXPORT_FORMATS,
   exportFileName,
   exportSize
 } from '#layers/mockup/shared/domain/exportFile';
 import { drawExport, saveFile } from '#layers/mockup/app/utils/exportMockup';
 
-export type ExportResult = 'tooBig';
+export type ExportResult = 'tooBig' | 'cannotMakeWebp';
 
 const RESULT_SHOWN_FOR = 4000;
 
@@ -51,6 +52,11 @@ export const useMockupExport = (source: () => ExportSource) => {
 
     if (!blob) {
       show('tooBig');
+      return;
+    }
+
+    if (blob.type !== EXPORT_FORMATS[fileFormat].type) {
+      show(fileFormat === 'webp' ? 'cannotMakeWebp' : 'tooBig');
       return;
     }
 
