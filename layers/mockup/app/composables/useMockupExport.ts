@@ -102,10 +102,13 @@ export const useMockupExport = (source: () => ExportSource) => {
       });
       const isCopied = await copyToClipboard(png);
 
-      if (isStale(shot)) return;
+      if (isCopied) {
+        if (!isStale(shot)) show('copied');
+        return;
+      }
 
-      if (isCopied) show('copied');
-      else show((await drawn) ? 'cantCopy' : 'tooBig');
+      const blob = await drawn;
+      if (!isStale(shot)) show(blob ? 'cantCopy' : 'tooBig');
     });
 
   return { format, scale, size, result, isExporting, download, copy };

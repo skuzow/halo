@@ -1770,6 +1770,20 @@ describe('editor', () => {
     expect(exportStatus().text()).toBe('1200 × 630 px');
   });
 
+  it('says nothing about a refused Copy whose Shot is replaced before it finishes drawing', async () => {
+    const finishEncoding = encodesLater(stubExportEdge());
+    stubClipboard({ supportsImages: false });
+    await openEditor();
+    await openExport();
+
+    await copy();
+    readsAs(shotReading());
+    await replaceImage(imageFile({ type: 'image/png', name: 'pricing.png' }));
+    await finishEncoding();
+
+    expect(exportStatus().text()).toBe('1200 × 630 px');
+  });
+
   it('drops a Copy whose editor closes before it finishes', async () => {
     const finishEncoding = encodesLater(stubExportEdge());
     const clipboard = stubClipboard();
