@@ -69,7 +69,7 @@ const sourceSlug = (sourceName: string) =>
     .replace(/\.[^.]*$/, '')
     .toLowerCase()
     .replaceAll(/[^a-z0-9]+/g, '-')
-    .replaceAll(/^-+|-+$/g, '') || FALLBACK_SLUG;
+    .replaceAll(/^-|-$/g, '') || FALLBACK_SLUG;
 
 export const exportFileName = (
   sourceName: string,

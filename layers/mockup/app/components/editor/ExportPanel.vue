@@ -109,9 +109,8 @@ const chooseScale = chooseFrom(EXPORT_SCALES, scale);
           <Copy />
         </UiButton>
       </div>
-      <p
-        role="status"
-        class="m-0 text-center"
+      <output
+        class="block text-center"
         :class="
           result === 'copied'
             ? 'text-foreground text-[13px]/5'
@@ -128,7 +127,7 @@ const chooseScale = chooseFrom(EXPORT_SCALES, scale);
                 height: size.height
               })
         }}
-      </p>
+      </output>
     </UiPopoverContent>
   </UiPopover>
 </template>

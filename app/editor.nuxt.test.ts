@@ -326,7 +326,7 @@ const download = async (label?: string) => {
   await flushPromises();
 };
 
-const exportStatus = () => exportPanel().find('[role="status"]');
+const exportStatus = () => exportPanel().find('output');
 
 const stubClipboard = ({
   supportsImages = true,
@@ -1682,9 +1682,9 @@ describe('editor', () => {
         expect.any(Function),
         'image/png'
       );
-      expect(vi.mocked(paintMockup).mock.lastCall?.[1].background).toBe(
-        undefined
-      );
+      expect(
+        vi.mocked(paintMockup).mock.lastCall?.[1].background
+      ).toBeUndefined();
       expect(clipboard.written.map((blob) => blob.type)).toEqual(['image/png']);
       expect(exportStatus().text()).toBe('Copied the image.');
     }
