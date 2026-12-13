@@ -7,9 +7,17 @@ const PALETTE = ['#0a0a0b', '#2a7d94', '#45d1f2', '#13404f'];
 
 const writtenText: string[] = [];
 
+const canvasFills: string[] = [];
+
 const recordingContext = (): CanvasRenderingContext2D => {
   const context: Record<PropertyKey, unknown> = {
     fillText: (text: string) => writtenText.push(text),
+    fillRect(x: number, y: number, width: number, height: number) {
+      if (x === 0 && y === 0 && width === 600 && height === 315)
+        canvasFills.push(
+          typeof this.fillStyle === 'string' ? this.fillStyle : 'pattern'
+        );
+    },
     measureText: () => ({ width: 0 }),
     createImageData: (width: number, height: number) => ({
       data: new Uint8ClampedArray(width * height * 4)
@@ -43,6 +51,7 @@ let failFont = () => {};
 
 beforeEach(() => {
   writtenText.length = 0;
+  canvasFills.length = 0;
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
     () => recordingContext() as never
   );
@@ -130,5 +139,30 @@ describe('paintMockup', () => {
     await painted;
 
     expect(writtenText).toEqual([]);
+  });
+
+  it('paints the background fill over the whole canvas before the Backdrop', async () => {
+    const plain = painting('');
+    plain.look.style = 'solid';
+    await paintMockup(document.createElement('canvas'), plain);
+    const backdropFills = [...canvasFills];
+    canvasFills.length = 0;
+
+    await paintMockup(document.createElement('canvas'), {
+      ...plain,
+      background: '#ffffff'
+    });
+
+    expect(backdropFills).not.toEqual([]);
+    expect(canvasFills).toEqual(['#ffffff', ...backdropFills]);
+  });
+
+  it('fills nothing over the whole canvas without a background fill or Backdrop', async () => {
+    const transparent = painting('');
+    transparent.look.style = 'none';
+
+    await paintMockup(document.createElement('canvas'), transparent);
+
+    expect(canvasFills).toEqual([]);
   });
 });
