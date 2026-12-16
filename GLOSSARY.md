@@ -17,7 +17,7 @@ A web address Halo suggests on the Create page, which the person can pick instea
 _Avoid_: example, demo
 
 **Capture**:
-Halo's server opening a pasted web address and taking a screenshot of it, which becomes the **Shot**.
+Halo's server opening a pasted web address and taking a screenshot of the top of the page, as a visitor with a desktop screen would first see it, which becomes the **Shot**. It shows whatever the site serves, cookie banners included, and Halo keeps neither the address nor the screenshot.
 _Avoid_: scrape, fetch
 
 **Shot**:
