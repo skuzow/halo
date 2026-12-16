@@ -34,7 +34,7 @@ export const captureAnswers = (next: Answer) => {
 export const captureFailsAs = (kind: string, status: number) =>
   captureAnswers(() => Response.json({ kind }, { status }));
 
-export const captureFinishesLater = () => {
+export const captureFinishesLater = (late: Answer = pngAnswer) => {
   let finish = () => {};
   const finished = new Promise<void>((resolve) => {
     finish = resolve;
@@ -42,7 +42,7 @@ export const captureFinishesLater = () => {
   captureAnswers(async () => {
     await finished;
 
-    return pngAnswer();
+    return late();
   });
 
   return () => finish();

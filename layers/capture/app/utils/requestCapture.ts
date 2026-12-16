@@ -4,7 +4,9 @@ import { CAPTURE_FAILURES } from '#layers/capture/shared/domain/capture';
 const RETRY_DELAY = 10_000;
 
 export type CaptureAnswer =
-  { kind: 'captured'; screenshot: Blob } | { kind: CaptureFailure };
+  | { kind: 'captured'; screenshot: Blob }
+  | { kind: CaptureFailure }
+  | { kind: 'dropped' };
 
 const readFailure = async (response: Response): Promise<CaptureFailure> => {
   const { kind } = (await response.json()) as { kind?: unknown };
@@ -12,12 +14,16 @@ const readFailure = async (response: Response): Promise<CaptureFailure> => {
   return CAPTURE_FAILURES.find((failure) => failure === kind) ?? 'unopened';
 };
 
-const askOnce = async (address: string): Promise<CaptureAnswer> => {
+const send = async (
+  address: string,
+  signal: AbortSignal
+): Promise<CaptureAnswer> => {
   try {
     const response = await fetch('/api/capture', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ address })
+      body: JSON.stringify({ address }),
+      signal
     });
 
     return response.ok
@@ -28,21 +34,34 @@ const askOnce = async (address: string): Promise<CaptureAnswer> => {
   }
 };
 
-const waitToRetry = () =>
+const askOnce = async (
+  address: string,
+  signal: AbortSignal
+): Promise<CaptureAnswer> => {
+  const answer = await send(address, signal);
+
+  return signal.aborted ? { kind: 'dropped' } : answer;
+};
+
+const waitToRetry = (signal: AbortSignal) =>
   new Promise<void>((resolve) => {
-    setTimeout(resolve, RETRY_DELAY);
+    const timer = setTimeout(resolve, RETRY_DELAY);
+    signal.addEventListener('abort', () => {
+      clearTimeout(timer);
+      resolve();
+    });
   });
 
 export const requestCapture = async (
   address: string,
-  { onRetry }: { onRetry: () => void }
+  { onRetry, signal }: { onRetry: () => void; signal: AbortSignal }
 ): Promise<CaptureAnswer> => {
-  const first = await askOnce(address);
+  const first = await askOnce(address, signal);
 
   if (first.kind !== 'busy') return first;
 
   onRetry();
-  await waitToRetry();
+  await waitToRetry(signal);
 
-  return askOnce(address);
+  return signal.aborted ? { kind: 'dropped' } : askOnce(address, signal);
 };
