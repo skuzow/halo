@@ -14,7 +14,7 @@ Cloudflare atiende cada petición que llega a Halo. Para servirla, recibe tu dir
 
 Cuando pegas un enlace y pulsas Generar, el servidor de Halo abre esa dirección con un navegador de Cloudflare, hace una captura de pantalla y te la envía. La página se abre desde la red de Cloudflare, no desde tu navegador.
 
-Halo no guarda ni la dirección ni la captura, y la dirección no aparece en los registros ni en las trazas. En los registros sí queda que alguien pidió una captura, con los mismos datos que en cualquier otra petición, pero no de qué página.
+Halo no guarda ni la dirección ni la captura, y la dirección no aparece en los registros ni en las trazas. En los registros sí queda que alguien pidió una captura, con los mismos datos que en cualquier otra petición, pero no de qué página; si la captura falla, queda también el tipo de fallo, por ejemplo, que la página no se pudo abrir.
 
 Para que nadie acapare las capturas, uso tu dirección IP para limitar cuántas puedes pedir por minuto. Cloudflare lleva esa cuenta, que es aproximada. Halo no guarda tu IP por su cuenta, pero sí figura en los registros de Cloudflare.
 

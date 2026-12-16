@@ -14,7 +14,7 @@ Cloudflare handles every request that reaches Halo. To serve it, it receives you
 
 When you paste a link and press Generate, Halo's server opens that address with a Cloudflare browser, takes a screenshot and sends it to you. The page is opened from Cloudflare's network, not from your browser.
 
-Halo keeps neither the address nor the screenshot, and the address doesn't appear in the logs or the traces. The logs do show that someone asked for a capture, with the same data as any other request, but not of which page.
+Halo keeps neither the address nor the screenshot, and the address doesn't appear in the logs or the traces. The logs do show that someone asked for a capture, with the same data as any other request, but not of which page; if the capture fails, they also show the kind of failure, such as a page that couldn't be opened.
 
 So that nobody takes up all the captures, I use your IP address to limit how many you can ask for per minute. Cloudflare keeps that count, which is approximate. Halo doesn't store your IP address itself, but it does appear in Cloudflare's logs.
 
