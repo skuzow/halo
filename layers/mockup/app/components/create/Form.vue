@@ -2,40 +2,13 @@
 import type { ComponentPublicInstance } from 'vue';
 import { ArrowRight, Image, Link, LoaderCircle } from '@lucide/vue';
 import { defaultDocument, useEventListener } from '@vueuse/core';
-import { isNavigationFailure } from 'vue-router';
-import type {
-  EditorRefusal,
-  FinishedCapture,
-  HandedOffSource
-} from '#layers/mockup/app/utils/handOffSource';
-import type { CaptureFailure } from '#layers/capture/shared/domain/capture';
+import type { Refusal } from '#layers/mockup/app/composables/useCreateCapture';
 import type { Source } from '#layers/mockup/shared/domain/source';
-import { requestCapture } from '#layers/capture/app/utils/requestCapture';
-import {
-  dropHandedOffSource,
-  handOffSource,
-  hasHandedOffSource,
-  takeEditorRefusal
-} from '#layers/mockup/app/utils/handOffSource';
-import type { ScreenshotReading } from '#layers/mockup/shared/domain/screenshot';
-import type { WebAddressReading } from '#layers/capture/shared/domain/webAddress';
 import {
   SCREENSHOT_TYPES,
   readScreenshot
 } from '#layers/mockup/shared/domain/screenshot';
-import {
-  readWebAddress,
-  tidyWebAddress
-} from '#layers/capture/shared/domain/webAddress';
-
-type Refusal = Exclude<WebAddressReading | ScreenshotReading, Source>;
-
-type Status =
-  | {
-      tone: 'error';
-      key: `create.${Refusal['kind'] | CaptureFailure | EditorRefusal}`;
-    }
-  | { tone: 'info'; key: 'create.capturing' | 'create.retrying' };
+import { readWebAddress } from '#layers/capture/shared/domain/webAddress';
 
 const REFUSALS = new Set<string>([
   'empty',
@@ -50,84 +23,14 @@ const isRefusal = (reading: Source | Refusal): reading is Refusal =>
 const SAMPLES = ['skuz.link', 'vuejs.org', 'shadcn-vue.com'];
 
 const { t } = useI18n();
-const localePath = useLocalePath();
-const router = useRouter();
+const { status, isCapturing, refuse, capture, dropCapture, openUpload } =
+  useCreateCapture();
 
 const address = ref('');
-const editorRefusal = takeEditorRefusal();
-const runningCapture = shallowRef<AbortController>();
-const isCapturing = computed(() => runningCapture.value !== undefined);
-const status = ref<Status | undefined>(
-  editorRefusal && { tone: 'error', key: `create.${editorRefusal}` }
-);
 const field = useTemplateRef<ComponentPublicInstance>('field');
 const picker = useTemplateRef<HTMLInputElement>('picker');
 
-let finishedCapture: FinishedCapture | undefined;
-
-const dropCapture = () => {
-  runningCapture.value?.abort();
-  runningCapture.value = undefined;
-  status.value = undefined;
-  if (finishedCapture) dropHandedOffSource(finishedCapture);
-};
-
-const isEditor = (path: string) => path === localePath('/editor');
-
-const stopRefusingEmptyEditor = router.beforeResolve(
-  (to) => !isEditor(to.path) || hasHandedOffSource()
-);
-
 watch(address, dropCapture);
-
-onBeforeRouteLeave((to) => {
-  if (!isEditor(to.path)) dropCapture();
-});
-
-onBeforeUnmount(() => {
-  stopRefusingEmptyEditor();
-  runningCapture.value?.abort();
-});
-
-const refuse = (kind: Refusal['kind'] | CaptureFailure) => {
-  status.value = { tone: 'error', key: `create.${kind}` };
-};
-
-const openEditor = async (source: HandedOffSource) => {
-  handOffSource(source);
-  status.value = undefined;
-
-  const failure = await navigateTo(localePath('/editor'));
-  if (isNavigationFailure(failure)) dropHandedOffSource(source);
-};
-
-const capture = async (url: string, typed: string) => {
-  const running = new AbortController();
-  runningCapture.value = running;
-  status.value = { tone: 'info', key: 'create.capturing' };
-
-  const answer = await requestCapture(url, {
-    signal: running.signal,
-    onRetry: () => {
-      status.value = { tone: 'info', key: 'create.retrying' };
-    }
-  });
-
-  if (answer.kind === 'dropped') return;
-
-  if (answer.kind === 'captured') {
-    finishedCapture = {
-      kind: 'capture',
-      address: tidyWebAddress(url, typed),
-      screenshot: answer.screenshot
-    };
-    await openEditor(finishedCapture);
-  } else {
-    refuse(answer.kind);
-  }
-
-  if (runningCapture.value === running) runningCapture.value = undefined;
-};
 
 const generate = async () => {
   if (isCapturing.value) return;
@@ -150,8 +53,7 @@ const take = async (file: File) => {
   if (isRefusal(reading)) {
     refuse(reading.kind);
   } else {
-    dropCapture();
-    await openEditor(reading);
+    await openUpload(reading);
   }
 };
 

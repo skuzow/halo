@@ -1,0 +1,108 @@
+import { isNavigationFailure } from 'vue-router';
+import type { CaptureFailure } from '#layers/capture/shared/domain/capture';
+import type { WebAddressReading } from '#layers/capture/shared/domain/webAddress';
+import type { ScreenshotReading } from '#layers/mockup/shared/domain/screenshot';
+import type { Source, Upload } from '#layers/mockup/shared/domain/source';
+import type {
+  EditorRefusal,
+  FinishedCapture,
+  HandedOffSource
+} from '#layers/mockup/app/utils/handOffSource';
+import { requestCapture } from '#layers/capture/app/utils/requestCapture';
+import { tidyWebAddress } from '#layers/capture/shared/domain/webAddress';
+import {
+  dropHandedOffSource,
+  handOffSource,
+  hasHandedOffSource,
+  takeEditorRefusal
+} from '#layers/mockup/app/utils/handOffSource';
+
+export type Refusal = Exclude<WebAddressReading | ScreenshotReading, Source>;
+
+type Problem = Refusal['kind'] | CaptureFailure | EditorRefusal;
+
+type Status =
+  | { tone: 'error'; key: `create.${Problem}` }
+  | { tone: 'info'; key: 'create.capturing' | 'create.retrying' };
+
+export const useCreateCapture = () => {
+  const localePath = useLocalePath();
+  const router = useRouter();
+
+  const runningCapture = shallowRef<AbortController>();
+  const isCapturing = computed(() => runningCapture.value !== undefined);
+  const status = ref<Status>();
+  let finishedCapture: FinishedCapture | undefined;
+
+  const refuse = (kind: Problem) => {
+    status.value = { tone: 'error', key: `create.${kind}` };
+  };
+
+  const editorRefusal = takeEditorRefusal();
+  if (editorRefusal) refuse(editorRefusal);
+
+  const dropCapture = () => {
+    runningCapture.value?.abort();
+    runningCapture.value = undefined;
+    status.value = undefined;
+    if (finishedCapture) dropHandedOffSource(finishedCapture);
+  };
+
+  const isEditor = (path: string) => path === localePath('/editor');
+
+  const stopRefusingEmptyEditor = router.beforeResolve(
+    (to) => !isEditor(to.path) || hasHandedOffSource()
+  );
+
+  onBeforeRouteLeave((to) => {
+    if (!isEditor(to.path)) dropCapture();
+  });
+
+  onBeforeUnmount(() => {
+    stopRefusingEmptyEditor();
+    runningCapture.value?.abort();
+  });
+
+  const openEditor = async (source: HandedOffSource) => {
+    handOffSource(source);
+    status.value = undefined;
+
+    const failure = await navigateTo(localePath('/editor'));
+    if (isNavigationFailure(failure)) dropHandedOffSource(source);
+  };
+
+  const capture = async (url: string, typed: string) => {
+    const running = new AbortController();
+    runningCapture.value = running;
+    status.value = { tone: 'info', key: 'create.capturing' };
+
+    const answer = await requestCapture(url, {
+      signal: running.signal,
+      onRetry: () => {
+        status.value = { tone: 'info', key: 'create.retrying' };
+      }
+    });
+
+    if (answer.kind === 'dropped') return;
+
+    if (answer.kind === 'captured') {
+      finishedCapture = {
+        kind: 'capture',
+        address: tidyWebAddress(url, typed),
+        screenshot: answer.screenshot
+      };
+      await openEditor(finishedCapture);
+    } else {
+      refuse(answer.kind);
+    }
+
+    if (runningCapture.value === running) runningCapture.value = undefined;
+  };
+
+  const openUpload = async (upload: Upload) => {
+    dropCapture();
+    await openEditor(upload);
+  };
+
+  return { status, isCapturing, refuse, capture, dropCapture, openUpload };
+};
