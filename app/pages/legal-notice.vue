@@ -8,7 +8,7 @@ definePageMeta({ i18n: { paths: { es: '/aviso-legal' } } });
 <template>
   <LegalArticle
     document-key="legalNotice"
-    updated="2026-12-07"
+    updated="2026-12-16"
     :versions="{ en, es }"
   />
 </template>

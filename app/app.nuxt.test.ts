@@ -206,7 +206,8 @@ describe('app', () => {
               ['who-runs-halo', '01Who runs Halo'],
               ['what-halo-is', '02What Halo is'],
               ['source-code', '03Source code'],
-              ['applicable-law', '04Applicable law']
+              ['captured-pages', '04Captured pages'],
+              ['applicable-law', '05Applicable law']
             ]
           },
           {
@@ -219,7 +220,8 @@ describe('app', () => {
               ['quien-gestiona-halo', '01Quién gestiona Halo'],
               ['que-es-halo', '02Qué es Halo'],
               ['codigo-fuente', '03Código fuente'],
-              ['ley-aplicable', '04Ley aplicable']
+              ['paginas-capturadas', '04Páginas capturadas'],
+              ['ley-aplicable', '05Ley aplicable']
             ]
           }
         ]
@@ -281,9 +283,12 @@ describe('app', () => {
                 '01What Halo is and who runs it'
               ],
               ['accepting-these-terms', '02Accepting these terms'],
-              ['no-guarantees', '03No guarantees'],
-              ['changes', '04Changes'],
-              ['law-and-courts', '05Law and courts']
+              ['what-you-may-capture', '03What you may capture'],
+              ['what-is-not-allowed', '04What is not allowed'],
+              ['reporting-abuse', '05Reporting abuse'],
+              ['no-guarantees', '06No guarantees'],
+              ['changes', '07Changes'],
+              ['law-and-courts', '08Law and courts']
             ]
           },
           {
@@ -301,9 +306,12 @@ describe('app', () => {
                 'aceptacion-de-estos-terminos',
                 '02Aceptación de estos términos'
               ],
-              ['sin-garantias', '03Sin garantías'],
-              ['cambios', '04Cambios'],
-              ['ley-y-tribunales', '05Ley y tribunales']
+              ['que-puedes-capturar', '03Qué puedes capturar'],
+              ['que-no-esta-permitido', '04Qué no está permitido'],
+              ['como-avisar-de-un-abuso', '05Cómo avisar de un abuso'],
+              ['sin-garantias', '06Sin garantías'],
+              ['cambios', '07Cambios'],
+              ['ley-y-tribunales', '08Ley y tribunales']
             ]
           }
         ]
@@ -424,14 +432,14 @@ describe('app', () => {
     });
 
     it.each([
-      ['/legal-notice', 'Last updated: December 7, 2026'],
-      ['/es/aviso-legal', 'Última actualización: 7 de diciembre de 2026']
+      ['/legal-notice', 'Last updated: December 16, 2026'],
+      ['/es/aviso-legal', 'Última actualización: 16 de diciembre de 2026']
     ])('dates %s for its locale', async (route, updated) => {
       const app = await mountApp(route);
 
       const time = app.find('main time');
 
-      expect(time.attributes('datetime')).toBe('2026-12-07');
+      expect(time.attributes('datetime')).toBe('2026-12-16');
       expect(time.element.parentElement?.textContent?.trim()).toBe(updated);
     });
 
@@ -444,7 +452,8 @@ describe('app', () => {
           '01Who runs Halo',
           '02What Halo is',
           '03Source code',
-          '04Applicable law'
+          '04Captured pages',
+          '05Applicable law'
         ]
       ],
       [
@@ -455,7 +464,8 @@ describe('app', () => {
           '01Quién gestiona Halo',
           '02Qué es Halo',
           '03Código fuente',
-          '04Ley aplicable'
+          '04Páginas capturadas',
+          '05Ley aplicable'
         ]
       ]
     ])(
