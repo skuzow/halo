@@ -1,2 +1,3 @@
-export type Source =
-  { kind: 'address'; url: string } | { kind: 'upload'; file: File };
+import type { WebAddress } from '#layers/capture/shared/domain/webAddress';
+
+export type Source = WebAddress | { kind: 'upload'; file: File };

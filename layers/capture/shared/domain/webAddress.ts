@@ -1,9 +1,7 @@
-import type { Source } from './source';
+export type WebAddress = { kind: 'address'; url: string };
 
 export type WebAddressReading =
-  | Extract<Source, { kind: 'address' }>
-  | { kind: 'empty' }
-  | { kind: 'invalid' };
+  WebAddress | { kind: 'empty' } | { kind: 'invalid' };
 
 const SCHEME_AHEAD = /^[a-z][a-z0-9+.-]*:/i;
 

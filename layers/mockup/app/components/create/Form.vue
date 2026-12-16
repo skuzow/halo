@@ -14,12 +14,12 @@ import {
   takeEditorRefusal
 } from '#layers/mockup/app/utils/handOffSource';
 import type { ScreenshotReading } from '#layers/mockup/shared/domain/screenshot';
-import type { WebAddressReading } from '#layers/mockup/shared/domain/webAddress';
+import type { WebAddressReading } from '#layers/capture/shared/domain/webAddress';
 import {
   SCREENSHOT_TYPES,
   readScreenshot
 } from '#layers/mockup/shared/domain/screenshot';
-import { readWebAddress } from '#layers/mockup/shared/domain/webAddress';
+import { readWebAddress } from '#layers/capture/shared/domain/webAddress';
 
 type Refusal = Exclude<WebAddressReading | ScreenshotReading, Source>;
 

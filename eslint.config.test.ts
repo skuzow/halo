@@ -94,9 +94,39 @@ describe('layer boundaries', () => {
     expect(messages).toEqual([
       {
         ruleId: expect.any(String),
-        message: expect.stringContaining('cannot import mockup')
+        message: expect.stringContaining('cannot import capture or mockup')
       }
     ]);
+  });
+
+  it.each([
+    "import { handOffSource } from '#layers/mockup/app/utils/handOffSource';",
+    "import type { Source } from '../../../mockup/shared/domain/source';",
+    "const source = import('#layers/mockup/shared/domain/source');"
+  ])(
+    'rejects capture importing the mockup layer above it: %s',
+    async (code) => {
+      const messages = await lint(
+        'layers/capture/shared/domain/fixture.ts',
+        code
+      );
+
+      expect(messages).toEqual([
+        {
+          ruleId: expect.any(String),
+          message: expect.stringContaining('cannot import mockup')
+        }
+      ]);
+    }
+  );
+
+  it('lets the mockup layer import capture below it', async () => {
+    const messages = await lint(
+      'layers/mockup/app/utils/fixture.ts',
+      "import { readWebAddress } from '#layers/capture/shared/domain/webAddress';"
+    );
+
+    expect(messages).toEqual([]);
   });
 
   it('lets the mockup layer import base below it', async () => {
