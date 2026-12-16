@@ -77,6 +77,19 @@
         "soft": "Suave",
         "medium": "Media"
       }
+    },
+    "export": {
+      "open": "Exportar",
+      "title": "Exportar",
+      "format": "Formato",
+      "scale": "Escala",
+      "size": "{width} × {height} px",
+      "download": "Descargar {format}",
+      "tooBig": "Este mockup es demasiado grande para este navegador a esa escala. Prueba con una más pequeña.",
+      "cannotMakeWebp": "Este navegador no puede crear WebP. Elige PNG o JPEG.",
+      "copy": "Copiar imagen al portapapeles",
+      "copied": "Imagen copiada.",
+      "cantCopy": "Este navegador no puede copiar imágenes. Usa Descargar."
     }
   },
   "notFound": {

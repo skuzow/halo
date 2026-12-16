@@ -2,10 +2,11 @@
 import { ChevronLeft, Moon, Redo2, Sun, Undo2 } from '@lucide/vue';
 import { useMounted } from '@vueuse/core';
 import type { CanvasName } from '#layers/mockup/shared/domain/look';
+import type { ExportSource } from '#layers/mockup/app/composables/useMockupExport';
 import { CANVAS_SIZES } from '#layers/mockup/shared/domain/look';
 
-const { name, canvas, canUndo, canRedo } = defineProps<{
-  name: string;
+const { exportSource, canvas, canUndo, canRedo } = defineProps<{
+  exportSource: ExportSource;
   canvas: CanvasName;
   canUndo: boolean;
   canRedo: boolean;
@@ -49,7 +50,9 @@ const shortcuts = computed(() =>
     </UiButton>
     <SiteLogo :size="24" />
     <div class="flex min-w-0 flex-[1_1_160px] flex-col pl-2">
-      <strong class="truncate text-sm/[18px] font-medium">{{ name }}</strong>
+      <strong class="truncate text-sm/[18px] font-medium">{{
+        exportSource.name
+      }}</strong>
       <span class="text-muted-foreground text-xs/4">
         {{
           t('editor.canvasSummary', {
@@ -105,5 +108,6 @@ const shortcuts = computed(() =>
       <Sun v-if="isDark" />
       <Moon v-else />
     </UiButton>
+    <EditorExportPanel :source="exportSource" />
   </header>
 </template>

@@ -7,9 +7,17 @@ const PALETTE = ['#0a0a0b', '#2a7d94', '#45d1f2', '#13404f'];
 
 const writtenText: string[] = [];
 
+const canvasFills: string[] = [];
+
 const recordingContext = (): CanvasRenderingContext2D => {
   const context: Record<PropertyKey, unknown> = {
     fillText: (text: string) => writtenText.push(text),
+    fillRect(x: number, y: number, width: number, height: number) {
+      if (x === 0 && y === 0 && width === 600 && height === 315)
+        canvasFills.push(
+          typeof this.fillStyle === 'string' ? this.fillStyle : 'pattern'
+        );
+    },
     measureText: () => ({ width: 0 }),
     createImageData: (width: number, height: number) => ({
       data: new Uint8ClampedArray(width * height * 4)
@@ -26,7 +34,7 @@ const painting = (
   address: string,
   image = { width: 1440, height: 900 } as ImageBitmap
 ): MockupPainting => ({
-  look: { ...defaultLook(1), address },
+  look: { ...defaultLook(1), canvas: 'og', address },
   shot: {
     image,
     width: 1440,
@@ -43,6 +51,7 @@ let failFont = () => {};
 
 beforeEach(() => {
   writtenText.length = 0;
+  canvasFills.length = 0;
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
     () => recordingContext() as never
   );
@@ -134,11 +143,53 @@ describe('paintMockup', () => {
     expect(writtenText).toEqual([]);
   });
 
-  it('reports nothing painted when the canvas has no 2D context', async () => {
+  it('paints the background fill over the whole canvas before the Backdrop', async () => {
+    const plain = painting('');
+    plain.look.style = 'solid';
+    await paintMockup(document.createElement('canvas'), plain);
+    const backdropFills = [...canvasFills];
+    canvasFills.length = 0;
+
+    await paintMockup(document.createElement('canvas'), {
+      ...plain,
+      background: '#ffffff'
+    });
+
+    expect(backdropFills).not.toEqual([]);
+    expect(canvasFills).toEqual(['#ffffff', ...backdropFills]);
+  });
+
+  it('fills nothing over the whole canvas without a background fill or Backdrop', async () => {
+    const transparent = painting('');
+    transparent.look.style = 'none';
+
+    await paintMockup(document.createElement('canvas'), transparent);
+
+    expect(canvasFills).toEqual([]);
+  });
+
+  it('reports whether it painted the canvas', async () => {
+    const drawn = await paintMockup(
+      document.createElement('canvas'),
+      painting('')
+    );
     vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(null);
 
-    expect(
-      await paintMockup(document.createElement('canvas'), painting(''))
-    ).toBe(false);
+    const undrawn = await paintMockup(
+      document.createElement('canvas'),
+      painting('')
+    );
+
+    expect([drawn, undrawn]).toEqual([true, false]);
+  });
+
+  it('reports a dropped paint as not painted', async () => {
+    const canvas = document.createElement('canvas');
+
+    const older = paintMockup(canvas, painting('halo.skuz.dev'));
+    await paintMockup(canvas, painting(''));
+    releaseFont();
+
+    expect(await older).toBe(false);
   });
 });

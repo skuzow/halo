@@ -1,4 +1,6 @@
 <script lang="ts" setup>
+import { DEFAULT_CANVAS } from '#layers/mockup/shared/domain/look';
+
 definePageMeta({ layout: 'editor', middleware: 'editor-source' });
 
 const {
@@ -14,6 +16,12 @@ const {
   replaceRefusal
 } = useMockupEditor();
 
+const exportSource = computed(() => ({
+  name: name.value,
+  look: look.value,
+  shot: shot.value
+}));
+
 const accent = computed(() =>
   look.value ? shot.value?.palette[look.value.accent] : undefined
 );
@@ -22,8 +30,8 @@ const accent = computed(() =>
 <template>
   <EditorAccentTint :accent="accent" class="flex min-h-0 flex-1 flex-col">
     <EditorHeader
-      :name="name"
-      :canvas="look?.canvas ?? 'og'"
+      :export-source="exportSource"
+      :canvas="look?.canvas ?? DEFAULT_CANVAS"
       :can-undo="canUndo"
       :can-redo="canRedo"
       @undo="undo"

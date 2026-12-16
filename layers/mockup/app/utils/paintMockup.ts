@@ -10,6 +10,7 @@ import { loadFont } from '#layers/mockup/app/utils/loadFont';
 export type MockupPainting = Size & {
   look: Look;
   shot: Pick<Shot, 'image' | 'width' | 'height' | 'palette'>;
+  background?: string;
 };
 
 type Context = CanvasRenderingContext2D;
@@ -368,6 +369,10 @@ export const paintMockup = async (
     }
   });
 
+  if (painting.background) {
+    context.fillStyle = painting.background;
+    context.fillRect(0, 0, painting.width, painting.height);
+  }
   paintBackdrop(context, painting);
   paintFrame(context, layout, painting);
 

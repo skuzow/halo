@@ -157,10 +157,20 @@ const HALO_TINT = Object.fromEntries(
   TINT_VARIABLES.map((variable) => [variable, ''])
 );
 
-const controlsTint = () => {
-  const style = (inspector().element as HTMLElement).closest<HTMLElement>(
-    '[style]'
-  )?.style;
+const tintingAncestor = (element: Element | null): HTMLElement | null => {
+  if (!element) return null;
+
+  if (
+    element instanceof HTMLElement &&
+    element.style.getPropertyValue('--primary')
+  )
+    return element;
+
+  return tintingAncestor(element.parentElement);
+};
+
+const tintOf = (element: Element) => {
+  const style = tintingAncestor(element)?.style;
 
   return Object.fromEntries(
     TINT_VARIABLES.map((variable) => [
@@ -169,6 +179,8 @@ const controlsTint = () => {
     ])
   );
 };
+
+const controlsTint = () => tintOf(inspector().element);
 
 const tintVariables = (accent: string, theme: Theme) => {
   const tint = accentTint(accent, theme)!;
@@ -239,6 +251,121 @@ const replaceImage = async (file: File, label?: string) => {
 const replaceStatus = () =>
   new DOMWrapper(document.querySelector('section output'));
 
+const exportButton = (label = 'Export') =>
+  header()
+    .findAll<HTMLButtonElement>('button')
+    .find((button) => button.text() === label)!;
+
+const exportPanel = () =>
+  new DOMWrapper(document.querySelector('[role="dialog"]'));
+
+const openExport = async (label?: string) => {
+  await exportButton(label).trigger('click');
+  await flushPromises();
+};
+
+const exportChoices = (label: string) =>
+  exportPanel().find(`[role="group"][aria-label="${label}"]`);
+
+const pressedExportChoice = (label: string) =>
+  exportChoices(label)
+    .findAll('button[aria-pressed="true"], button[data-state="on"]')
+    .map((button) => button.text());
+
+const chooseExport = async (label: string, choice: string) => {
+  await exportChoices(label)
+    .findAll('button')
+    .find((button) => button.text() === choice)!
+    .trigger('click');
+  await flushPromises();
+};
+
+const OBJECT_URL = 'blob:http://localhost:3000/mockup';
+
+const stubExportEdge = ({ encodes = true } = {}) => {
+  const saved: { href: string; download: string }[] = [];
+  const toBlob = vi
+    .spyOn(HTMLCanvasElement.prototype, 'toBlob')
+    .mockImplementation((callback, type) => {
+      callback(encodes ? new Blob(['mockup'], { type }) : null);
+    });
+  const createObjectURL = vi
+    .spyOn(URL, 'createObjectURL')
+    .mockReturnValue(OBJECT_URL);
+  const revokeObjectURL = vi
+    .spyOn(URL, 'revokeObjectURL')
+    .mockImplementation(() => {});
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+    this: HTMLAnchorElement
+  ) {
+    saved.push({ href: this.href, download: this.download });
+  });
+
+  return { saved, toBlob, createObjectURL, revokeObjectURL };
+};
+
+const encodesLater = (edge: ReturnType<typeof stubExportEdge>) => {
+  let finishEncoding = () => {};
+  edge.toBlob.mockImplementationOnce((callback, type) => {
+    finishEncoding = () => callback(new Blob(['mockup'], { type }));
+  });
+
+  return async () => {
+    finishEncoding();
+    await flushPromises();
+  };
+};
+
+const downloadButton = (label = 'Download PNG') =>
+  exportPanel()
+    .findAll<HTMLButtonElement>('button')
+    .find((button) => button.text() === label)!;
+
+const download = async (label?: string) => {
+  await downloadButton(label).trigger('click');
+  await flushPromises();
+};
+
+const exportStatus = () => exportPanel().find('output');
+
+const stubClipboard = ({
+  supportsImages = true,
+  refuses = false
+}: { supportsImages?: boolean; refuses?: boolean } = {}) => {
+  const created: Record<string, Promise<Blob>>[] = [];
+  const written: Blob[] = [];
+
+  class FakeClipboardItem {
+    constructor(readonly items: Record<string, Promise<Blob>>) {
+      if (!supportsImages) throw new TypeError('image/png is not supported');
+      created.push(items);
+    }
+  }
+
+  vi.stubGlobal('ClipboardItem', FakeClipboardItem);
+  const write = vi
+    .spyOn(navigator.clipboard, 'write')
+    .mockImplementation(async (items) => {
+      const blobs = await Promise.all(
+        items.flatMap((item) =>
+          Object.values((item as unknown as FakeClipboardItem).items)
+        )
+      );
+      if (refuses) throw new DOMException('Write refused', 'NotAllowedError');
+      written.push(...blobs);
+    });
+
+  return { created, written, write };
+};
+
+const copyButton = (label = 'Copy image to clipboard') =>
+  exportPanel().find<HTMLButtonElement>(`button[aria-label="${label}"]`);
+
+const copy = async (label?: string) => {
+  await copyButton(label).trigger('click');
+  await flushPromises();
+};
+
 const pickSwatch = async (hex: string) => {
   await swatches()
     .find((swatch) => swatch.attributes('aria-label') === hex)!
@@ -248,6 +375,7 @@ const pickSwatch = async (hex: string) => {
 
 beforeEach(() => {
   readsAs(shotReading());
+  vi.mocked(paintMockup).mockResolvedValue(true);
   vi.spyOn(
     HTMLCanvasElement.prototype,
     'getBoundingClientRect'
@@ -378,6 +506,17 @@ describe('editor', () => {
     expect(readShot).not.toHaveBeenCalled();
   });
 
+  it('holds the default Canvas until the Shot is ready', async () => {
+    readsLater();
+
+    await openEditor();
+
+    expect(header().text()).toContain('Widescreen · 1920 × 1080');
+    expect(stage().element.parentElement?.style.aspectRatio).toBe(
+      '1920 / 1080'
+    );
+  });
+
   it('shows the Palette is being read until the Shot is ready', async () => {
     const finishReading = readsLater();
 
@@ -398,7 +537,7 @@ describe('editor', () => {
 
     expect(lastPainting()).toEqual({
       look: {
-        canvas: 'og',
+        canvas: '16:9',
         style: 'glow',
         accent: 2,
         frame: 'dark',
@@ -448,7 +587,7 @@ describe('editor', () => {
     expect(header().find('a svg').exists()).toBe(true);
     expect(header().text()).toContain('Halo');
     expect(header().find('strong').text()).toBe('landing.png');
-    expect(header().text()).toContain('OG image · 1200 × 630');
+    expect(header().text()).toContain('Widescreen · 1920 × 1080');
     expect(document.querySelector('footer')).toBeNull();
   });
 
@@ -474,7 +613,7 @@ describe('editor', () => {
     expect(
       header().find('a[aria-label="Volver a Crear"]').attributes('href')
     ).toBe('/es');
-    expect(header().text()).toContain('Imagen OG · 1200 × 630');
+    expect(header().text()).toContain('Panorámica · 1920 × 1080');
     expect(stageImage().attributes('aria-label')).toBe('Mockup de landing.png');
   });
 
@@ -503,10 +642,16 @@ describe('editor', () => {
     expect(reading.kind === 'shot' && reading.image.close).toHaveBeenCalled();
   });
 
-  it('keeps the screenshot out of the URL, cookies and storage', async () => {
+  it('keeps the screenshot and its Export out of the URL, cookies and storage', async () => {
+    const edge = stubExportEdge();
     const cookies = document.cookie;
 
     await openEditor();
+    await openExport();
+    await chooseExport('Scale', '3×');
+    await download();
+
+    expect(edge.saved).toHaveLength(1);
 
     expect(Object.keys(localStorage)).toEqual(
       Object.keys(localStorage).filter((key) => key === 'nuxt-color-mode')
@@ -817,6 +962,18 @@ describe('editor', () => {
     expect(controlsTint()).toEqual(tintVariables('#2a7d94', 'light'));
   });
 
+  it('tints the Export panel with the Accent', async () => {
+    useColorMode().preference = 'dark';
+    await openEditor();
+    await pickSwatch('#2A7D94');
+
+    await openExport();
+
+    expect(tintOf(exportPanel().element)).toEqual(
+      tintVariables('#2a7d94', 'dark')
+    );
+  });
+
   it('keeps Halo’s own tint on the controls for a grey Shot', async () => {
     readsAs(shotReading(GREY_PALETTE));
 
@@ -886,7 +1043,7 @@ describe('editor', () => {
     const undone = lastPainting()?.look.canvas;
     await shortcut(modifier, { shiftKey: true });
 
-    expect(undone).toBe('og');
+    expect(undone).toBe('16:9');
     expect(lastPainting()?.look.canvas).toBe('1:1');
   });
 
@@ -1118,6 +1275,672 @@ describe('editor', () => {
 
     expect(replaceStatus().text()).toBe('');
     expect(toolbar().text()).toContain('newer.png');
+  });
+
+  it('puts Export after the theme switch and keeps it disabled until the Shot is ready', async () => {
+    const finishReading = readsLater();
+    await openEditor();
+    const waiting = exportButton().element.disabled;
+
+    await finishReading(shotReading());
+
+    expect(waiting).toBe(true);
+    expect(exportButton().element.disabled).toBe(false);
+    expect(exportButton().text()).toBe('Export');
+    expect(header().findAll('button').at(-1)?.element).toBe(
+      exportButton().element
+    );
+  });
+
+  it('opens Export at 2× with the pixel size of the Canvas', async () => {
+    await openEditor();
+
+    await openExport();
+
+    expect(exportPanel().find('h2').text()).toBe('Export');
+    expect(pressedExportChoice('Format')).toEqual(['PNG']);
+    expect(
+      exportChoices('Scale')
+        .findAll('button')
+        .map((button) => button.text())
+    ).toEqual(['1×', '2×', '3×']);
+    expect(pressedExportChoice('Scale')).toEqual(['2×']);
+    expect(exportStatus().text()).toBe('3840 × 2160 px');
+  });
+
+  it('follows the scale and the Canvas in the pixel size', async () => {
+    await openEditor();
+    await openExport();
+
+    await chooseExport('Scale', '3×');
+    const tripled = exportStatus().text();
+    await choose('Size', '4:5');
+
+    expect(tripled).toBe('5760 × 3240 px');
+    expect(exportStatus().text()).toBe('3240 × 4050 px');
+  });
+
+  it('closes Export with Esc and gives focus back to the Export button', async () => {
+    await openEditor();
+    await openExport();
+
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+    );
+    await flushPromises();
+
+    expect(exportPanel().exists()).toBe(false);
+    expect(document.activeElement).toBe(exportButton().element);
+  });
+
+  it('closes Export with a click outside it', async () => {
+    await openEditor();
+    await openExport();
+
+    stage().element.dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true })
+    );
+    await flushPromises();
+
+    expect(exportPanel().exists()).toBe(false);
+  });
+
+  it('reaches the Export choices with Tab and moves through them with the arrow keys', async () => {
+    await openEditor();
+    await openExport();
+    const focusedOnOpen = exportPanel().element.contains(
+      document.activeElement
+    );
+    const [one, two] = exportChoices('Scale').findAll('button');
+
+    (one!.element as HTMLElement).focus();
+    await one!.trigger('keydown', { key: 'ArrowRight' });
+
+    expect(focusedOnOpen).toBe(true);
+    expect(document.activeElement).toBe(two!.element);
+  });
+
+  it('downloads the current Look as a PNG at the Canvas size times the scale', async () => {
+    const edge = stubExportEdge();
+    await openEditor();
+    await choose('Frame', 'Light');
+    await openExport();
+    await chooseExport('Scale', '3×');
+    const stagePainting = lastPainting();
+
+    await download();
+
+    const [canvas, painting] = vi.mocked(paintMockup).mock.lastCall!;
+    expect(canvas).not.toBe(stage().element);
+    expect(painting).toEqual({
+      look: stagePainting?.look,
+      shot: stagePainting?.shot,
+      width: 5760,
+      height: 3240
+    });
+    expect(edge.toBlob).toHaveBeenCalledWith(expect.any(Function), 'image/png');
+    expect(edge.createObjectURL).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'image/png' })
+    );
+    expect(edge.saved).toEqual([
+      { href: OBJECT_URL, download: 'halo-landing-5760x3240.png' }
+    ]);
+    await vi.waitFor(() =>
+      expect(edge.revokeObjectURL).toHaveBeenCalledWith(OBJECT_URL)
+    );
+    expect(exportPanel().exists()).toBe(true);
+    expect(exportStatus().text()).toBe('5760 × 3240 px');
+  });
+
+  it.each([
+    ['Lumen Example.png', 'halo-lumen-example-3840x2160.png'],
+    ['  --Pricing__Page (v2)!!.webp', 'halo-pricing-page-v2-3840x2160.png'],
+    ['café.menu.jpg', 'halo-caf-menu-3840x2160.png'],
+    ['★★★.png', 'halo-mockup-3840x2160.png']
+  ])('names the download of %s as %s', async (fileName, saved) => {
+    const edge = stubExportEdge();
+    await openEditor('/', imageFile({ name: fileName }));
+    await openExport();
+
+    await download();
+
+    expect(edge.saved.map((file) => file.download)).toEqual([saved]);
+  });
+
+  it('says the Mockup is too big when it cannot be encoded, then shows the size again', async () => {
+    const edge = stubExportEdge({ encodes: false });
+    await openEditor();
+    await openExport();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    await download();
+    const refused = exportStatus().text();
+    vi.advanceTimersByTime(5000);
+    await flushPromises();
+    vi.useRealTimers();
+
+    expect(refused).toBe(
+      'This Mockup is too big for this browser at that scale. Try a smaller one.'
+    );
+    expect(edge.saved).toEqual([]);
+    expect(edge.createObjectURL).not.toHaveBeenCalled();
+    expect(exportStatus().text()).toBe('3840 × 2160 px');
+  });
+
+  it('clears the last message when a Download then works', async () => {
+    const edge = stubExportEdge({ encodes: false });
+    await openEditor();
+    await openExport();
+    await download();
+    edge.toBlob.mockImplementation((callback, type) => {
+      callback(new Blob(['mockup'], { type }));
+    });
+
+    await download();
+
+    expect(edge.saved).toHaveLength(1);
+    expect(exportStatus().text()).toBe('3840 × 2160 px');
+  });
+
+  it('says the Mockup is too big and enables Download and Copy again when drawing it throws', async () => {
+    const edge = stubExportEdge();
+    await openEditor();
+    await openExport();
+    vi.mocked(paintMockup).mockRejectedValueOnce(new Error('painter broke'));
+
+    await download();
+    const refused = exportStatus().text();
+    const disabled = [
+      downloadButton().element.disabled,
+      copyButton().element.disabled
+    ];
+    await download();
+
+    expect(refused).toBe(
+      'This Mockup is too big for this browser at that scale. Try a smaller one.'
+    );
+    expect(disabled).toEqual([false, false]);
+    expect(edge.saved).toHaveLength(1);
+  });
+
+  it('says the Mockup is too big and encodes nothing when the canvas cannot be drawn at that size', async () => {
+    const edge = stubExportEdge();
+    const clipboard = stubClipboard();
+    await openEditor();
+    await openExport();
+    vi.mocked(paintMockup).mockResolvedValue(false);
+
+    await download();
+    const downloaded = exportStatus().text();
+    await copy();
+
+    expect(downloaded).toBe(
+      'This Mockup is too big for this browser at that scale. Try a smaller one.'
+    );
+    expect(exportStatus().text()).toBe(
+      'This Mockup is too big for this browser at that scale. Try a smaller one.'
+    );
+    expect(edge.toBlob).not.toHaveBeenCalled();
+    expect(edge.saved).toEqual([]);
+    expect(clipboard.written).toEqual([]);
+  });
+
+  it('disables Download while an Export is being encoded', async () => {
+    const edge = stubExportEdge();
+    let finishEncoding = () => {};
+    edge.toBlob.mockImplementation((callback, type) => {
+      finishEncoding = () => callback(new Blob(['mockup'], { type }));
+    });
+    await openEditor();
+    await openExport();
+
+    await download();
+    const busy = downloadButton().element.disabled;
+    await download();
+    finishEncoding();
+    await flushPromises();
+
+    expect(busy).toBe(true);
+    expect(edge.toBlob).toHaveBeenCalledOnce();
+    expect(edge.saved).toHaveLength(1);
+    expect(downloadButton().element.disabled).toBe(false);
+  });
+
+  it.each([
+    ['JPEG', 'Download JPEG'],
+    ['WebP', 'Download WebP'],
+    ['PNG', 'Download PNG']
+  ])('names the %s format on the Download button', async (format, label) => {
+    await openEditor();
+    await openExport();
+    await chooseExport('Format', format === 'PNG' ? 'JPEG' : 'PNG');
+
+    await chooseExport('Format', format);
+
+    expect(
+      exportChoices('Format')
+        .findAll('button')
+        .map((button) => button.text())
+    ).toEqual(['PNG', 'JPEG', 'WebP']);
+    expect(pressedExportChoice('Format')).toEqual([format]);
+    expect(downloadButton(label).exists()).toBe(true);
+  });
+
+  it.each([
+    ['JPEG', 'image/jpeg', 'halo-landing-3840x2160.jpg'],
+    ['WebP', 'image/webp', 'halo-landing-3840x2160.webp']
+  ])(
+    'downloads a %s as %s at a quality of 0.92',
+    async (format, type, fileName) => {
+      const edge = stubExportEdge();
+      await openEditor();
+      await openExport();
+      await chooseExport('Format', format);
+
+      await download(`Download ${format}`);
+
+      expect(edge.toBlob).toHaveBeenCalledWith(
+        expect.any(Function),
+        type,
+        0.92
+      );
+      expect(edge.createObjectURL).toHaveBeenCalledWith(
+        expect.objectContaining({ type })
+      );
+      expect(edge.saved).toEqual([{ href: OBJECT_URL, download: fileName }]);
+    }
+  );
+
+  it.each([
+    ['JPEG', 'None', '#ffffff'],
+    ['PNG', 'None', undefined],
+    ['WebP', 'None', undefined],
+    ['JPEG', 'Glow', undefined]
+  ])(
+    'gives a %s with the %s Backdrop the background fill %s',
+    async (format, style, background) => {
+      stubExportEdge();
+      await openEditor();
+      await choose('Background style', style === 'Glow' ? 'None' : 'Glow');
+      await choose('Background style', style);
+      await openExport();
+      await chooseExport('Format', format);
+
+      await download(`Download ${format}`);
+
+      expect(vi.mocked(paintMockup).mock.lastCall?.[1].background).toBe(
+        background
+      );
+    }
+  );
+
+  it('saves nothing and says this browser cannot make WebP when it encodes another type', async () => {
+    const edge = stubExportEdge();
+    edge.toBlob.mockImplementation((callback) => {
+      callback(new Blob(['mockup'], { type: 'image/png' }));
+    });
+    await openEditor();
+    await openExport();
+    await chooseExport('Format', 'WebP');
+
+    await download('Download WebP');
+
+    expect(edge.saved).toEqual([]);
+    expect(edge.createObjectURL).not.toHaveBeenCalled();
+    expect(exportStatus().text()).toBe(
+      "This browser can't make WebP. Pick PNG or JPEG."
+    );
+  });
+
+  it.each([
+    ['PNG', 'image/webp'],
+    ['JPEG', 'image/png']
+  ])(
+    'saves nothing and blames no size when a %s is encoded as %s',
+    async (format, encodedType) => {
+      const edge = stubExportEdge();
+      edge.toBlob.mockImplementation((callback) => {
+        callback(new Blob(['mockup'], { type: encodedType }));
+      });
+      await openEditor();
+      await openExport();
+      await chooseExport('Format', format);
+
+      await download(`Download ${format}`);
+
+      expect(edge.saved).toEqual([]);
+      expect(edge.createObjectURL).not.toHaveBeenCalled();
+      expect(exportStatus().text()).toBe('3840 × 2160 px');
+    }
+  );
+
+  it('copies nothing and suggests Download when the copy is encoded as another type', async () => {
+    const edge = stubExportEdge();
+    edge.toBlob.mockImplementation((callback) => {
+      callback(new Blob(['mockup'], { type: 'image/jpeg' }));
+    });
+    const clipboard = stubClipboard();
+    await openEditor();
+    await openExport();
+
+    await copy();
+
+    expect(clipboard.written).toEqual([]);
+    expect(exportStatus().text()).toBe(
+      "This browser can't copy images. Use Download instead."
+    );
+  });
+
+  it('puts an icon-only Copy button next to Download', async () => {
+    await openEditor();
+    await openExport();
+
+    const buttons = exportPanel().findAll('button');
+    const download = buttons.findIndex(
+      (button) => button.element === downloadButton().element
+    );
+
+    expect(buttons[download + 1]?.element).toBe(copyButton().element);
+    expect(copyButton().text()).toBe('');
+    expect(copyButton().find('svg').exists()).toBe(true);
+  });
+
+  it('copies the Mockup as a PNG made in the click, says so, then shows the size again', async () => {
+    const edge = stubExportEdge();
+    const clipboard = stubClipboard();
+    await openEditor();
+    await openExport();
+    await chooseExport('Scale', '3×');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    copyButton().element.click();
+    const madeInClick = [
+      clipboard.created.length,
+      clipboard.write.mock.calls.length
+    ];
+    await flushPromises();
+    const copied = exportStatus().text();
+    vi.advanceTimersByTime(5000);
+    await flushPromises();
+    vi.useRealTimers();
+
+    expect(madeInClick).toEqual([1, 1]);
+    expect(Object.keys(clipboard.created[0]!)).toEqual(['image/png']);
+    expect(vi.mocked(paintMockup).mock.lastCall?.[1]).toMatchObject({
+      width: 5760,
+      height: 3240
+    });
+    expect(clipboard.written.map((blob) => blob.type)).toEqual(['image/png']);
+    expect(edge.saved).toEqual([]);
+    expect(copied).toBe('Copied the image.');
+    expect(exportPanel().exists()).toBe(true);
+    expect(exportStatus().text()).toBe('5760 × 3240 px');
+  });
+
+  it.each(['JPEG', 'WebP'])(
+    'copies a transparent PNG while %s is chosen',
+    async (format) => {
+      const edge = stubExportEdge();
+      const clipboard = stubClipboard();
+      await openEditor();
+      await choose('Background style', 'None');
+      await openExport();
+      await chooseExport('Format', format);
+
+      await copy();
+
+      expect(edge.toBlob).toHaveBeenCalledWith(
+        expect.any(Function),
+        'image/png'
+      );
+      expect(
+        vi.mocked(paintMockup).mock.lastCall?.[1].background
+      ).toBeUndefined();
+      expect(clipboard.written.map((blob) => blob.type)).toEqual(['image/png']);
+      expect(exportStatus().text()).toBe('Copied the image.');
+    }
+  );
+
+  it.each([
+    ['has no ClipboardItem', () => vi.stubGlobal('ClipboardItem', undefined)],
+    ['cannot copy images', () => stubClipboard({ supportsImages: false })],
+    ['refuses the write', () => stubClipboard({ refuses: true })]
+  ])('suggests Download when the browser %s', async (_name, stubBrowser) => {
+    const edge = stubExportEdge();
+    stubBrowser();
+    await openEditor();
+    await openExport();
+
+    await copy();
+
+    expect(exportStatus().text()).toBe(
+      "This browser can't copy images. Use Download instead."
+    );
+    expect(edge.saved).toEqual([]);
+    expect(copyButton().element.disabled).toBe(false);
+  });
+
+  it('says the Mockup is too big when the copy cannot be encoded', async () => {
+    stubExportEdge({ encodes: false });
+    const clipboard = stubClipboard();
+    await openEditor();
+    await openExport();
+
+    await copy();
+
+    expect(exportStatus().text()).toBe(
+      'This Mockup is too big for this browser at that scale. Try a smaller one.'
+    );
+    expect(clipboard.written).toEqual([]);
+  });
+
+  it('disables Download and Copy while either one is in progress', async () => {
+    const edge = stubExportEdge();
+    const clipboard = stubClipboard();
+    const finishCopying = encodesLater(edge);
+    await openEditor();
+    await openExport();
+
+    await copy();
+    const whileCopying = [
+      downloadButton().element.disabled,
+      copyButton().element.disabled
+    ];
+    await download();
+    await finishCopying();
+    const finishDownloading = encodesLater(edge);
+    await download();
+    const whileDownloading = [
+      downloadButton().element.disabled,
+      copyButton().element.disabled
+    ];
+    await copy();
+    await finishDownloading();
+
+    expect(whileCopying).toEqual([true, true]);
+    expect(whileDownloading).toEqual([true, true]);
+    expect(clipboard.written).toHaveLength(1);
+    expect(edge.saved).toHaveLength(1);
+    expect(edge.toBlob).toHaveBeenCalledTimes(2);
+    expect(downloadButton().element.disabled).toBe(false);
+    expect(copyButton().element.disabled).toBe(false);
+  });
+
+  it('drops a Copy whose Shot is replaced before it finishes', async () => {
+    const finishEncoding = encodesLater(stubExportEdge());
+    const clipboard = stubClipboard();
+    await openEditor();
+    await openExport();
+
+    await copy();
+    readsAs(shotReading());
+    await replaceImage(imageFile({ type: 'image/png', name: 'pricing.png' }));
+    await finishEncoding();
+
+    expect(clipboard.written).toEqual([]);
+    expect(exportStatus().text()).toBe('3840 × 2160 px');
+  });
+
+  it('says nothing about a refused Copy whose Shot is replaced before it finishes drawing', async () => {
+    const finishEncoding = encodesLater(stubExportEdge());
+    stubClipboard({ supportsImages: false });
+    await openEditor();
+    await openExport();
+
+    await copy();
+    readsAs(shotReading());
+    await replaceImage(imageFile({ type: 'image/png', name: 'pricing.png' }));
+    await finishEncoding();
+
+    expect(exportStatus().text()).toBe('3840 × 2160 px');
+  });
+
+  it('shows the size again when the Shot of a finished Copy is replaced', async () => {
+    stubExportEdge();
+    stubClipboard();
+    await openEditor();
+    await openExport();
+
+    await copy();
+    const copied = exportStatus().text();
+    readsAs(shotReading());
+    await replaceImage(imageFile({ type: 'image/png', name: 'pricing.png' }));
+
+    expect(copied).toBe('Copied the image.');
+    expect(exportStatus().text()).toBe('3840 × 2160 px');
+  });
+
+  it('drops a Copy whose editor closes before it finishes', async () => {
+    const finishEncoding = encodesLater(stubExportEdge());
+    const clipboard = stubClipboard();
+    await openEditor();
+    await openExport();
+
+    await copy();
+    await useRouter().push('/');
+    await reachPath('/');
+    await finishEncoding();
+
+    expect(clipboard.written).toEqual([]);
+  });
+
+  it('drops an Export whose Shot is replaced before it finishes, and exports the new Shot', async () => {
+    const edge = stubExportEdge();
+    const finishEncoding = encodesLater(edge);
+    await openEditor();
+    await openExport();
+    await download();
+    readsAs(shotReading());
+    await replaceImage(imageFile({ type: 'image/png', name: 'pricing.png' }));
+
+    await finishEncoding();
+    const droppedSaves = [...edge.saved];
+    const droppedStatus = exportStatus().text();
+    await download();
+
+    expect(droppedSaves).toEqual([]);
+    expect(droppedStatus).toBe('3840 × 2160 px');
+    expect(edge.saved).toEqual([
+      { href: OBJECT_URL, download: 'halo-pricing-3840x2160.png' }
+    ]);
+    expect(downloadButton().element.disabled).toBe(false);
+  });
+
+  it('drops an Export still drawing when the editor closes', async () => {
+    const edge = stubExportEdge();
+    const finishEncoding = encodesLater(edge);
+    await openEditor();
+    await openExport();
+    await download();
+    mounted?.unmount();
+    mounted = undefined;
+
+    await finishEncoding();
+
+    expect(edge.saved).toEqual([]);
+    expect(edge.createObjectURL).not.toHaveBeenCalled();
+  });
+
+  it('leaves format and scale changes out of undo and redo', async () => {
+    await openEditor();
+    await openExport();
+
+    await chooseExport('Format', 'JPEG');
+    await chooseExport('Scale', '3×');
+    await shortcut('metaKey');
+
+    expect(headerButton('Undo').element.disabled).toBe(true);
+    expect(pressedExportChoice('Format')).toEqual(['JPEG']);
+    expect(pressedExportChoice('Scale')).toEqual(['3×']);
+  });
+
+  it('starts every editor visit at PNG, 2×', async () => {
+    await openEditor();
+    await openExport();
+    await chooseExport('Format', 'WebP');
+    await chooseExport('Scale', '3×');
+    await useRouter().push('/');
+    await reachPath('/');
+
+    await uploadFile(imageFile());
+    await reachPath('/editor');
+    await flushPromises();
+    await openExport();
+
+    expect(pressedExportChoice('Format')).toEqual(['PNG']);
+    expect(pressedExportChoice('Scale')).toEqual(['2×']);
+  });
+
+  it('speaks Spanish in the Export panel on /es', async () => {
+    stubExportEdge({ encodes: false });
+    await openEditor('/es');
+
+    await openExport('Exportar');
+    const labels = [
+      exportPanel().find('h2').text(),
+      exportChoices('Formato').exists(),
+      exportChoices('Escala').exists(),
+      downloadButton('Descargar PNG').exists()
+    ];
+    await download('Descargar PNG');
+
+    expect(labels).toEqual(['Exportar', true, true, true]);
+    expect(exportStatus().text()).toBe(
+      'Este mockup es demasiado grande para este navegador a esa escala. Prueba con una más pequeña.'
+    );
+  });
+
+  it('names the format and refuses WebP in Spanish on /es', async () => {
+    const edge = stubExportEdge();
+    edge.toBlob.mockImplementation((callback) => {
+      callback(new Blob(['mockup'], { type: 'image/png' }));
+    });
+    await openEditor('/es');
+    await openExport('Exportar');
+    await chooseExport('Formato', 'WebP');
+
+    await download('Descargar WebP');
+
+    expect(exportStatus().text()).toBe(
+      'Este navegador no puede crear WebP. Elige PNG o JPEG.'
+    );
+  });
+
+  it('speaks Spanish when copying on /es', async () => {
+    stubExportEdge();
+    const clipboard = stubClipboard();
+    await openEditor('/es');
+    await openExport('Exportar');
+
+    await copy('Copiar imagen al portapapeles');
+    const copied = exportStatus().text();
+    clipboard.write.mockRejectedValue(new DOMException('', 'NotAllowedError'));
+    await copy('Copiar imagen al portapapeles');
+
+    expect(copied).toBe('Imagen copiada.');
+    expect(exportStatus().text()).toBe(
+      'Este navegador no puede copiar imágenes. Usa Descargar.'
+    );
   });
 
   it('speaks Spanish on the stage toolbar on /es', async () => {
