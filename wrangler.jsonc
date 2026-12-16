@@ -15,7 +15,14 @@
     }
   ],
   "preview_urls": false,
-  "previews": {},
+  "previews": {
+    "browser": {
+      "binding": "BROWSER"
+    }
+  },
+  "browser": {
+    "binding": "BROWSER"
+  },
   "observability": {
     "enabled": true,
     "traces": {

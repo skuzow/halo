@@ -9,6 +9,8 @@ const layerAliases = [
   { find: /^#layers\/([\w-]+)/, replacement: `${resolvePath('./layers')}/$1` }
 ];
 
+const rootAlias = { find: /^~~\//, replacement: resolvePath('./') };
+
 export default defineConfig({
   test: {
     projects: [
@@ -25,6 +27,18 @@ export default defineConfig({
             'eslint.config.test.ts'
           ],
           exclude: [...configDefaults.exclude, '**/*.nuxt.test.ts']
+        }
+      },
+      {
+        resolve: {
+          alias: [...layerAliases, rootAlias]
+        },
+        test: {
+          name: 'server',
+          environment: 'node',
+          include: ['{server,layers/*/server}/**/*.test.ts'],
+          globalSetup: './server/testing/buildServer.ts',
+          hookTimeout: 30_000
         }
       },
       await defineVitestProject({

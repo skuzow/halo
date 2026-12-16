@@ -48,6 +48,11 @@ export default defineNuxtConfig({
     cloudflare: {
       deployConfig: true,
       nodeCompat: true
+    },
+    typescript: {
+      tsConfig: {
+        include: ['../worker-configuration.d.ts']
+      }
     }
   }
 });
