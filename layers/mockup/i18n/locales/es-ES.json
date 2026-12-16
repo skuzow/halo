@@ -11,6 +11,7 @@
     "empty": "Primero pega un enlace o añade una captura de pantalla.",
     "invalid": "Eso no es una dirección web. Prueba con una como vuejs.org.",
     "capturing": "Abriendo esa página para capturarla…",
+    "tooMany": "Son muchos enlaces en un minuto. Espera un momento y vuelve a intentarlo.",
     "unopened": "No se pudo abrir esa página. Revisa el enlace o sube una captura.",
     "samples": "Prueba",
     "upload": "Subir imagen",
