@@ -7,7 +7,7 @@ import { defaultLook } from '#layers/mockup/shared/domain/look';
 vi.mock(import('./paintMockup'), () => ({ paintMockup: vi.fn() }));
 
 const painting: MockupPainting = {
-  look: defaultLook(1),
+  look: { ...defaultLook(1), canvas: 'og' },
   shot: {
     image: { width: 1440, height: 900 } as ImageBitmap,
     width: 1440,
