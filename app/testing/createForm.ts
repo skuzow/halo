@@ -5,6 +5,14 @@ export const createForm = (label = 'Create a mockup') =>
 
 export const formStatus = (label?: string) => createForm(label).find('output');
 
+export const submitAddress = async (typed: string, formLabel?: string) => {
+  await createForm(formLabel).find('input[type="url"]').setValue(typed);
+  await createForm(formLabel).trigger('submit');
+};
+
+export const generateButton = (formLabel?: string) =>
+  createForm(formLabel).find<HTMLButtonElement>('button[type="submit"]');
+
 export const imageFile = ({
   type = 'image/png',
   name = 'landing.png',

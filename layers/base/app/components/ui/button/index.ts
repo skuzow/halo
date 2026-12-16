@@ -4,7 +4,7 @@ import { cva } from 'class-variance-authority';
 export { default as Button } from './Button.vue';
 
 export const buttonVariants = cva(
-  'relative inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md font-sans text-sm/5 font-medium whitespace-nowrap no-underline transition-[background-color,color,filter,transform] duration-150 ease-[cubic-bezier(.2,0,0,1)] outline-none select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:not-disabled:scale-[.97] disabled:pointer-events-none disabled:bg-secondary disabled:bg-none disabled:text-faint disabled:shadow-none motion-reduce:transition-none motion-reduce:active:scale-100 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*=size-])]:size-4',
+  'relative inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md font-sans text-sm/5 font-medium whitespace-nowrap no-underline transition-[background-color,color,filter,transform] duration-150 ease-[cubic-bezier(.2,0,0,1)] outline-none select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:not-disabled:scale-[.97] disabled:pointer-events-none disabled:bg-secondary disabled:bg-none disabled:text-faint disabled:shadow-none aria-disabled:pointer-events-none aria-disabled:bg-secondary aria-disabled:bg-none aria-disabled:text-faint aria-disabled:shadow-none motion-reduce:transition-none motion-reduce:active:scale-100 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*=size-])]:size-4',
   {
     variants: {
       variant: {

@@ -11,22 +11,32 @@ import {
 import { defaultLook } from '#layers/mockup/shared/domain/look';
 import type { ScreenshotReading } from '#layers/mockup/shared/domain/screenshot';
 import { readScreenshot } from '#layers/mockup/shared/domain/screenshot';
-import type { EditorRefusal } from '#layers/mockup/app/utils/handOffSource';
-import {
-  refuseHandedOffUpload,
-  takeEditorRefusal,
-  takeHandedOffUpload
+import type {
+  EditorRefusal,
+  HandedOffSource
 } from '#layers/mockup/app/utils/handOffSource';
+import {
+  refuseHandedOffSource,
+  takeEditorRefusal,
+  takeHandedOffSource
+} from '#layers/mockup/app/utils/handOffSource';
+import { tidyWebAddress } from '#layers/capture/shared/domain/webAddress';
 import { readShot } from '#layers/mockup/app/utils/readShot';
 import { isNavigationFailure } from 'vue-router';
 
 export type ReplaceRefusal =
   Exclude<ScreenshotReading, { kind: 'upload' }>['kind'] | EditorRefusal;
 
+const openSource = (source: HandedOffSource) =>
+  source.kind === 'upload'
+    ? { name: source.file.name, screenshot: source.file }
+    : { name: tidyWebAddress(source.url), screenshot: source.screenshot };
+
 export const useMockupEditor = () => {
-  const upload = takeHandedOffUpload();
+  const source = takeHandedOffSource();
+  const opened = source && openSource(source);
   const localePath = useLocalePath();
-  const name = ref(upload?.file.name ?? '');
+  const name = ref(opened?.name ?? '');
   const shot = shallowRef<Shot>();
   const replaceRefusal = ref<ReplaceRefusal>();
   const history = shallowRef<History>();
@@ -39,9 +49,9 @@ export const useMockupEditor = () => {
   const release = (reading: Shot) => reading.image.close();
 
   onMounted(async () => {
-    if (!upload) return;
+    if (!opened) return;
 
-    const reading = await readShot(upload.file);
+    const reading = await readShot(opened.screenshot);
 
     if (!isMounted) {
       if (reading.kind === 'shot') release(reading);
@@ -49,7 +59,7 @@ export const useMockupEditor = () => {
     }
 
     if (reading.kind === 'unreadable') {
-      refuseHandedOffUpload('unreadable');
+      refuseHandedOffSource('unreadable');
       const failure = await navigateTo(localePath('/'), { replace: true });
       if (isNavigationFailure(failure)) takeEditorRefusal();
       return;

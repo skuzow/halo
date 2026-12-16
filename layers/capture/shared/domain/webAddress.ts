@@ -68,3 +68,6 @@ export const readWebAddress = (typed: string): WebAddressReading => {
 
   return { kind: 'address', url: url.href };
 };
+
+export const tidyWebAddress = (url: string) =>
+  url.replace(/^https?:\/\//, '').replace(/\/$/, '');

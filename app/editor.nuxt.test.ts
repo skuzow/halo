@@ -2,12 +2,15 @@ import { mountSuspended } from '@nuxt/test-utils/runtime';
 import { DOMWrapper, flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './app.vue';
+import { askedCaptures, resetCaptures } from './testing/captureEndpoint';
 import {
   createForm,
   dispatchTransfer,
   fileTransfer,
   formStatus,
+  generateButton,
   imageFile,
+  submitAddress,
   uploadFile
 } from './testing/createForm';
 import type { ShotReading } from '#layers/mockup/app/utils/readShot';
@@ -73,14 +76,25 @@ const mountApp = async (route = '/') => {
   return mounted;
 };
 
+const COLD_PAGE_LOAD = 4000;
+
 const currentPath = () => useRouter().currentRoute.value.path;
 
 const reachPath = (path: string) =>
-  vi.waitFor(() => expect(currentPath()).toBe(path));
+  vi.waitFor(() => expect(currentPath()).toBe(path), {
+    timeout: COLD_PAGE_LOAD
+  });
 
 const openEditor = async (route = '/', file = imageFile()) => {
   await mountApp(route);
   await uploadFile(file, route === '/es' ? 'Crear un mockup' : undefined);
+  await reachPath(route === '/' ? '/editor' : `${route}/editor`);
+  await flushPromises();
+};
+
+const openCapture = async (address: string, route = '/') => {
+  await mountApp(route);
+  await submitAddress(address, route === '/es' ? 'Crear un mockup' : undefined);
   await reachPath(route === '/' ? '/editor' : `${route}/editor`);
   await flushPromises();
 };
@@ -386,6 +400,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.clearAllMocks();
+  resetCaptures();
   useColorMode().preference = 'system';
   localStorage.clear();
   mounted?.unmount();
@@ -415,28 +430,72 @@ describe('editor', () => {
     }
   );
 
-  it.each([
-    ['a typed web address', 'vuejs.org'],
-    ['a Sample', null]
-  ])('keeps the editor closed for %s', async (_name, typed) => {
-    await mountApp();
+  it('opens a Capture as the Shot, named by its address', async () => {
+    await openCapture('https://vuejs.org/guide/');
 
-    if (typed) {
-      await createForm()
-        .find('input[aria-label="Website link or image"]')
-        .setValue(typed);
-    } else {
-      await createForm()
-        .findAll('button[type="button"]:not([aria-label])')[0]!
-        .trigger('click');
-    }
+    const [screenshot] = vi.mocked(readShot).mock.lastCall!;
+    expect(screenshot.type).toBe('image/png');
+    expect(await screenshot.text()).toBe('a screenshot');
+    expect(header().find('strong').text()).toBe('vuejs.org/guide');
+    expect(toolbar().text()).toContain('vuejs.org/guide');
+    expect(stageImage().attributes('aria-label')).toBe(
+      'Mockup of vuejs.org/guide'
+    );
+  });
+
+  it('opens a Capture of a Sample', async () => {
+    await mountApp();
+    await createForm()
+      .findAll('button[type="button"]:not([aria-label])')[0]!
+      .trigger('click');
+
     await createForm().trigger('submit');
+
+    await reachPath('/editor');
+    expect(askedCaptures()).toEqual([{ address: 'https://skuz.link/' }]);
+    expect(header().find('strong').text()).toBe('skuz.link');
+  });
+
+  it('opens a Capture in the Spanish editor from /es', async () => {
+    await openCapture('vuejs.org', '/es');
+
+    expect(stageImage().attributes('aria-label')).toBe('Mockup de vuejs.org');
+  });
+
+  it('styles, undoes and exports a Capture like an upload', async () => {
+    const edge = stubExportEdge();
+    await openCapture('vuejs.org');
+    const opened = lastPainting()?.look;
+
+    await pickSwatch('#13404F');
+    await choose('Background style', 'Mesh');
+    const styled = lastPainting()?.look;
+    await click('Undo');
+    await openExport();
+    await download();
+
+    expect(styled).toEqual({ ...opened, accent: 3, style: 'mesh' });
+    expect(lastPainting()).toMatchObject({
+      look: { ...opened, accent: 3 },
+      shot: { palette: PALETTE }
+    });
+    expect(edge.saved).toHaveLength(1);
+  });
+
+  it('drops a Capture whose way to the editor was cut short', async () => {
+    await mountApp();
+    const removeGuard = useRouter().beforeEach((to) => to.path !== '/editor');
+    await submitAddress('vuejs.org');
+    await vi.waitFor(() =>
+      expect(generateButton().attributes('aria-disabled')).toBeUndefined()
+    );
+    removeGuard();
+
+    await useRouter().push('/editor');
     await flushPromises();
 
+    expect(askedCaptures()).toHaveLength(1);
     expect(currentPath()).toBe('/');
-    expect(formStatus().text()).toBe(
-      "The editor isn't ready yet. Check back soon."
-    );
     expect(readShot).not.toHaveBeenCalled();
   });
 
@@ -642,26 +701,32 @@ describe('editor', () => {
     expect(reading.kind === 'shot' && reading.image.close).toHaveBeenCalled();
   });
 
-  it('keeps the screenshot and its Export out of the URL, cookies and storage', async () => {
-    const edge = stubExportEdge();
-    const cookies = document.cookie;
+  it.each([
+    ['an upload', () => openEditor()],
+    ['a Capture', () => openCapture('vuejs.org/guide')]
+  ])(
+    'keeps %s and its Export out of the URL, cookies and storage',
+    async (_name, open) => {
+      const edge = stubExportEdge();
+      const cookies = document.cookie;
 
-    await openEditor();
-    await openExport();
-    await chooseExport('Scale', '3×');
-    await download();
+      await open();
+      await openExport();
+      await chooseExport('Scale', '3×');
+      await download();
 
-    expect(edge.saved).toHaveLength(1);
+      expect(edge.saved).toHaveLength(1);
 
-    expect(Object.keys(localStorage)).toEqual(
-      Object.keys(localStorage).filter((key) => key === 'nuxt-color-mode')
-    );
-    expect(Object.keys(sessionStorage)).toEqual(
-      Object.keys(sessionStorage).filter((key) => key === 'vue-router:scroll')
-    );
-    expect(document.cookie).toBe(cookies);
-    expect(useRouter().currentRoute.value.fullPath).toBe('/editor');
-  });
+      expect(Object.keys(localStorage)).toEqual(
+        Object.keys(localStorage).filter((key) => key === 'nuxt-color-mode')
+      );
+      expect(Object.keys(sessionStorage)).toEqual(
+        Object.keys(sessionStorage).filter((key) => key === 'vue-router:scroll')
+      );
+      expect(document.cookie).toBe(cookies);
+      expect(useRouter().currentRoute.value.fullPath).toBe('/editor');
+    }
+  );
 
   it.each([
     [

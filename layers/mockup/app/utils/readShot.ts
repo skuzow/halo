@@ -26,16 +26,16 @@ const samplePixels = (image: ImageBitmap) => {
   return context.getImageData(0, 0, SAMPLE_SIZE, SAMPLE_SIZE).data;
 };
 
-const decode = async (file: File) => {
+const decode = async (screenshot: Blob) => {
   try {
-    return await createImageBitmap(file);
+    return await createImageBitmap(screenshot);
   } catch {
     return undefined;
   }
 };
 
-export const readShot = async (file: File): Promise<ShotReading> => {
-  const image = await decode(file);
+export const readShot = async (screenshot: Blob): Promise<ShotReading> => {
+  const image = await decode(screenshot);
 
   if (!image) return { kind: 'unreadable' };
 

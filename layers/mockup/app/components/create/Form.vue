@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import type { ComponentPublicInstance } from 'vue';
-import { ArrowRight, Image, Link } from '@lucide/vue';
+import { ArrowRight, Image, Link, LoaderCircle } from '@lucide/vue';
 import { defaultDocument, useEventListener } from '@vueuse/core';
 import { isNavigationFailure } from 'vue-router';
 import type {
   EditorRefusal,
-  HandOffOutcome
+  HandedOffSource
 } from '#layers/mockup/app/utils/handOffSource';
+import type { CaptureFailure } from '#layers/capture/shared/domain/capture';
 import type { Source } from '#layers/mockup/shared/domain/source';
+import { requestCapture } from '#layers/capture/app/utils/requestCapture';
 import {
-  dropHandedOffUpload,
+  dropHandedOffSource,
   handOffSource,
   takeEditorRefusal
 } from '#layers/mockup/app/utils/handOffSource';
@@ -24,8 +26,11 @@ import { readWebAddress } from '#layers/capture/shared/domain/webAddress';
 type Refusal = Exclude<WebAddressReading | ScreenshotReading, Source>;
 
 type Status =
-  | { tone: 'error'; key: `create.${Refusal['kind'] | EditorRefusal}` }
-  | { tone: 'info'; key: `create.${Exclude<HandOffOutcome, 'editorOpened'>}` };
+  | {
+      tone: 'error';
+      key: `create.${Refusal['kind'] | CaptureFailure | EditorRefusal}`;
+    }
+  | { tone: 'info'; key: 'create.capturing' };
 
 const REFUSALS = new Set<string>([
   'empty',
@@ -44,6 +49,7 @@ const localePath = useLocalePath();
 
 const address = ref('');
 const editorRefusal = takeEditorRefusal();
+const isCapturing = ref(false);
 const status = ref<Status | undefined>(
   editorRefusal && { tone: 'error', key: `create.${editorRefusal}` }
 );
@@ -54,34 +60,56 @@ watch(address, () => {
   status.value = undefined;
 });
 
-const handOff = async (reading: Source | Refusal) => {
-  if (isRefusal(reading)) {
-    status.value = { tone: 'error', key: `create.${reading.kind}` };
-    return;
+const refuse = (kind: Refusal['kind'] | CaptureFailure) => {
+  status.value = { tone: 'error', key: `create.${kind}` };
+};
+
+const openEditor = async (source: HandedOffSource) => {
+  handOffSource(source);
+  status.value = undefined;
+
+  const failure = await navigateTo(localePath('/editor'));
+  if (isNavigationFailure(failure)) dropHandedOffSource(source);
+};
+
+const capture = async (url: string) => {
+  status.value = { tone: 'info', key: 'create.capturing' };
+
+  const answer = await requestCapture(url);
+
+  if (answer.kind === 'captured') {
+    await openEditor({ kind: 'capture', url, screenshot: answer.screenshot });
+  } else {
+    refuse(answer.kind);
   }
-
-  const outcome = handOffSource(reading);
-
-  if (outcome === 'editorOpened') {
-    status.value = undefined;
-    const failure = await navigateTo(localePath('/editor'));
-    if (isNavigationFailure(failure) && reading.kind === 'upload')
-      dropHandedOffUpload(reading);
-    return;
-  }
-
-  status.value = { tone: 'info', key: `create.${outcome}` };
 };
 
 const generate = async () => {
-  await handOff(readWebAddress(address.value));
+  if (isCapturing.value) return;
 
-  if (status.value?.key === 'create.empty') {
-    (field.value?.$el as HTMLInputElement | undefined)?.focus();
+  const reading = readWebAddress(address.value);
+
+  if (isRefusal(reading)) {
+    refuse(reading.kind);
+    if (reading.kind === 'empty')
+      (field.value?.$el as HTMLInputElement | undefined)?.focus();
+    return;
   }
+
+  isCapturing.value = true;
+  await capture(reading.url);
+  isCapturing.value = false;
 };
 
-const take = (file: File) => handOff(readScreenshot(file));
+const take = async (file: File) => {
+  const reading = readScreenshot(file);
+
+  if (isRefusal(reading)) {
+    refuse(reading.kind);
+  } else {
+    await openEditor(reading);
+  }
+};
 
 const pasteScreenshot = (event: ClipboardEvent) => {
   const file = event.clipboardData?.files[0];
@@ -186,9 +214,18 @@ const pick = (event: Event) => {
         <Image />
         <span class="max-[560px]:sr-only">{{ t('create.upload') }}</span>
       </UiButton>
-      <UiButton type="submit" variant="default" size="lg">
+      <UiButton
+        type="submit"
+        variant="default"
+        size="lg"
+        :aria-disabled="isCapturing || undefined"
+      >
         {{ t('create.generate') }}
-        <ArrowRight />
+        <LoaderCircle
+          v-if="isCapturing"
+          class="animate-spin motion-reduce:animate-none"
+        />
+        <ArrowRight v-else />
       </UiButton>
     </UiInputGroup>
     <label for="create-screenshot-picker" hidden>

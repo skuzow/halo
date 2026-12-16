@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readWebAddress } from './webAddress';
+import { readWebAddress, tidyWebAddress } from './webAddress';
 
 describe('readWebAddress', () => {
   it.each([
@@ -76,5 +76,20 @@ describe('readWebAddress', () => {
     'user:123@vuejs.org'
   ])('refuses %j for holding a username or password', (typed) => {
     expect(readWebAddress(typed)).toEqual({ kind: 'invalid' });
+  });
+});
+
+describe('tidyWebAddress', () => {
+  it.each([
+    ['https://vuejs.org/', 'vuejs.org'],
+    ['http://vuejs.org/guide', 'vuejs.org/guide'],
+    ['https://vuejs.org/guide/', 'vuejs.org/guide'],
+    ['https://vuejs.org:8080/docs?x=1#top', 'vuejs.org:8080/docs?x=1#top'],
+    [
+      'https://vuejs.org/?to=https://skuz.link',
+      'vuejs.org/?to=https://skuz.link'
+    ]
+  ])('tidies %s to %s', (url, tidied) => {
+    expect(tidyWebAddress(url)).toBe(tidied);
   });
 });

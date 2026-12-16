@@ -1,37 +1,37 @@
-import type { Source } from '#layers/mockup/shared/domain/source';
+import type { Upload } from '#layers/mockup/shared/domain/source';
 
-export type HandOffOutcome = 'editorNotReady' | 'editorOpened';
+export type CapturedAddress = {
+  kind: 'capture';
+  url: string;
+  screenshot: Blob;
+};
 
-export type Upload = Extract<Source, { kind: 'upload' }>;
+export type HandedOffSource = Upload | CapturedAddress;
 
 export type EditorRefusal = 'unreadable';
 
-let handedOff: Upload | undefined;
+let handedOff: HandedOffSource | undefined;
 
 let refusal: EditorRefusal | undefined;
 
-export const handOffSource = (source: Source): HandOffOutcome => {
-  if (source.kind === 'address') return 'editorNotReady';
-
+export const handOffSource = (source: HandedOffSource) => {
   handedOff = source;
-
-  return 'editorOpened';
 };
 
-export const hasHandedOffUpload = () => handedOff !== undefined;
+export const hasHandedOffSource = () => handedOff !== undefined;
 
-export const dropHandedOffUpload = (upload: Upload) => {
-  if (handedOff === upload) handedOff = undefined;
+export const dropHandedOffSource = (source: HandedOffSource) => {
+  if (handedOff === source) handedOff = undefined;
 };
 
-export const takeHandedOffUpload = () => {
-  const upload = handedOff;
+export const takeHandedOffSource = () => {
+  const source = handedOff;
   handedOff = undefined;
 
-  return upload;
+  return source;
 };
 
-export const refuseHandedOffUpload = (reason: EditorRefusal) => {
+export const refuseHandedOffSource = (reason: EditorRefusal) => {
   refusal = reason;
 };
 

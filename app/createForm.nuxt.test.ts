@@ -1,13 +1,23 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import App from './app.vue';
+import {
+  askedCaptures,
+  captureAnswers,
+  captureFailsAs,
+  captureFinishesLater,
+  resetCaptures
+} from './testing/captureEndpoint';
 import {
   createForm,
   dispatchTransfer,
   fileTransfer,
   formStatus,
+  generateButton,
   imageFile,
+  submitAddress as submit,
   uploadFile
 } from './testing/createForm';
 import { handOffSource } from '#layers/mockup/app/utils/handOffSource';
@@ -36,11 +46,6 @@ const field = () =>
 
 const well = () => createForm().find('[data-slot="input-group"]');
 
-const submit = async (typed: string) => {
-  await field().setValue(typed);
-  await createForm().trigger('submit');
-};
-
 const onPlatform = (platform: string) => {
   vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
 };
@@ -53,6 +58,7 @@ const help = () =>
 afterEach(() => {
   vi.restoreAllMocks();
   vi.clearAllMocks();
+  resetCaptures();
   mounted?.unmount();
   mounted = undefined;
   document.body.innerHTML = '';
@@ -76,21 +82,75 @@ describe('create form', () => {
     ['vuejs.org:8080/docs', 'https://vuejs.org:8080/docs'],
     ['vuejs.org:8080', 'https://vuejs.org:8080/'],
     ['vuejs.org:8080?x=1', 'https://vuejs.org:8080/?x=1']
-  ])('hands %j off as %s', async (typed, href) => {
+  ])('asks for a Capture of %j as %s', async (typed, href) => {
+    captureFinishesLater();
     await mountCreatePage();
 
     await submit(typed);
 
-    expect(handOffSource).toHaveBeenCalledExactlyOnceWith({
-      kind: 'address',
-      url: href
-    });
-    expect(formStatus().text()).toBe(
-      "The editor isn't ready yet. Check back soon."
+    await vi.waitFor(() =>
+      expect(askedCaptures()).toEqual([{ address: href }])
     );
+  });
+
+  it('shows and announces a running Capture, and ignores more submits', async () => {
+    captureFinishesLater();
+    await mountCreatePage();
+    const idle = generateButton().attributes('aria-disabled');
+
+    await submit('vuejs.org');
+    await createForm().trigger('submit');
+    await vi.waitFor(() => expect(askedCaptures()).not.toEqual([]));
+    await flushPromises();
+
+    expect(idle).toBeUndefined();
+    expect(generateButton().attributes('aria-disabled')).toBe('true');
+    expect(generateButton().find('.animate-spin').exists()).toBe(true);
+    expect(generateButton().text()).toBe('Generate');
+    expect(formStatus().text()).toBe('Opening that page for a screenshot…');
     expect(formStatus().classes()).not.toContain('text-destructive');
     expect(field().attributes('aria-describedby')).toBeUndefined();
+    expect(askedCaptures()).toHaveLength(1);
   });
+
+  it.each([
+    [
+      'a page that cannot be opened',
+      () => captureFailsAs('unopened', 502),
+      "Couldn't open that page. Check the link, or upload a screenshot."
+    ],
+    [
+      'an address the server refuses',
+      () => captureFailsAs('invalid', 400),
+      "That isn't a web address. Try one like vuejs.org."
+    ],
+    [
+      'an answer Halo does not know',
+      () =>
+        captureAnswers(() => new Response('<h1>Oops</h1>', { status: 500 })),
+      "Couldn't open that page. Check the link, or upload a screenshot."
+    ],
+    [
+      'a network failure',
+      () =>
+        vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('lost')),
+      "Couldn't open that page. Check the link, or upload a screenshot."
+    ]
+  ])(
+    'explains %s, keeps the address and lets the person try again',
+    async (_name, fail, message) => {
+      await mountCreatePage();
+      fail();
+
+      await submit('vuejs.org/guide');
+
+      await vi.waitFor(() => expect(formStatus().text()).toBe(message));
+      expect(formStatus().classes()).toContain('text-destructive');
+      expect(field().element.value).toBe('vuejs.org/guide');
+      expect(generateButton().attributes('aria-disabled')).toBeUndefined();
+      expect(handOffSource).not.toHaveBeenCalled();
+    }
+  );
 
   it.each([
     'vuejs',
@@ -113,7 +173,7 @@ describe('create form', () => {
 
     await submit(typed);
 
-    expect(handOffSource).not.toHaveBeenCalled();
+    expect(askedCaptures()).toEqual([]);
     expect(formStatus().text()).toBe(
       "That isn't a web address. Try one like vuejs.org."
     );
@@ -134,7 +194,7 @@ describe('create form', () => {
 
       await submit(typed);
 
-      expect(handOffSource).not.toHaveBeenCalled();
+      expect(askedCaptures()).toEqual([]);
       expect(formStatus().text()).toBe(
         'Paste a link or add a screenshot first.'
       );
@@ -170,7 +230,7 @@ describe('create form', () => {
     ]);
     expect(field().element.value).toBe('vuejs.org');
     expect(formStatus().text()).toBe('');
-    expect(handOffSource).not.toHaveBeenCalled();
+    expect(askedCaptures()).toEqual([]);
   });
 
   it('speaks Spanish on /es', async () => {
@@ -185,8 +245,9 @@ describe('create form', () => {
     await spanishField.setValue('vuejs');
     await spanishForm.trigger('submit');
     const invalid = spanishForm.find('output').text();
-    await spanishField.setValue('vuejs.org');
-    await spanishForm.trigger('submit');
+    captureFailsAs('unopened', 502);
+    await submit('vuejs.org', 'Crear un mockup');
+    const capturing = spanishForm.find('output').text();
 
     expect(spanishField.attributes('placeholder')).toBe(
       'Pega un enlace o suelta una imagen aquí'
@@ -199,8 +260,11 @@ describe('create form', () => {
     expect(invalid).toBe(
       'Eso no es una dirección web. Prueba con una como vuejs.org.'
     );
-    expect(spanishForm.find('output').text()).toBe(
-      'El editor aún no está listo. Vuelve pronto.'
+    expect(capturing).toBe('Abriendo esa página para capturarla…');
+    await vi.waitFor(() =>
+      expect(spanishForm.find('output').text()).toBe(
+        'No se pudo abrir esa página. Revisa el enlace o sube una captura.'
+      )
     );
   });
 
@@ -227,9 +291,6 @@ describe('create form', () => {
       kind: 'upload',
       file
     });
-    expect(vi.mocked(handOffSource).mock.results[0]?.value).toBe(
-      'editorOpened'
-    );
     expect(formStatus().text()).toBe('');
     expect(formStatus().classes()).not.toContain('text-destructive');
   });
@@ -295,9 +356,6 @@ describe('create form', () => {
       kind: 'upload',
       file
     });
-    expect(vi.mocked(handOffSource).mock.results[0]?.value).toBe(
-      'editorOpened'
-    );
     expect(formStatus().text()).toBe('');
   });
 
@@ -400,9 +458,6 @@ describe('create form', () => {
       file: first
     });
     expect(well().attributes('data-drag')).toBeUndefined();
-    expect(vi.mocked(handOffSource).mock.results[0]?.value).toBe(
-      'editorOpened'
-    );
     expect(formStatus().text()).toBe('');
   });
 
