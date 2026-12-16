@@ -45,6 +45,8 @@ export const useMockupExport = (source: () => ExportSource) => {
     hideResult = setTimeout(hide, RESULT_SHOWN_FOR);
   };
 
+  watch(() => source().shot, hide);
+
   onScopeDispose(() => {
     isClosed = true;
     clearTimeout(hideResult);

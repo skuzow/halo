@@ -1795,6 +1795,21 @@ describe('editor', () => {
     expect(exportStatus().text()).toBe('3840 × 2160 px');
   });
 
+  it('shows the size again when the copied Shot is replaced', async () => {
+    stubExportEdge();
+    stubClipboard();
+    await openEditor();
+    await openExport();
+
+    await copy();
+    const copied = exportStatus().text();
+    readsAs(shotReading());
+    await replaceImage(imageFile({ type: 'image/png', name: 'pricing.png' }));
+
+    expect(copied).toBe('Copied the image.');
+    expect(exportStatus().text()).toBe('3840 × 2160 px');
+  });
+
   it('drops a Copy whose editor closes before it finishes', async () => {
     const finishEncoding = encodesLater(stubExportEdge());
     const clipboard = stubClipboard();
