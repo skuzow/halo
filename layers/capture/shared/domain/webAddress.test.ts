@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { WebAddress } from './webAddress';
 import { readWebAddress, tidyWebAddress } from './webAddress';
 
 describe('readWebAddress', () => {
@@ -90,6 +91,47 @@ describe('tidyWebAddress', () => {
       'vuejs.org/?to=https://skuz.link'
     ]
   ])('tidies %s to %s', (url, tidied) => {
+    expect(tidyWebAddress(url)).toBe(tidied);
+  });
+
+  it.each([
+    ['españa.es', 'españa.es'],
+    ['https://ESPAÑA.es:8080/guía/', 'españa.es:8080/guía'],
+    ['  españa.es  ', 'españa.es'],
+    ['espan\u0303a.es', 'españa.es'],
+    ['espa%C3%B1a.es', 'españa.es'],
+    ['españa。es', 'españa.es'],
+    ['https:\\\\españa.es\\guía', 'españa.es/guía'],
+    ['日本.jp', '日本.jp'],
+    ['xn--espaa-rta.es', 'xn--espaa-rta.es']
+  ])('keeps the typed host of %j readable as %s', (typed, tidied) => {
+    const reading = readWebAddress(typed);
+
+    expect(reading).toMatchObject({ kind: 'address' });
+    expect(tidyWebAddress((reading as WebAddress).url, typed)).toBe(tidied);
+  });
+
+  it('shows the encoded host when the typed one hides a character', () => {
+    expect(tidyWebAddress('https://xn--espaa-rta.es/', 'espa\u00ADña.es')).toBe(
+      'xn--espaa-rta.es'
+    );
+  });
+
+  it.each([
+    [
+      'https://es.wikipedia.org/wiki/Espa%C3%B1a',
+      'es.wikipedia.org/wiki/España'
+    ],
+    ['https://vuejs.org/?q=%E6%97%A5#%f0%9f%98%80', 'vuejs.org/?q=日#😀'],
+    ['https://vuejs.org/a%2Fb%25C3%25B1', 'vuejs.org/a%2Fb%25C3%25B1'],
+    ['https://vuejs.org/%E0%A4%A', 'vuejs.org/%E0%A4%A'],
+    ['https://vuejs.org/%FF%C3/%C3%B1', 'vuejs.org/%FF%C3/ñ'],
+    ['https://vuejs.org/a%20b%0Ac', 'vuejs.org/a%20b%0Ac'],
+    [
+      'https://vuejs.org/%C2%A0%E3%80%80%C2%85%E2%80%AE%E2%80%8B',
+      'vuejs.org/%C2%A0%E3%80%80%C2%85%E2%80%AE%E2%80%8B'
+    ]
+  ])('decodes only the readable characters of %s', (url, tidied) => {
     expect(tidyWebAddress(url)).toBe(tidied);
   });
 });

@@ -4,8 +4,8 @@ import { ArrowRight, Image, Link, LoaderCircle } from '@lucide/vue';
 import { defaultDocument, useEventListener } from '@vueuse/core';
 import { isNavigationFailure } from 'vue-router';
 import type {
-  CapturedAddress,
   EditorRefusal,
+  FinishedCapture,
   HandedOffSource
 } from '#layers/mockup/app/utils/handOffSource';
 import type { CaptureFailure } from '#layers/capture/shared/domain/capture';
@@ -23,7 +23,10 @@ import {
   SCREENSHOT_TYPES,
   readScreenshot
 } from '#layers/mockup/shared/domain/screenshot';
-import { readWebAddress } from '#layers/capture/shared/domain/webAddress';
+import {
+  readWebAddress,
+  tidyWebAddress
+} from '#layers/capture/shared/domain/webAddress';
 
 type Refusal = Exclude<WebAddressReading | ScreenshotReading, Source>;
 
@@ -60,7 +63,7 @@ const status = ref<Status | undefined>(
 const field = useTemplateRef<ComponentPublicInstance>('field');
 const picker = useTemplateRef<HTMLInputElement>('picker');
 
-let finishedCapture: CapturedAddress | undefined;
+let finishedCapture: FinishedCapture | undefined;
 
 const dropCapture = () => {
   runningCapture.value?.abort();
@@ -98,7 +101,7 @@ const openEditor = async (source: HandedOffSource) => {
   if (isNavigationFailure(failure)) dropHandedOffSource(source);
 };
 
-const capture = async (url: string) => {
+const capture = async (url: string, typed: string) => {
   const running = new AbortController();
   runningCapture.value = running;
   status.value = { tone: 'info', key: 'create.capturing' };
@@ -113,7 +116,11 @@ const capture = async (url: string) => {
   if (answer.kind === 'dropped') return;
 
   if (answer.kind === 'captured') {
-    finishedCapture = { kind: 'capture', url, screenshot: answer.screenshot };
+    finishedCapture = {
+      kind: 'capture',
+      address: tidyWebAddress(url, typed),
+      screenshot: answer.screenshot
+    };
     await openEditor(finishedCapture);
   } else {
     refuse(answer.kind);
@@ -134,7 +141,7 @@ const generate = async () => {
     return;
   }
 
-  await capture(reading.url);
+  await capture(reading.url, address.value);
 };
 
 const take = async (file: File) => {

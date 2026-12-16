@@ -21,7 +21,6 @@ import {
   takeEditorRefusal,
   takeHandedOffSource
 } from '#layers/mockup/app/utils/handOffSource';
-import { tidyWebAddress } from '#layers/capture/shared/domain/webAddress';
 import { readShot } from '#layers/mockup/app/utils/readShot';
 import { isNavigationFailure } from 'vue-router';
 
@@ -37,10 +36,10 @@ const openSource = (source: HandedOffSource) => {
   if (source.kind === 'upload')
     return { named: nameUpload(source.file), screenshot: source.file };
 
-  const address = tidyWebAddress(source.url);
+  const { address, screenshot } = source;
   const named: NamedSource = { kind: 'capture', name: address };
 
-  return { named, address, screenshot: source.screenshot };
+  return { named, address, screenshot };
 };
 
 export const useMockupEditor = () => {

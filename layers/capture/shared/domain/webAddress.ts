@@ -69,5 +69,47 @@ export const readWebAddress = (typed: string): WebAddressReading => {
   return { kind: 'address', url: url.href };
 };
 
-export const tidyWebAddress = (url: string) =>
-  url.replace(/^https?:\/\//, '').replace(/\/$/, '');
+const ENCODED_NON_ASCII = /%[c-f][0-9a-f](?:%[89ab][0-9a-f])+/gi;
+
+const BLANK_OR_INVISIBLE = /[\p{C}\p{Z}]/u;
+
+const decodeReadable = (text: string) =>
+  text.replace(ENCODED_NON_ASCII, (encoded) => {
+    try {
+      const decoded = decodeURIComponent(encoded);
+
+      return BLANK_OR_INVISIBLE.test(decoded) ? encoded : decoded;
+    } catch {
+      return encoded;
+    }
+  });
+
+const TYPED_HOST = /^[^:]+:[/\\]*([^/\\?#:]+)/;
+
+const READABLE_HOST = /^[\p{L}\p{M}\p{N}.-]+$/u;
+
+const readTypedHost = (typed: string) =>
+  decodeReadable(TYPED_HOST.exec(withScheme(typed.trim()))?.[1] ?? '')
+    .normalize('NFKC')
+    .toLowerCase()
+    .replaceAll('\u3002', '.');
+
+const readableHost = ({ hostname }: URL, typed: string) => {
+  const typedHost = readTypedHost(typed);
+  const isSameHost =
+    READABLE_HOST.test(typedHost) && parseUrl(typedHost)?.hostname === hostname;
+
+  return isSameHost ? typedHost : hostname;
+};
+
+export const tidyWebAddress = (url: string, typed = url) => {
+  const parsed = new URL(url);
+  const afterHost = url
+    .replace(/^https?:\/\//, '')
+    .slice(parsed.hostname.length);
+
+  return `${readableHost(parsed, typed)}${decodeReadable(afterHost)}`.replace(
+    /\/$/,
+    ''
+  );
+};

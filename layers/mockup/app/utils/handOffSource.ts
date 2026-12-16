@@ -1,12 +1,12 @@
 import type { Upload } from '#layers/mockup/shared/domain/source';
 
-export type CapturedAddress = {
+export type FinishedCapture = {
   kind: 'capture';
-  url: string;
+  address: string;
   screenshot: Blob;
 };
 
-export type HandedOffSource = Upload | CapturedAddress;
+export type HandedOffSource = Upload | FinishedCapture;
 
 export type EditorRefusal = 'unreadable';
 

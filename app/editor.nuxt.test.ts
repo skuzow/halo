@@ -497,6 +497,24 @@ describe('editor', () => {
     expect(lastPainting()?.look.address).toBe('vuejs.org/guide');
   });
 
+  it('shows a Capture of a non-ASCII address readable everywhere and asks for the encoded one', async () => {
+    const edge = stubExportEdge();
+    await openCapture('españa.es/guía');
+
+    await openExport();
+    await download();
+
+    expect(askedCaptures()).toEqual([
+      { address: 'https://xn--espaa-rta.es/gu%C3%ADa' }
+    ]);
+    expect(addressField().element.value).toBe('españa.es/guía');
+    expect(header().find('strong').text()).toBe('españa.es/guía');
+    expect(toolbar().text()).toContain('españa.es/guía');
+    expect(edge.saved.map((file) => file.download)).toEqual([
+      'halo-espana-es-guia-3840x2160.png'
+    ]);
+  });
+
   it('never undoes past the starting address of a Capture', async () => {
     await openCapture('vuejs.org/guide');
     const undoWhenOpened = headerButton('Undo').element.disabled;

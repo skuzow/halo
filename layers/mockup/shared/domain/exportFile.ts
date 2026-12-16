@@ -67,8 +67,11 @@ const FALLBACK_SLUG = 'mockup';
 
 const withoutExtension = (fileName: string) => fileName.replace(/\.[^.]*$/, '');
 
+const withoutAccents = (address: string) =>
+  address.normalize('NFD').replaceAll(/\p{M}/gu, '');
+
 const sourceSlug = ({ kind, name }: NamedSource) =>
-  (kind === 'upload' ? withoutExtension(name) : name)
+  (kind === 'upload' ? withoutExtension(name) : withoutAccents(name))
     .toLowerCase()
     .replaceAll(/[^a-z0-9]+/g, '-')
     .replaceAll(/^-|-$/g, '') || FALLBACK_SLUG;
