@@ -2,8 +2,15 @@ const DESKTOP_AT_2X = { width: 1440, height: 900, deviceScaleFactor: 2 };
 
 const NAVIGATION_LIMIT = 15_000;
 
+export type ScreenshotBrowser = {
+  quickAction: (
+    action: 'screenshot',
+    options: BrowserRunScreenshotOptions
+  ) => Promise<Response>;
+};
+
 export class BrowserRunCamera {
-  constructor(private readonly browser: BrowserRun) {}
+  constructor(private readonly browser: ScreenshotBrowser) {}
 
   async shoot(url: string) {
     const response = await this.browser.quickAction('screenshot', {

@@ -8,17 +8,24 @@ export type BrowserRequest = { action: string; options: ScreenshotOptions };
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
-const refusal = (status: number, code: number, message: string) =>
-  Response.json({ success: false, errors: [{ code, message }] }, { status });
+const refusal = (
+  status: number,
+  error: { code: number; message: string; detail?: string }
+) => Response.json({ success: false, errors: [error] }, { status });
 
 const ANSWERS: Record<BrowserAnswer, (address: string) => Response> = {
   image: () =>
     new Response(new Uint8Array(PNG_SIGNATURE), {
       headers: { 'content-type': 'image/png' }
     }),
-  rateLimited: () => refusal(429, 2001, 'Rate limit exceeded'),
-  cannotOpen: (address) =>
-    refusal(422, 5006, `net::ERR_NAME_NOT_RESOLVED at ${address}`),
+  rateLimited: () =>
+    refusal(429, { code: 2001, message: 'Rate limit exceeded' }),
+  cannotOpen: () =>
+    refusal(422, {
+      code: 5006,
+      message: 'Network connection closed.',
+      detail: 'Can also happen due to failure to resolve DNS.'
+    }),
   breaks: (address) => {
     throw new Error(`The browser broke at ${address}`);
   }
