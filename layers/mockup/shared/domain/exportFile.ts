@@ -1,4 +1,5 @@
 import type { CanvasName, Size, Style } from './look';
+import type { NamedSource } from './source';
 import { CANVAS_SIZES } from './look';
 
 const LOSSY_QUALITY = 0.92;
@@ -64,16 +65,17 @@ export const exportSize = (canvas: CanvasName, scale: ExportScale): Size => ({
 
 const FALLBACK_SLUG = 'mockup';
 
-const sourceSlug = (sourceName: string) =>
-  sourceName
-    .replace(/\.[^.]*$/, '')
+const withoutExtension = (fileName: string) => fileName.replace(/\.[^.]*$/, '');
+
+const sourceSlug = ({ kind, name }: NamedSource) =>
+  (kind === 'upload' ? withoutExtension(name) : name)
     .toLowerCase()
     .replaceAll(/[^a-z0-9]+/g, '-')
     .replaceAll(/^-|-$/g, '') || FALLBACK_SLUG;
 
 export const exportFileName = (
-  sourceName: string,
+  source: NamedSource,
   { width, height }: Size,
   format: ExportFormat
 ) =>
-  `halo-${sourceSlug(sourceName)}-${width}x${height}.${EXPORT_FORMATS[format].extension}`;
+  `halo-${sourceSlug(source)}-${width}x${height}.${EXPORT_FORMATS[format].extension}`;

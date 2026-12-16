@@ -462,6 +462,30 @@ describe('editor', () => {
     expect(stageImage().attributes('aria-label')).toBe('Mockup de vuejs.org');
   });
 
+  it('starts the address bar of a Capture with its tidied address', async () => {
+    await openCapture('https://vuejs.org/guide/');
+
+    expect(addressField().element.value).toBe('vuejs.org/guide');
+    expect(lastPainting()?.look.address).toBe('vuejs.org/guide');
+  });
+
+  it('never undoes past the starting address of a Capture', async () => {
+    await openCapture('vuejs.org/guide');
+    const undoWhenOpened = headerButton('Undo').element.disabled;
+
+    await addressField().setValue('halo.skuz.dev');
+    await flushPromises();
+    const changed = lastPainting()?.look.address;
+    await click('Undo');
+    await shortcut('metaKey');
+
+    expect(undoWhenOpened).toBe(true);
+    expect(changed).toBe('halo.skuz.dev');
+    expect(addressField().element.value).toBe('vuejs.org/guide');
+    expect(lastPainting()?.look.address).toBe('vuejs.org/guide');
+    expect(headerButton('Undo').element.disabled).toBe(true);
+  });
+
   it('styles, undoes and exports a Capture like an upload', async () => {
     const edge = stubExportEdge();
     await openCapture('vuejs.org');
@@ -1470,6 +1494,39 @@ describe('editor', () => {
     await download();
 
     expect(edge.saved.map((file) => file.download)).toEqual([saved]);
+  });
+
+  it.each([
+    ['https://vuejs.org/guide/', 'halo-vuejs-org-guide-3840x2160.png'],
+    [
+      'vuejs.org:8080/a.html?x=1.5#top',
+      'halo-vuejs-org-8080-a-html-x-1-5-top-3840x2160.png'
+    ]
+  ])('names the download of a Capture of %s as %s', async (address, saved) => {
+    const edge = stubExportEdge();
+    await openCapture(address);
+    await openExport();
+
+    await download();
+
+    expect(edge.saved.map((file) => file.download)).toEqual([saved]);
+  });
+
+  it('keeps the address bar of a Capture but names the Export after the new file when the image is replaced', async () => {
+    const edge = stubExportEdge();
+    await openCapture('vuejs.org/guide');
+
+    await replaceImage(
+      imageFile({ type: 'image/png', name: 'pricing.v2.png' })
+    );
+    await openExport();
+    await download();
+
+    expect(addressField().element.value).toBe('vuejs.org/guide');
+    expect(lastPainting()?.look.address).toBe('vuejs.org/guide');
+    expect(edge.saved.map((file) => file.download)).toEqual([
+      'halo-pricing-v2-3840x2160.png'
+    ]);
   });
 
   it('says the Mockup is too big when it cannot be encoded, then shows the size again', async () => {
