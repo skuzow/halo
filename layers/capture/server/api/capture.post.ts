@@ -3,6 +3,7 @@ import { useCaptureService } from '#layers/capture/server/useCaptureService';
 
 const FAILURE_STATUS: Record<CaptureFailure, number> = {
   invalid: 400,
+  busy: 503,
   unopened: 502
 };
 

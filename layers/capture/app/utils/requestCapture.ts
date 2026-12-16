@@ -1,6 +1,8 @@
 import type { CaptureFailure } from '#layers/capture/shared/domain/capture';
 import { CAPTURE_FAILURES } from '#layers/capture/shared/domain/capture';
 
+const RETRY_DELAY = 10_000;
+
 export type CaptureAnswer =
   { kind: 'captured'; screenshot: Blob } | { kind: CaptureFailure };
 
@@ -10,9 +12,7 @@ const readFailure = async (response: Response): Promise<CaptureFailure> => {
   return CAPTURE_FAILURES.find((failure) => failure === kind) ?? 'unopened';
 };
 
-export const requestCapture = async (
-  address: string
-): Promise<CaptureAnswer> => {
+const askOnce = async (address: string): Promise<CaptureAnswer> => {
   try {
     const response = await fetch('/api/capture', {
       method: 'POST',
@@ -26,4 +26,23 @@ export const requestCapture = async (
   } catch {
     return { kind: 'unopened' };
   }
+};
+
+const waitToRetry = () =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, RETRY_DELAY);
+  });
+
+export const requestCapture = async (
+  address: string,
+  { onRetry }: { onRetry: () => void }
+): Promise<CaptureAnswer> => {
+  const first = await askOnce(address);
+
+  if (first.kind !== 'busy') return first;
+
+  onRetry();
+  await waitToRetry();
+
+  return askOnce(address);
 };

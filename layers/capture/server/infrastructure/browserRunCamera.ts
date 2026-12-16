@@ -9,10 +9,15 @@ export type ScreenshotBrowser = {
   ) => Promise<Response>;
 };
 
+export type CameraAnswer =
+  { kind: 'captured'; png: Uint8Array } | { kind: 'busy' | 'unopened' };
+
+const TOO_MANY_REQUESTS = 429;
+
 export class BrowserRunCamera {
   constructor(private readonly browser: ScreenshotBrowser) {}
 
-  async shoot(url: string) {
+  async shoot(url: string): Promise<CameraAnswer> {
     const response = await this.browser.quickAction('screenshot', {
       url,
       viewport: DESKTOP_AT_2X,
@@ -21,8 +26,15 @@ export class BrowserRunCamera {
       cacheTTL: 0
     });
 
-    return response.ok
-      ? new Uint8Array(await response.arrayBuffer())
-      : undefined;
+    if (response.ok) {
+      return {
+        kind: 'captured',
+        png: new Uint8Array(await response.arrayBuffer())
+      };
+    }
+
+    return {
+      kind: response.status === TOO_MANY_REQUESTS ? 'busy' : 'unopened'
+    };
   }
 }

@@ -13,16 +13,10 @@ export class CaptureService {
 
     if (reading.kind !== 'address') return { kind: 'invalid' };
 
-    const png = await this.shoot(reading.url);
-
-    return png ? { kind: 'captured', png } : { kind: 'unopened' };
-  }
-
-  private async shoot(url: string) {
     try {
-      return await this.camera.shoot(url);
+      return await this.camera.shoot(reading.url);
     } catch {
-      return undefined;
+      return { kind: 'unopened' };
     }
   }
 }
