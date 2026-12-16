@@ -8,7 +8,8 @@ import {
   it,
   vi
 } from 'vitest';
-import { PNG, startServer } from '~~/server/testing/startServer';
+import { PNG_SIGNATURE } from '~~/server/testing/pngSignature';
+import { startServer } from '~~/server/testing/startServer';
 
 let server: Awaited<ReturnType<typeof startServer>>;
 
@@ -51,25 +52,27 @@ const fourTimes = async (request: () => Promise<number>) => {
 const captureFourTimes = (ip: string) =>
   fourTimes(async () => (await capture('vuejs.org', ip)).status);
 
-beforeAll(async () => {
-  server = await startServer();
-});
-
-beforeEach(async () => {
-  await server.browser.answerWith('image');
-  server.clearLogs();
-});
-
-afterAll(() => server.close());
-
 describe('capture route', () => {
+  beforeAll(async () => {
+    server = await startServer();
+  });
+
+  beforeEach(async () => {
+    await server.browser.answerWith('image');
+    server.clearLogs();
+  });
+
+  afterAll(() => server.close());
+
   it('answers with the PNG and lets nothing store it', async () => {
     const response = await capture('vuejs.org/guide');
 
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toBe('image/png');
     expect(response.headers.get('cache-control')).toBe('no-store');
-    expect([...new Uint8Array(await response.arrayBuffer())]).toEqual(PNG);
+    expect([...new Uint8Array(await response.arrayBuffer())]).toEqual(
+      PNG_SIGNATURE
+    );
   });
 
   it('asks for a desktop screen at 2×, a settled page, 15 seconds at most and no cached output', async () => {
@@ -100,7 +103,9 @@ describe('capture route', () => {
     ['no object', 'null'],
     ['broken JSON', '{"address":']
   ])('refuses %s and never reaches the browser', async (_name, body) => {
-    const response = await server.post('/api/capture', body);
+    const response = await server.post('/api/capture', body, {
+      'cf-connecting-ip': newVisitor()
+    });
 
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ kind: 'invalid' });
@@ -206,26 +211,29 @@ describe('capture route', () => {
     },
     LIMIT_TEST_TIMEOUT
   );
+});
 
-  it('answers unopened and spends no browser time when the limiter breaks', async () => {
-    const brokenServer = await startServer({
-      brokenBindings: ['CAPTURE_LIMIT']
-    });
+describe('capture route with a broken limiter', () => {
+  let brokenServer: Awaited<ReturnType<typeof startServer>>;
 
-    try {
-      const response = await brokenServer.post(
-        '/api/capture',
-        JSON.stringify({ address: 'vuejs.org' })
-      );
+  beforeAll(async () => {
+    brokenServer = await startServer({ brokenBindings: ['CAPTURE_LIMIT'] });
+  });
 
-      expect(response.status).toBe(502);
-      expect(await response.json()).toEqual({ kind: 'unopened' });
-      expect(await brokenServer.browser.requests()).toEqual([]);
-      await vi.waitFor(() =>
-        expect(brokenServer.logs()).toEqual(['Capture failed: unopened'])
-      );
-    } finally {
-      await brokenServer.close();
-    }
+  afterAll(() => brokenServer.close());
+
+  it('answers unopened and spends no browser time', async () => {
+    const response = await brokenServer.post(
+      '/api/capture',
+      JSON.stringify({ address: 'vuejs.org' }),
+      { 'cf-connecting-ip': newVisitor() }
+    );
+
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({ kind: 'unopened' });
+    expect(await brokenServer.browser.requests()).toEqual([]);
+    await vi.waitFor(() =>
+      expect(brokenServer.logs()).toEqual(['Capture failed: unopened'])
+    );
   });
 });

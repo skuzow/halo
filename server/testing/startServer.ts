@@ -12,11 +12,11 @@ const BROWSER_WORKER = 'browser-stand-in';
 
 const METHODLESS_WORKER = 'methodless';
 
-export const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-
 export const startServer = async ({
   brokenBindings = []
 }: { brokenBindings?: string[] } = {}) => {
+  const compatibilityDate = inject('compatibilityDate');
+
   const harness = createTestHarness({
     workers: [
       {
@@ -32,14 +32,14 @@ export const startServer = async ({
         config: {
           name: BROWSER_WORKER,
           main: fileURLToPath(new URL('browserStandIn.ts', import.meta.url)),
-          compatibility_date: '2026-10-23'
+          compatibility_date: compatibilityDate
         }
       },
       {
         config: {
           name: METHODLESS_WORKER,
           main: fileURLToPath(new URL('methodlessWorker.ts', import.meta.url)),
-          compatibility_date: '2026-10-23'
+          compatibility_date: compatibilityDate
         }
       }
     ]

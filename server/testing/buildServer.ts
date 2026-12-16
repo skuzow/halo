@@ -10,6 +10,7 @@ import { experimental_readRawConfig as readRawConfig } from 'wrangler';
 declare module 'vitest' {
   export interface ProvidedContext {
     serverConfigPath: string;
+    compatibilityDate: string;
   }
 }
 
@@ -35,6 +36,9 @@ const { rawConfig } = readRawConfig({
   config: resolvePath('../../wrangler.jsonc')
 });
 
+const COMPATIBILITY_DATE = rawConfig.compatibility_date as string &
+  NitroConfig['compatibilityDate'];
+
 const writeServerConfig = async () => {
   const configPath = `${OUTPUT_DIR}/wrangler.json`;
 
@@ -55,8 +59,7 @@ export default async (project: TestProject) => {
       buildDir: `${OUTPUT_DIR}/build`,
       output: { dir: OUTPUT_DIR },
       preset: 'cloudflare_module',
-      compatibilityDate:
-        rawConfig.compatibility_date as NitroConfig['compatibilityDate'],
+      compatibilityDate: COMPATIBILITY_DATE,
       cloudflare: { deployConfig: false, nodeCompat: true },
       scanDirs: LAYERS.map((layer) => `${layerDir(layer)}/server`),
       alias: {
@@ -76,5 +79,6 @@ export default async (project: TestProject) => {
 
   await buildServer();
   project.provide('serverConfigPath', await writeServerConfig());
+  project.provide('compatibilityDate', COMPATIBILITY_DATE);
   project.onTestsRerun(buildServer);
 };

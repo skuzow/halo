@@ -1,12 +1,11 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
+import { PNG_SIGNATURE } from './pngSignature';
 
 export type BrowserAnswer = 'image' | 'rateLimited' | 'cannotOpen' | 'breaks';
 
 type ScreenshotOptions = Extract<BrowserRunScreenshotOptions, { url: string }>;
 
 export type BrowserRequest = { action: string; options: ScreenshotOptions };
-
-const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 const refusal = (
   status: number,
