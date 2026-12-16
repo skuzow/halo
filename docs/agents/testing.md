@@ -16,10 +16,10 @@ A page's test lives beside the component the page renders, not in `pages/`: Nuxt
 The harness lives in root `server/testing/`. Layer tests import it from `~~/server/testing/`.
 
 - `buildServer.ts` runs once before the tests. It builds every layer's `server/` folder with Nitro alone, without the pages, and uses the bindings in `wrangler.jsonc`, so a new binding reaches the tests without extra setup.
-- `startServer.ts` starts that build with Wrangler's `createTestHarness`, which runs on Miniflare. It returns `post`, `logs`, `clearLogs`, `close` and the stand-in `browser`. Start it in `beforeAll` and close it in `afterAll`.
+- `startServer.ts` starts that build with Wrangler's `createTestHarness`, which runs on Miniflare. It returns `post`, `postWithoutIp`, `logs`, `clearLogs`, `close` and the stand-in `browser`. `startServer({ brokenBindings: ['NAME'] })` replaces those bindings with a Worker that has no methods, so every call to one throws. Start it in `beforeAll` and close it in `afterAll`.
 - `browserStandIn.ts` is a Worker that replaces Cloudflare's browser binding, so the tests need neither Chrome nor the network. `browser.answerWith(…)` picks its next answers and forgets earlier requests. `browser.requests()` returns what Halo asked of it. Its answers copy what the real Browser Run service returned, so check any new one against the real service.
 
-Test a route by what it answers, what it asks of the browser and what it logs. Route, use case and adapters run for real: the browser is the only stand-in, and use cases and adapters get no tests of their own.
+Test a route by what it answers, what it asks of the browser and what it logs. Route, use case and adapters run for real: the browser is the only stand-in apart from `brokenBindings`, and the rate limit is Miniflare's own. It allows 4 Captures a minute per IP address, so give each test its own `cf-connecting-ip`. Also, use cases and adapters get no tests of their own.
 
 `pnpm dev` takes real Captures with a local Chrome, which Miniflare downloads on the first one.
 

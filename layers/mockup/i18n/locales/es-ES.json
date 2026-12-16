@@ -13,6 +13,7 @@
     "capturing": "Abriendo esa página para capturarla…",
     "retrying": "Halo está ocupado. Volviendo a intentarlo en unos segundos…",
     "busy": "Halo está ocupado. Inténtalo más tarde o sube una captura.",
+    "tooMany": "Son muchos enlaces en un minuto. Espera un momento y vuelve a intentarlo.",
     "unopened": "No se pudo abrir esa página. Revisa el enlace o sube una captura.",
     "samples": "Prueba",
     "upload": "Subir imagen",

@@ -18,11 +18,31 @@
   "previews": {
     "browser": {
       "binding": "BROWSER"
-    }
+    },
+    "ratelimits": [
+      {
+        "name": "CAPTURE_LIMIT",
+        "namespace_id": "1002",
+        "simple": {
+          "limit": 4,
+          "period": 60
+        }
+      }
+    ]
   },
   "browser": {
     "binding": "BROWSER"
   },
+  "ratelimits": [
+    {
+      "name": "CAPTURE_LIMIT",
+      "namespace_id": "1001",
+      "simple": {
+        "limit": 4,
+        "period": 60
+      }
+    }
+  ],
   "observability": {
     "enabled": true,
     "traces": {
