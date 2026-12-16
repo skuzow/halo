@@ -11,6 +11,8 @@
     "empty": "Paste a link or add a screenshot first.",
     "invalid": "That isn't a web address. Try one like vuejs.org.",
     "capturing": "Opening that page for a screenshot…",
+    "retrying": "Halo is busy. Trying again in a few seconds…",
+    "busy": "Halo is busy. Try again later, or upload a screenshot.",
     "unopened": "Couldn't open that page. Check the link, or upload a screenshot.",
     "samples": "Try",
     "upload": "Upload image",

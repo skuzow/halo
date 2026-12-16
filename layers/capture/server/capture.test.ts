@@ -70,7 +70,17 @@ describe('capture route', () => {
     expect(await server.browser.requests()).toEqual([]);
   });
 
-  it.each(['cannotOpen', 'rateLimited', 'breaks'] as const)(
+  it('answers busy when the browser is rate limited', async () => {
+    await server.browser.answerWith('rateLimited');
+
+    const response = await capture('vuejs.org');
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(await response.json()).toEqual({ kind: 'busy' });
+  });
+
+  it.each(['cannotOpen', 'breaks'] as const)(
     'answers unopened when the browser answers %s',
     async (answer) => {
       await server.browser.answerWith(answer);
@@ -85,6 +95,7 @@ describe('capture route', () => {
   it.each([
     ['cannotOpen', 'secret-page.example/plans', 'unopened'],
     ['breaks', 'secret-page.example/plans', 'unopened'],
+    ['rateLimited', 'secret-page.example/plans', 'busy'],
     ['image', 'https://me:pw@secret-page.example', 'invalid']
   ] as const)(
     'logs a Capture that failed with %s by kind only',

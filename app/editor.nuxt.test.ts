@@ -2,7 +2,13 @@ import { mountSuspended } from '@nuxt/test-utils/runtime';
 import { DOMWrapper, flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './app.vue';
-import { askedCaptures, resetCaptures } from './testing/captureEndpoint';
+import {
+  askedCaptures,
+  captureAnswers,
+  captureFailsAs,
+  pngAnswer,
+  resetCaptures
+} from './testing/captureEndpoint';
 import {
   createForm,
   dispatchTransfer,
@@ -398,6 +404,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.clearAllMocks();
   resetCaptures();
@@ -504,6 +511,29 @@ describe('editor', () => {
       shot: { palette: PALETTE }
     });
     expect(edge.saved).toHaveLength(1);
+  });
+
+  it('opens a Capture that found Halo busy once', async () => {
+    captureFailsAs('busy', 503);
+    await mountApp();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await submitAddress('vuejs.org');
+    await vi.waitFor(() =>
+      expect(formStatus().text()).toBe(
+        'Halo is busy. Trying again in a few seconds…'
+      )
+    );
+
+    captureAnswers(pngAnswer);
+    vi.advanceTimersByTime(10_000);
+    vi.useRealTimers();
+
+    await reachPath('/editor');
+    expect(askedCaptures()).toEqual([
+      { address: 'https://vuejs.org/' },
+      { address: 'https://vuejs.org/' }
+    ]);
+    expect(header().find('strong').text()).toBe('vuejs.org');
   });
 
   it('drops a Capture whose way to the editor was cut short', async () => {

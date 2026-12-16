@@ -4,7 +4,8 @@ const PNG = { 'content-type': 'image/png' };
 
 type Answer = () => Response | Promise<Response>;
 
-const pngAnswer: Answer = () => new Response('a screenshot', { headers: PNG });
+export const pngAnswer: Answer = () =>
+  new Response('a screenshot', { headers: PNG });
 
 let answer = pngAnswer;
 

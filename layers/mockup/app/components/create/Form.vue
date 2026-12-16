@@ -30,7 +30,7 @@ type Status =
       tone: 'error';
       key: `create.${Refusal['kind'] | CaptureFailure | EditorRefusal}`;
     }
-  | { tone: 'info'; key: 'create.capturing' };
+  | { tone: 'info'; key: 'create.capturing' | 'create.retrying' };
 
 const REFUSALS = new Set<string>([
   'empty',
@@ -75,7 +75,11 @@ const openEditor = async (source: HandedOffSource) => {
 const capture = async (url: string) => {
   status.value = { tone: 'info', key: 'create.capturing' };
 
-  const answer = await requestCapture(url);
+  const answer = await requestCapture(url, {
+    onRetry: () => {
+      status.value = { tone: 'info', key: 'create.retrying' };
+    }
+  });
 
   if (answer.kind === 'captured') {
     await openEditor({ kind: 'capture', url, screenshot: answer.screenshot });

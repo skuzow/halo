@@ -56,6 +56,7 @@ const help = () =>
     .find((paragraph) => paragraph.find('kbd').exists())!;
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.clearAllMocks();
   resetCaptures();
@@ -151,6 +152,91 @@ describe('create form', () => {
       expect(handOffSource).not.toHaveBeenCalled();
     }
   );
+
+  it('says Halo is trying again when it is busy, and asks once more after 10 seconds', async () => {
+    captureFailsAs('busy', 503);
+    await mountCreatePage();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    await submit('vuejs.org/guide');
+    await vi.waitFor(() =>
+      expect(formStatus().text()).toBe(
+        'Halo is busy. Trying again in a few seconds…'
+      )
+    );
+    await createForm().trigger('submit');
+    vi.advanceTimersByTime(9000);
+    await flushPromises();
+
+    expect(formStatus().attributes('aria-live')).toBe('polite');
+    expect(formStatus().classes()).not.toContain('text-destructive');
+    expect(generateButton().attributes('aria-disabled')).toBe('true');
+    expect(generateButton().find('.animate-spin').exists()).toBe(true);
+    expect(askedCaptures()).toHaveLength(1);
+
+    vi.advanceTimersByTime(1000);
+
+    await vi.waitFor(() =>
+      expect(askedCaptures()).toEqual([
+        { address: 'https://vuejs.org/guide' },
+        { address: 'https://vuejs.org/guide' }
+      ])
+    );
+  });
+
+  it.each([
+    ['busy', 503, 'Halo is busy. Try again later, or upload a screenshot.'],
+    [
+      'unopened',
+      502,
+      "Couldn't open that page. Check the link, or upload a screenshot."
+    ],
+    ['invalid', 400, "That isn't a web address. Try one like vuejs.org."]
+  ])(
+    'takes %s as the final answer of the second try',
+    async (kind, status, message) => {
+      captureFailsAs('busy', 503);
+      await mountCreatePage();
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      await submit('vuejs.org/guide');
+      await vi.waitFor(() =>
+        expect(formStatus().text()).toContain('Trying again')
+      );
+
+      captureFailsAs(kind, status);
+      vi.advanceTimersByTime(10_000);
+      await vi.waitFor(() => expect(formStatus().text()).toBe(message));
+      vi.advanceTimersByTime(60_000);
+      await flushPromises();
+
+      expect(formStatus().text()).toBe(message);
+      expect(formStatus().classes()).toContain('text-destructive');
+      expect(field().element.value).toBe('vuejs.org/guide');
+      expect(generateButton().attributes('aria-disabled')).toBeUndefined();
+      expect(askedCaptures()).toHaveLength(2);
+      expect(handOffSource).not.toHaveBeenCalled();
+    }
+  );
+
+  it('says in Spanish that Halo is busy on /es', async () => {
+    captureFailsAs('busy', 503);
+    await mountCreatePage('/es');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    await submit('vuejs.org', 'Crear un mockup');
+
+    await vi.waitFor(() =>
+      expect(formStatus('Crear un mockup').text()).toBe(
+        'Halo está ocupado. Volviendo a intentarlo en unos segundos…'
+      )
+    );
+    vi.advanceTimersByTime(10_000);
+    await vi.waitFor(() =>
+      expect(formStatus('Crear un mockup').text()).toBe(
+        'Halo está ocupado. Inténtalo más tarde o sube una captura.'
+      )
+    );
+  });
 
   it.each([
     'vuejs',

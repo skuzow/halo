@@ -11,6 +11,8 @@
     "empty": "Primero pega un enlace o añade una captura de pantalla.",
     "invalid": "Eso no es una dirección web. Prueba con una como vuejs.org.",
     "capturing": "Abriendo esa página para capturarla…",
+    "retrying": "Halo está ocupado. Volviendo a intentarlo en unos segundos…",
+    "busy": "Halo está ocupado. Inténtalo más tarde o sube una captura.",
     "unopened": "No se pudo abrir esa página. Revisa el enlace o sube una captura.",
     "samples": "Prueba",
     "upload": "Subir imagen",
