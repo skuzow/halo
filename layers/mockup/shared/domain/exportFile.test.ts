@@ -14,9 +14,30 @@ describe('exportFileName', () => {
     ['café.menu.jpg', 'halo-caf-menu-2400x1260.png'],
     ['★★★.png', 'halo-mockup-2400x1260.png'],
     ['', 'halo-mockup-2400x1260.png']
-  ])('names an Export of %j as %s', (sourceName, fileName) => {
+  ])('names an Export of the upload %j as %s', (name, fileName) => {
     expect(
-      exportFileName(sourceName, { width: 2400, height: 1260 }, 'png')
+      exportFileName(
+        { kind: 'upload', name },
+        { width: 2400, height: 1260 },
+        'png'
+      )
+    ).toBe(fileName);
+  });
+
+  it.each([
+    ['vuejs.org', 'halo-vuejs-org-2400x1260.png'],
+    ['vuejs.org.', 'halo-vuejs-org-2400x1260.png'],
+    ['vuejs.org/guide', 'halo-vuejs-org-guide-2400x1260.png'],
+    ['vuejs.org:8080', 'halo-vuejs-org-8080-2400x1260.png'],
+    ['vuejs.org/?v=1.5', 'halo-vuejs-org-v-1-5-2400x1260.png'],
+    ['vuejs.org/a.html#Top', 'halo-vuejs-org-a-html-top-2400x1260.png']
+  ])('names an Export of a Capture of %s as %s', (name, fileName) => {
+    expect(
+      exportFileName(
+        { kind: 'capture', name },
+        { width: 2400, height: 1260 },
+        'png'
+      )
     ).toBe(fileName);
   });
 
@@ -26,7 +47,11 @@ describe('exportFileName', () => {
     ['webp', 'halo-landing-1200x630.webp']
   ] as const)('ends a %s Export in %s', (format, fileName) => {
     expect(
-      exportFileName('landing.png', { width: 1200, height: 630 }, format)
+      exportFileName(
+        { kind: 'upload', name: 'landing.png' },
+        { width: 1200, height: 630 },
+        format
+      )
     ).toBe(fileName);
   });
 });
