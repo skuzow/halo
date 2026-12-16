@@ -1,4 +1,6 @@
 <script lang="ts" setup>
+import { DEFAULT_CANVAS } from '#layers/mockup/shared/domain/look';
+
 definePageMeta({ layout: 'editor', middleware: 'editor-source' });
 
 const {
@@ -29,7 +31,7 @@ const accent = computed(() =>
   <EditorAccentTint :accent="accent" class="flex min-h-0 flex-1 flex-col">
     <EditorHeader
       :export-source="exportSource"
-      :canvas="look?.canvas ?? 'og'"
+      :canvas="look?.canvas ?? DEFAULT_CANVAS"
       :can-undo="canUndo"
       :can-redo="canRedo"
       @undo="undo"

@@ -49,5 +49,5 @@ The **Mockup**'s size: OG, 16:9, 1:1 or 4:5.
 _Avoid_: aspect, format
 
 **Export**:
-Downloading a **Mockup** as PNG, JPEG or WebP, or copying it as PNG, at 1×, 2× or 3× its **Canvas** size. The format and scale are not part of the **Look**: undo and redo skip them, and each editor visit starts at PNG, 1×.
+Downloading a **Mockup** as PNG, JPEG or WebP, or copying it as PNG, at 1×, 2× or 3× its **Canvas** size. The format and scale are not part of the **Look**: undo and redo skip them, and each editor visit starts at PNG, 2×.
 _Avoid_: save, render

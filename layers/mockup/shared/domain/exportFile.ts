@@ -55,7 +55,7 @@ export type ExportScale = 1 | 2 | 3;
 
 export const EXPORT_SCALES: ExportScale[] = [1, 2, 3];
 
-export const DEFAULT_EXPORT_SCALE: ExportScale = 1;
+export const DEFAULT_EXPORT_SCALE: ExportScale = 2;
 
 export const exportSize = (canvas: CanvasName, scale: ExportScale): Size => ({
   width: CANVAS_SIZES[canvas].width * scale,

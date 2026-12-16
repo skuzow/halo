@@ -4,6 +4,7 @@ import type {
   ExportScale
 } from '#layers/mockup/shared/domain/exportFile';
 import type { Shot } from '#layers/mockup/app/utils/readShot';
+import { DEFAULT_CANVAS } from '#layers/mockup/shared/domain/look';
 import {
   DEFAULT_EXPORT_FORMAT,
   DEFAULT_EXPORT_SCALE,
@@ -52,7 +53,7 @@ export const useMockupExport = (source: () => ExportSource) => {
   const isStale = (shot: Shot) => isClosed || source().shot !== shot;
 
   const size = computed(() =>
-    exportSize(source().look?.canvas ?? 'og', scale.value)
+    exportSize(source().look?.canvas ?? DEFAULT_CANVAS, scale.value)
   );
 
   const exportOnce = async (run: (ready: ReadySource) => Promise<void>) => {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ArrowRight, Download } from '@lucide/vue';
 import type { MockupPainting } from '#layers/mockup/app/utils/paintMockup';
+import type { CanvasName } from '#layers/mockup/shared/domain/look';
 import type { Palette } from '#layers/mockup/shared/domain/palette';
 import { drawNotFoundShot } from '#layers/mockup/app/utils/drawNotFoundShot';
 import {
@@ -29,7 +30,9 @@ const route = useRoute();
 
 const address = `${requestURL.host}${route.path}`;
 
-const canvasSize = CANVAS_SIZES.og;
+const CANVAS: CanvasName = 'og';
+
+const canvasSize = CANVAS_SIZES[CANVAS];
 
 const pixels = {
   width: canvasSize.width * EXPORT_SCALE,
@@ -67,7 +70,7 @@ onMounted(async () => {
   }
 
   painting = {
-    look: { ...defaultLook(ACCENT), address },
+    look: { ...defaultLook(ACCENT), canvas: CANVAS, address },
     shot: { image, width: image.width, height: image.height, palette: BLUES },
     ...pixels
   };

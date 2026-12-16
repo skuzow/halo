@@ -2,7 +2,10 @@
 import type { Look } from '#layers/mockup/shared/domain/look';
 import type { ReplaceRefusal } from '#layers/mockup/app/composables/useMockupEditor';
 import type { Shot } from '#layers/mockup/app/utils/readShot';
-import { CANVAS_SIZES } from '#layers/mockup/shared/domain/look';
+import {
+  CANVAS_SIZES,
+  DEFAULT_CANVAS
+} from '#layers/mockup/shared/domain/look';
 import {
   paintMockup,
   stopPainting
@@ -27,7 +30,7 @@ const { t } = useI18n();
 const canvas = useTemplateRef<HTMLCanvasElement>('canvas');
 const pixels = useDevicePixelSize(canvas);
 
-const size = computed(() => CANVAS_SIZES[look?.canvas ?? 'og']);
+const size = computed(() => CANVAS_SIZES[look?.canvas ?? DEFAULT_CANVAS]);
 
 watchEffect(() => {
   if (!canvas.value || !look || !shot || !pixels.value.width) return;

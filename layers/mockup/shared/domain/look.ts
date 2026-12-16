@@ -26,8 +26,10 @@ export const CANVAS_SIZES: Record<CanvasName, Size> = {
   '4:5': { width: 1080, height: 1350 }
 };
 
+export const DEFAULT_CANVAS: CanvasName = '16:9';
+
 export const defaultLook = (accent: number): Look => ({
-  canvas: 'og',
+  canvas: DEFAULT_CANVAS,
   style: 'glow',
   accent,
   frame: 'dark',

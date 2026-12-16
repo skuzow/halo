@@ -26,7 +26,7 @@ const layout = ({
   rounded(
     layoutMockup({
       size,
-      look: { ...defaultLook(1), ...look },
+      look: { ...defaultLook(1), canvas: 'og', ...look },
       shot,
       measureAddress
     })

@@ -34,7 +34,7 @@ const painting = (
   address: string,
   image = { width: 1440, height: 900 } as ImageBitmap
 ): MockupPainting => ({
-  look: { ...defaultLook(1), address },
+  look: { ...defaultLook(1), canvas: 'og', address },
   shot: {
     image,
     width: 1440,
