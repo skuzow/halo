@@ -1,3 +1,4 @@
+import { setTimeout } from 'node:timers/promises';
 import {
   afterAll,
   beforeAll,
@@ -11,8 +12,44 @@ import { PNG, startServer } from '~~/server/testing/startServer';
 
 let server: Awaited<ReturnType<typeof startServer>>;
 
-const capture = (address: unknown) =>
-  server.post('/api/capture', JSON.stringify({ address }));
+let visitors = 0;
+
+const newVisitor = () => `203.0.113.${(visitors += 1)}`;
+
+const capture = (address: unknown, ip = newVisitor()) =>
+  server.post('/api/capture', JSON.stringify({ address }), {
+    'cf-connecting-ip': ip
+  });
+
+const captureWithoutIp = async () =>
+  (
+    await server.postWithoutIp(
+      '/api/capture',
+      JSON.stringify({ address: 'vuejs.org' })
+    )
+  ).status;
+
+const MINUTE = 60_000;
+
+const LIMIT_TEST_TIME = 5_000;
+
+const LIMIT_TEST_TIMEOUT = 3 * LIMIT_TEST_TIME;
+
+// why: Miniflare starts counting again at every full minute, so requests on both sides of one would not add up
+const stayWithinOneMinute = async () => {
+  const left = MINUTE - (Date.now() % MINUTE);
+
+  if (left < LIMIT_TEST_TIME) await setTimeout(left);
+};
+
+const fourTimes = async (request: () => Promise<number>) => {
+  await stayWithinOneMinute();
+
+  return [await request(), await request(), await request(), await request()];
+};
+
+const captureFourTimes = (ip: string) =>
+  fourTimes(async () => (await capture('vuejs.org', ip)).status);
 
 beforeAll(async () => {
   server = await startServer();
@@ -109,4 +146,86 @@ describe('capture route', () => {
       );
     }
   );
+
+  it(
+    'refuses the fifth request in a minute from one IP address, not from another',
+    async () => {
+      const ip = newVisitor();
+      const allowed = await captureFourTimes(ip);
+      await server.browser.answerWith('image');
+
+      const fifth = await capture('vuejs.org', ip);
+      const askedOfBrowser = await server.browser.requests();
+      const other = await capture('vuejs.org');
+
+      expect(allowed).toEqual([200, 200, 200, 200]);
+      expect(fifth.status).toBe(429);
+      expect(fifth.headers.get('cache-control')).toBe('no-store');
+      expect(await fifth.json()).toEqual({ kind: 'tooMany' });
+      expect(askedOfBrowser).toEqual([]);
+      expect(other.status).toBe(200);
+    },
+    LIMIT_TEST_TIMEOUT
+  );
+
+  it(
+    'does not count a refused address toward the limit',
+    async () => {
+      const ip = newVisitor();
+      await capture('printer.local', ip);
+
+      expect(await captureFourTimes(ip)).toEqual([200, 200, 200, 200]);
+    },
+    LIMIT_TEST_TIMEOUT
+  );
+
+  it(
+    'gives requests without a connecting IP address one limit to share',
+    async () => {
+      const allowed = await fourTimes(captureWithoutIp);
+
+      const fifth = await captureWithoutIp();
+
+      expect(allowed).toEqual([200, 200, 200, 200]);
+      expect(fifth).toBe(429);
+    },
+    LIMIT_TEST_TIMEOUT
+  );
+
+  it(
+    'logs a request over the limit by kind only',
+    async () => {
+      const ip = newVisitor();
+      await captureFourTimes(ip);
+
+      await capture('secret-page.example/plans', ip);
+
+      await vi.waitFor(() =>
+        expect(server.logs()).toEqual(['Capture failed: tooMany'])
+      );
+    },
+    LIMIT_TEST_TIMEOUT
+  );
+
+  it('answers unopened and spends no browser time when the limiter breaks', async () => {
+    const brokenServer = await startServer({
+      brokenBindings: ['CAPTURE_LIMIT']
+    });
+
+    try {
+      const response = await brokenServer.post(
+        '/api/capture',
+        JSON.stringify({ address: 'vuejs.org' })
+      );
+
+      expect(response.status).toBe(502);
+      expect(await response.json()).toEqual({ kind: 'unopened' });
+      expect(await brokenServer.browser.requests()).toEqual([]);
+      await vi.waitFor(() =>
+        expect(brokenServer.logs()).toEqual(['Capture failed: unopened'])
+      );
+    } finally {
+      await brokenServer.close();
+    }
+  });
 });

@@ -3,9 +3,12 @@ import { useCaptureService } from '#layers/capture/server/useCaptureService';
 
 const FAILURE_STATUS: Record<CaptureFailure, number> = {
   invalid: 400,
+  tooMany: 429,
   busy: 503,
   unopened: 502
 };
+
+const UNKNOWN_VISITOR = 'unknown';
 
 const readAddress = async (event: Parameters<typeof readBody>[0]) => {
   try {
@@ -17,7 +20,8 @@ const readAddress = async (event: Parameters<typeof readBody>[0]) => {
 
 export default defineEventHandler(async (event) => {
   const result = await useCaptureService(event).capture(
-    await readAddress(event)
+    await readAddress(event),
+    getRequestHeader(event, 'cf-connecting-ip') ?? UNKNOWN_VISITOR
   );
 
   setResponseHeader(event, 'Cache-Control', 'no-store');

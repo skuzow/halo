@@ -126,6 +126,11 @@ describe('create form', () => {
       "That isn't a web address. Try one like vuejs.org."
     ],
     [
+      'too many links in a minute',
+      () => captureFailsAs('tooMany', 429),
+      "That's a lot of links in a minute. Wait a moment and try again."
+    ],
+    [
       'an answer Halo does not know',
       () =>
         captureAnswers(() => new Response('<h1>Oops</h1>', { status: 500 })),
@@ -350,6 +355,41 @@ describe('create form', () => {
     await vi.waitFor(() =>
       expect(spanishForm.find('output').text()).toBe(
         'No se pudo abrir esa página. Revisa el enlace o sube una captura.'
+      )
+    );
+  });
+
+  it('does not try again by itself after too many links in a minute', async () => {
+    await mountCreatePage();
+    captureFailsAs('tooMany', 429);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    try {
+      await submit('vuejs.org');
+      await vi.waitFor(() =>
+        expect(formStatus().text()).toContain('a lot of links')
+      );
+      await vi.advanceTimersByTimeAsync(60_000);
+      await flushPromises();
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(askedCaptures()).toHaveLength(1);
+    expect(formStatus().text()).toBe(
+      "That's a lot of links in a minute. Wait a moment and try again."
+    );
+  });
+
+  it('explains too many links in a minute in Spanish on /es', async () => {
+    await mountCreatePage('/es');
+    captureFailsAs('tooMany', 429);
+
+    await submit('vuejs.org', 'Crear un mockup');
+
+    await vi.waitFor(() =>
+      expect(formStatus('Crear un mockup').text()).toBe(
+        'Son muchos enlaces en un minuto. Espera un momento y vuelve a intentarlo.'
       )
     );
   });
