@@ -2,10 +2,10 @@ import { mountSuspended } from '@nuxt/test-utils/runtime';
 import { DOMWrapper, flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './app.vue';
+import { startBusyRetry } from './testing/busyRetry';
 import {
   askedCaptures,
   captureAnswers,
-  captureFailsAs,
   pngAnswer,
   resetCaptures
 } from './testing/captureEndpoint';
@@ -19,6 +19,8 @@ import {
   submitAddress,
   uploadFile
 } from './testing/createForm';
+import { COLD_PAGE_LOAD, currentPath, reachPath } from './testing/navigation';
+import { PALETTE, SHOT_SIZE, shotReading } from './testing/shot';
 import type { ShotReading } from '#layers/mockup/app/utils/readShot';
 import { readShot } from '#layers/mockup/app/utils/readShot';
 import {
@@ -39,22 +41,9 @@ vi.mock(import('#layers/mockup/app/utils/paintMockup'), () => ({
   stopPainting: vi.fn()
 }));
 
-const PALETTE = ['#0a0a0b', '#2a7d94', '#45d1f2', '#13404f'];
-
 const GREY_PALETTE = ['#101010', '#808080', '#a0a0a0', '#f0f0f0'];
 
-const SHOT_SIZE = { width: 1440, height: 900 };
-
 const STAGE_SIZE = { width: 600, height: 315 };
-
-const decodedImage = () => ({ close: vi.fn() }) as unknown as ImageBitmap;
-
-const shotReading = (palette = PALETTE): ShotReading => ({
-  kind: 'shot',
-  image: decodedImage(),
-  ...SHOT_SIZE,
-  palette
-});
 
 const readsAs = (reading: ShotReading) => {
   vi.mocked(readShot).mockResolvedValue(reading);
@@ -81,15 +70,6 @@ const mountApp = async (route = '/') => {
 
   return mounted;
 };
-
-const COLD_PAGE_LOAD = 4000;
-
-const currentPath = () => useRouter().currentRoute.value.path;
-
-const reachPath = (path: string) =>
-  vi.waitFor(() => expect(currentPath()).toBe(path), {
-    timeout: COLD_PAGE_LOAD
-  });
 
 const openEditor = async (route = '/', file = imageFile()) => {
   await mountApp(route);
@@ -553,15 +533,8 @@ describe('editor', () => {
   });
 
   it('opens a Capture that found Halo busy once', async () => {
-    captureFailsAs('busy', 503);
     await mountApp();
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    await submitAddress('vuejs.org');
-    await vi.waitFor(() =>
-      expect(formStatus().text()).toBe(
-        'Halo is busy. Trying again in a few seconds…'
-      )
-    );
+    await startBusyRetry();
 
     captureAnswers(pngAnswer);
     vi.advanceTimersByTime(10_000);

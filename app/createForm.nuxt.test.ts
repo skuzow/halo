@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import App from './app.vue';
+import { startBusyRetry } from './testing/busyRetry';
 import {
   askedCaptures,
   captureAnswers,
@@ -159,16 +160,9 @@ describe('create form', () => {
   );
 
   it('says Halo is trying again when it is busy, and asks once more after 10 seconds', async () => {
-    captureFailsAs('busy', 503);
     await mountCreatePage();
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 
-    await submit('vuejs.org/guide');
-    await vi.waitFor(() =>
-      expect(formStatus().text()).toBe(
-        'Halo is busy. Trying again in a few seconds…'
-      )
-    );
+    await startBusyRetry('vuejs.org/guide');
     await createForm().trigger('submit');
     vi.advanceTimersByTime(9000);
     await flushPromises();
@@ -205,13 +199,8 @@ describe('create form', () => {
   ])(
     'takes %s as the final answer of the second try',
     async (kind, status, message) => {
-      captureFailsAs('busy', 503);
       await mountCreatePage();
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-      await submit('vuejs.org/guide');
-      await vi.waitFor(() =>
-        expect(formStatus().text()).toContain('Trying again')
-      );
+      await startBusyRetry('vuejs.org/guide');
 
       captureFailsAs(kind, status);
       vi.advanceTimersByTime(10_000);
@@ -229,17 +218,12 @@ describe('create form', () => {
   );
 
   it('says in Spanish that Halo is busy on /es', async () => {
-    captureFailsAs('busy', 503);
     await mountCreatePage('/es');
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 
-    await submit('vuejs.org', 'Crear un mockup');
-
-    await vi.waitFor(() =>
-      expect(formStatus('Crear un mockup').text()).toBe(
-        'Halo está ocupado. Volviendo a intentarlo en unos segundos…'
-      )
-    );
+    await startBusyRetry('vuejs.org', {
+      formLabel: 'Crear un mockup',
+      message: 'Halo está ocupado. Volviendo a intentarlo en unos segundos…'
+    });
     vi.advanceTimersByTime(10_000);
     await vi.waitFor(() =>
       expect(formStatus('Crear un mockup').text()).toBe(

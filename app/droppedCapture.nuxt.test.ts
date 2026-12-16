@@ -11,9 +11,9 @@ import {
   vi
 } from 'vitest';
 import App from './app.vue';
+import { startBusyRetry } from './testing/busyRetry';
 import {
   askedCaptures,
-  captureFailsAs,
   captureFinishesLater,
   pngAnswer,
   resetCaptures
@@ -28,6 +28,8 @@ import {
   submitAddress,
   uploadFile
 } from './testing/createForm';
+import { currentPath, reachPath } from './testing/navigation';
+import { shotReading } from './testing/shot';
 import { readShot } from '#layers/mockup/app/utils/readShot';
 
 vi.mock(import('#layers/mockup/app/utils/readShot'), () => ({
@@ -42,15 +44,11 @@ vi.mock(import('#layers/mockup/app/utils/paintMockup'), () => ({
 
 const CAPTURING = 'Opening that page for a screenshot…';
 
-const RETRYING = 'Halo is busy. Trying again in a few seconds…';
-
 let mounted: Awaited<ReturnType<typeof mountSuspended>> | undefined;
 
 const mountCreatePage = async () => {
   mounted = await mountSuspended(App, { route: '/', attachTo: document.body });
 };
-
-const currentPath = () => useRouter().currentRoute.value.path;
 
 const askedFor = (count: number) =>
   vi.waitFor(() => expect(askedCaptures()).toHaveLength(count));
@@ -78,13 +76,6 @@ const startCapture = async (late = pngAnswer, address = 'vuejs.org') => {
   };
 };
 
-const startRetry = async () => {
-  captureFailsAs('busy', 503);
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-  await submitAddress('vuejs.org');
-  await vi.waitFor(() => expect(formStatus().text()).toBe(RETRYING));
-};
-
 const passRetryDelay = async () => {
   vi.advanceTimersByTime(60_000);
   await settle();
@@ -109,9 +100,6 @@ const GIVING_AN_IMAGE = [
   ['pasting', transferFile('paste')],
   ['dropping', transferFile('drop')]
 ] as const;
-
-const reachPath = (path: string) =>
-  vi.waitFor(() => expect(currentPath()).toBe(path), { timeout: 4000 });
 
 const expectEditorWith = async (screenshot: Blob) => {
   await reachPath('/editor');
@@ -183,13 +171,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   vi.spyOn(globalThis, 'fetch');
-  vi.mocked(readShot).mockResolvedValue({
-    kind: 'shot',
-    image: { close: vi.fn() } as unknown as ImageBitmap,
-    width: 1440,
-    height: 900,
-    palette: ['#0a0a0b', '#2a7d94', '#45d1f2', '#13404f']
-  });
+  vi.mocked(readShot).mockResolvedValue(shotReading());
 });
 
 afterEach(() => {
@@ -248,7 +230,7 @@ describe('editing the address while a Capture runs', () => {
 
   it('cancels a pending retry', async () => {
     await mountCreatePage();
-    await startRetry();
+    await startBusyRetry();
 
     await editAddress();
     expectIdleForm();
@@ -279,7 +261,7 @@ describe('giving an image while a Capture runs', () => {
     'cancels a pending retry on %s a valid one',
     async (_name, give) => {
       await mountCreatePage();
-      await startRetry();
+      await startBusyRetry();
       const file = imageFile();
 
       await give(file);
@@ -351,7 +333,7 @@ describe('leaving the Create page while a Capture runs', () => {
 
   it('cancels a pending retry', async () => {
     await mountCreatePage();
-    await startRetry();
+    await startBusyRetry();
 
     void useRouter().push('/privacy');
     await passRetryDelay();
