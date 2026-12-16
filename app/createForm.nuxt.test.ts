@@ -196,7 +196,12 @@ describe('create form', () => {
       502,
       "Couldn't open that page. Check the link, or upload a screenshot."
     ],
-    ['invalid', 400, "That isn't a web address. Try one like vuejs.org."]
+    ['invalid', 400, "That isn't a web address. Try one like vuejs.org."],
+    [
+      'tooMany',
+      429,
+      "That's a lot of links in a minute. Wait a moment and try again."
+    ]
   ])(
     'takes %s as the final answer of the second try',
     async (kind, status, message) => {
