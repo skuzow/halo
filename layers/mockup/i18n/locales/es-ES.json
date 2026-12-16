@@ -1,5 +1,6 @@
 {
   "create": {
+    "title": "Crear un mockup",
     "headline": "Enmarca cualquier web en segundos",
     "lede": "Pega un enlace o suelta una captura. Halo lee sus colores, pinta un fondo a juego y la coloca en un marco de navegador limpio.",
     "pauseBackground": "Pausar la animación de fondo",
@@ -23,6 +24,7 @@
     "unreadable": "No se pudo leer esa imagen. Prueba con otra captura."
   },
   "editor": {
+    "title": "Editor de mockups",
     "back": "Volver a Crear",
     "preview": "Vista previa",
     "mockupOf": "Mockup de {name}",

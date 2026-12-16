@@ -105,6 +105,9 @@ const openCapture = async (address: string, route = '/') => {
   await flushPromises();
 };
 
+const announcement = () =>
+  document.querySelector('.nuxt-route-announcer [aria-live]')?.textContent;
+
 const header = () => new DOMWrapper(document.querySelector('header'));
 
 const stageImage = () =>
@@ -468,6 +471,24 @@ describe('editor', () => {
 
     expect(stageImage().attributes('aria-label')).toBe('Mockup de vuejs.org');
   });
+
+  it.each([
+    ['/', undefined, 'Create a mockup', 'Mockup editor'],
+    ['/es', 'Crear un mockup', 'Crear un mockup', 'Editor de mockups']
+  ])(
+    'titles Create on %s and announces the editor once a Capture opens it',
+    async (route, formLabel, createTitle, editorTitle) => {
+      await mountApp(route);
+      await vi.waitFor(() => expect(document.title).toBe(createTitle));
+
+      await submitAddress('vuejs.org', formLabel);
+
+      await vi.waitFor(() => expect(announcement()).toBe(editorTitle), {
+        timeout: COLD_PAGE_LOAD
+      });
+      expect(document.title).toBe(editorTitle);
+    }
+  );
 
   it('starts the address bar of a Capture with its tidied address', async () => {
     await openCapture('https://vuejs.org/guide/');

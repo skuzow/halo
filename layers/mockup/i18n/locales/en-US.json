@@ -1,5 +1,6 @@
 {
   "create": {
+    "title": "Create a mockup",
     "headline": "Frame any website in seconds",
     "lede": "Paste a link or drop a screenshot. Halo reads its colours, paints a background to match and sets it in a clean browser frame.",
     "pauseBackground": "Pause background animation",
@@ -23,6 +24,7 @@
     "unreadable": "Couldn't read that image. Try another screenshot."
   },
   "editor": {
+    "title": "Mockup editor",
     "back": "Back to Create",
     "preview": "Preview",
     "mockupOf": "Mockup of {name}",

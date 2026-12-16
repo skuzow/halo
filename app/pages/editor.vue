@@ -3,6 +3,10 @@ import { DEFAULT_CANVAS } from '#layers/mockup/shared/domain/look';
 
 definePageMeta({ layout: 'editor', middleware: 'editor-source' });
 
+const { t } = useI18n();
+
+useSeoMeta({ title: () => t('editor.title') });
+
 const {
   namedSource,
   shot,
