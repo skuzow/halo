@@ -15,6 +15,32 @@ const hasScheme = (address: string) =>
 const withScheme = (address: string) =>
   hasScheme(address) ? address : `https://${address}`;
 
+const ALL_DIGITS = /^\d+$/;
+
+const LOCAL_ENDINGS = new Set(['local', 'internal', 'localhost']);
+
+const withoutTrailingDot = (hostname: string) =>
+  hostname.endsWith('.') ? hostname.slice(0, -1) : hostname;
+
+const isPublicName = (hostname: string) => {
+  const labels = withoutTrailingDot(hostname).split('.');
+  const ending = labels.at(-1)!;
+
+  return (
+    labels.length > 1 &&
+    labels.every(Boolean) &&
+    !ALL_DIGITS.test(ending) &&
+    !LOCAL_ENDINGS.has(ending)
+  );
+};
+
+const holdsCredentials = (url: URL) => Boolean(url.username || url.password);
+
+const isPublicWebUrl = (url: URL) =>
+  WEB_PROTOCOLS.has(url.protocol) &&
+  isPublicName(url.hostname) &&
+  !holdsCredentials(url);
+
 const parseUrl = (address: string) => {
   try {
     return new URL(withScheme(address));
@@ -36,7 +62,7 @@ export const readWebAddress = (typed: string): WebAddressReading => {
 
   const url = parseUrl(address);
 
-  if (!url || !WEB_PROTOCOLS.has(url.protocol) || !url.hostname.includes('.')) {
+  if (!url || !isPublicWebUrl(url)) {
     return { kind: 'invalid' };
   }
 

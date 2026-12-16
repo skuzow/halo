@@ -100,7 +100,14 @@ describe('create form', () => {
     'mailto:hi@vuejs.org',
     'mailto:123@vuejs.org',
     'https://localhost',
-    'https://'
+    'https://',
+    '192.168.1.1',
+    '[::1]:3000',
+    '2130706433',
+    'printer.local',
+    'metadata.google.internal.',
+    'app.localhost:3000',
+    'https://user:pass@vuejs.org'
   ])('rejects %j as not a web address', async (typed) => {
     await mountCreatePage();
 
