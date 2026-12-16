@@ -1,3 +1,4 @@
+import type { H3Event } from 'h3';
 import type { CaptureFailure } from '#layers/capture/shared/domain/capture';
 import { useCaptureService } from '#layers/capture/server/useCaptureService';
 
@@ -10,7 +11,7 @@ const FAILURE_STATUS: Record<CaptureFailure, number> = {
 
 const UNKNOWN_VISITOR = 'unknown';
 
-const readAddress = async (event: Parameters<typeof readBody>[0]) => {
+const readAddress = async (event: H3Event) => {
   try {
     return (await readBody<{ address?: unknown } | null>(event))?.address;
   } catch {
