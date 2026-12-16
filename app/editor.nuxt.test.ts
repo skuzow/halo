@@ -1795,7 +1795,7 @@ describe('editor', () => {
     expect(exportStatus().text()).toBe('3840 × 2160 px');
   });
 
-  it('shows the size again when the copied Shot is replaced', async () => {
+  it('shows the size again when the Shot of a finished Copy is replaced', async () => {
     stubExportEdge();
     stubClipboard();
     await openEditor();
