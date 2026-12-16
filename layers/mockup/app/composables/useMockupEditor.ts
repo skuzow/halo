@@ -1,5 +1,6 @@
 import type { History } from '#layers/mockup/shared/domain/history';
 import type { LookChange } from '#layers/mockup/shared/domain/look';
+import type { NamedSource } from '#layers/mockup/shared/domain/source';
 import type { Shot } from '#layers/mockup/app/utils/readShot';
 import { pickAccent } from '#layers/mockup/shared/domain/accent';
 import {
@@ -27,16 +28,28 @@ import { isNavigationFailure } from 'vue-router';
 export type ReplaceRefusal =
   Exclude<ScreenshotReading, { kind: 'upload' }>['kind'] | EditorRefusal;
 
-const openSource = (source: HandedOffSource) =>
-  source.kind === 'upload'
-    ? { name: source.file.name, screenshot: source.file }
-    : { name: tidyWebAddress(source.url), screenshot: source.screenshot };
+const nameUpload = (file: File): NamedSource => ({
+  kind: 'upload',
+  name: file.name
+});
+
+const openSource = (source: HandedOffSource) => {
+  if (source.kind === 'upload')
+    return { named: nameUpload(source.file), screenshot: source.file };
+
+  const address = tidyWebAddress(source.url);
+  const named: NamedSource = { kind: 'capture', name: address };
+
+  return { named, address, screenshot: source.screenshot };
+};
 
 export const useMockupEditor = () => {
   const source = takeHandedOffSource();
   const opened = source && openSource(source);
   const localePath = useLocalePath();
-  const name = ref(opened?.name ?? '');
+  const namedSource = shallowRef<NamedSource>(
+    opened?.named ?? { kind: 'upload', name: '' }
+  );
   const shot = shallowRef<Shot>();
   const replaceRefusal = ref<ReplaceRefusal>();
   const history = shallowRef<History>();
@@ -66,7 +79,9 @@ export const useMockupEditor = () => {
     }
 
     shot.value = reading;
-    history.value = reset(defaultLook(pickAccent(reading.palette)));
+    history.value = reset(
+      defaultLook(pickAccent(reading.palette), opened.address)
+    );
   });
 
   const change = (...lookChange: LookChange) => {
@@ -108,7 +123,7 @@ export const useMockupEditor = () => {
 
     replaceRefusal.value = undefined;
     shot.value = reading;
-    name.value = file.name;
+    namedSource.value = nameUpload(file);
     history.value = reset({
       ...history.value.present,
       accent: pickAccent(reading.palette)
@@ -123,7 +138,7 @@ export const useMockupEditor = () => {
   });
 
   return {
-    name,
+    namedSource,
     shot,
     look,
     change,
