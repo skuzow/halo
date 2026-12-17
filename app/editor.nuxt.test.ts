@@ -2,14 +2,25 @@ import { mountSuspended } from '@nuxt/test-utils/runtime';
 import { DOMWrapper, flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './app.vue';
+import { startBusyRetry } from './testing/busyRetry';
+import {
+  askedCaptures,
+  captureAnswers,
+  pngAnswer,
+  resetCaptures
+} from './testing/captureEndpoint';
 import {
   createForm,
   dispatchTransfer,
   fileTransfer,
   formStatus,
+  generateButton,
   imageFile,
+  submitAddress,
   uploadFile
 } from './testing/createForm';
+import { COLD_PAGE_LOAD, currentPath, reachPath } from './testing/navigation';
+import { PALETTE, SHOT_SIZE, shotReading } from './testing/shot';
 import type { ShotReading } from '#layers/mockup/app/utils/readShot';
 import { readShot } from '#layers/mockup/app/utils/readShot';
 import {
@@ -30,22 +41,9 @@ vi.mock(import('#layers/mockup/app/utils/paintMockup'), () => ({
   stopPainting: vi.fn()
 }));
 
-const PALETTE = ['#0a0a0b', '#2a7d94', '#45d1f2', '#13404f'];
-
 const GREY_PALETTE = ['#101010', '#808080', '#a0a0a0', '#f0f0f0'];
 
-const SHOT_SIZE = { width: 1440, height: 900 };
-
 const STAGE_SIZE = { width: 600, height: 315 };
-
-const decodedImage = () => ({ close: vi.fn() }) as unknown as ImageBitmap;
-
-const shotReading = (palette = PALETTE): ShotReading => ({
-  kind: 'shot',
-  image: decodedImage(),
-  ...SHOT_SIZE,
-  palette
-});
 
 const readsAs = (reading: ShotReading) => {
   vi.mocked(readShot).mockResolvedValue(reading);
@@ -73,17 +71,22 @@ const mountApp = async (route = '/') => {
   return mounted;
 };
 
-const currentPath = () => useRouter().currentRoute.value.path;
-
-const reachPath = (path: string) =>
-  vi.waitFor(() => expect(currentPath()).toBe(path));
-
 const openEditor = async (route = '/', file = imageFile()) => {
   await mountApp(route);
   await uploadFile(file, route === '/es' ? 'Crear un mockup' : undefined);
   await reachPath(route === '/' ? '/editor' : `${route}/editor`);
   await flushPromises();
 };
+
+const openCapture = async (address: string, route = '/') => {
+  await mountApp(route);
+  await submitAddress(address, route === '/es' ? 'Crear un mockup' : undefined);
+  await reachPath(route === '/' ? '/editor' : `${route}/editor`);
+  await flushPromises();
+};
+
+const announcement = () =>
+  document.querySelector('.nuxt-route-announcer [aria-live]')?.textContent;
 
 const header = () => new DOMWrapper(document.querySelector('header'));
 
@@ -384,8 +387,10 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.clearAllMocks();
+  resetCaptures();
   useColorMode().preference = 'system';
   localStorage.clear();
   mounted?.unmount();
@@ -415,28 +420,148 @@ describe('editor', () => {
     }
   );
 
-  it.each([
-    ['a typed web address', 'vuejs.org'],
-    ['a Sample', null]
-  ])('keeps the editor closed for %s', async (_name, typed) => {
-    await mountApp();
+  it('opens a Capture as the Shot, named by its address', async () => {
+    await openCapture('https://vuejs.org/guide/');
 
-    if (typed) {
-      await createForm()
-        .find('input[aria-label="Website link or image"]')
-        .setValue(typed);
-    } else {
-      await createForm()
-        .findAll('button[type="button"]:not([aria-label])')[0]!
-        .trigger('click');
-    }
+    const [screenshot] = vi.mocked(readShot).mock.lastCall!;
+    expect(screenshot.type).toBe('image/png');
+    expect(await screenshot.text()).toBe('a screenshot');
+    expect(header().find('strong').text()).toBe('vuejs.org/guide');
+    expect(toolbar().text()).toContain('vuejs.org/guide');
+    expect(stageImage().attributes('aria-label')).toBe(
+      'Mockup of vuejs.org/guide'
+    );
+  });
+
+  it('opens a Capture of a Sample', async () => {
+    await mountApp();
+    await createForm()
+      .findAll('button[type="button"]:not([aria-label])')[0]!
+      .trigger('click');
+
     await createForm().trigger('submit');
+
+    await reachPath('/editor');
+    expect(askedCaptures()).toEqual([{ address: 'https://skuz.link/' }]);
+    expect(header().find('strong').text()).toBe('skuz.link');
+  });
+
+  it('opens a Capture in the Spanish editor from /es', async () => {
+    await openCapture('vuejs.org', '/es');
+
+    expect(stageImage().attributes('aria-label')).toBe('Mockup de vuejs.org');
+  });
+
+  it.each([
+    ['/', undefined, 'Create a mockup', 'Mockup editor'],
+    ['/es', 'Crear un mockup', 'Crear un mockup', 'Editor de mockups']
+  ])(
+    'titles Create on %s and announces the editor once a Capture opens it',
+    async (route, formLabel, createTitle, editorTitle) => {
+      await mountApp(route);
+      await vi.waitFor(() => expect(document.title).toBe(createTitle));
+
+      await submitAddress('vuejs.org', formLabel);
+
+      await vi.waitFor(() => expect(announcement()).toBe(editorTitle), {
+        timeout: COLD_PAGE_LOAD
+      });
+      expect(document.title).toBe(editorTitle);
+    }
+  );
+
+  it('starts the address bar of a Capture with its tidied address', async () => {
+    await openCapture('https://vuejs.org/guide/');
+
+    expect(addressField().element.value).toBe('vuejs.org/guide');
+    expect(lastPainting()?.look.address).toBe('vuejs.org/guide');
+  });
+
+  it('shows a Capture of a non-ASCII address readable everywhere and asks for the encoded one', async () => {
+    const edge = stubExportEdge();
+    await openCapture('españa.es/guía');
+
+    await openExport();
+    await download();
+
+    expect(askedCaptures()).toEqual([
+      { address: 'https://xn--espaa-rta.es/gu%C3%ADa' }
+    ]);
+    expect(addressField().element.value).toBe('españa.es/guía');
+    expect(header().find('strong').text()).toBe('españa.es/guía');
+    expect(toolbar().text()).toContain('españa.es/guía');
+    expect(edge.saved.map((file) => file.download)).toEqual([
+      'halo-espana-es-3840x2160.png'
+    ]);
+  });
+
+  it('never undoes past the starting address of a Capture', async () => {
+    await openCapture('vuejs.org/guide');
+    const undoWhenOpened = headerButton('Undo').element.disabled;
+
+    await addressField().setValue('halo.skuz.dev');
+    await flushPromises();
+    const changed = lastPainting()?.look.address;
+    await click('Undo');
+    await shortcut('metaKey');
+
+    expect(undoWhenOpened).toBe(true);
+    expect(changed).toBe('halo.skuz.dev');
+    expect(addressField().element.value).toBe('vuejs.org/guide');
+    expect(lastPainting()?.look.address).toBe('vuejs.org/guide');
+    expect(headerButton('Undo').element.disabled).toBe(true);
+  });
+
+  it('styles, undoes and exports a Capture like an upload', async () => {
+    const edge = stubExportEdge();
+    await openCapture('vuejs.org');
+    const opened = lastPainting()?.look;
+
+    await pickSwatch('#13404F');
+    await choose('Background style', 'Mesh');
+    const styled = lastPainting()?.look;
+    await click('Undo');
+    await openExport();
+    await download();
+
+    expect(styled).toEqual({ ...opened, accent: 3, style: 'mesh' });
+    expect(lastPainting()).toMatchObject({
+      look: { ...opened, accent: 3 },
+      shot: { palette: PALETTE }
+    });
+    expect(edge.saved).toHaveLength(1);
+  });
+
+  it('opens a Capture that found Halo busy once', async () => {
+    await mountApp();
+    await startBusyRetry();
+
+    captureAnswers(pngAnswer);
+    vi.advanceTimersByTime(10_000);
+    vi.useRealTimers();
+
+    await reachPath('/editor');
+    expect(askedCaptures()).toEqual([
+      { address: 'https://vuejs.org/' },
+      { address: 'https://vuejs.org/' }
+    ]);
+    expect(header().find('strong').text()).toBe('vuejs.org');
+  });
+
+  it('drops a Capture whose way to the editor was cut short', async () => {
+    await mountApp();
+    const removeGuard = useRouter().beforeEach((to) => to.path !== '/editor');
+    await submitAddress('vuejs.org');
+    await vi.waitFor(() =>
+      expect(generateButton().attributes('aria-disabled')).toBeUndefined()
+    );
+    removeGuard();
+
+    await useRouter().push('/editor');
     await flushPromises();
 
+    expect(askedCaptures()).toHaveLength(1);
     expect(currentPath()).toBe('/');
-    expect(formStatus().text()).toBe(
-      "The editor isn't ready yet. Check back soon."
-    );
     expect(readShot).not.toHaveBeenCalled();
   });
 
@@ -642,26 +767,32 @@ describe('editor', () => {
     expect(reading.kind === 'shot' && reading.image.close).toHaveBeenCalled();
   });
 
-  it('keeps the screenshot and its Export out of the URL, cookies and storage', async () => {
-    const edge = stubExportEdge();
-    const cookies = document.cookie;
+  it.each([
+    ['an upload', () => openEditor()],
+    ['a Capture', () => openCapture('vuejs.org/guide')]
+  ])(
+    'keeps %s and its Export out of the URL, cookies and storage',
+    async (_name, open) => {
+      const edge = stubExportEdge();
+      const cookies = document.cookie;
 
-    await openEditor();
-    await openExport();
-    await chooseExport('Scale', '3×');
-    await download();
+      await open();
+      await openExport();
+      await chooseExport('Scale', '3×');
+      await download();
 
-    expect(edge.saved).toHaveLength(1);
+      expect(edge.saved).toHaveLength(1);
 
-    expect(Object.keys(localStorage)).toEqual(
-      Object.keys(localStorage).filter((key) => key === 'nuxt-color-mode')
-    );
-    expect(Object.keys(sessionStorage)).toEqual(
-      Object.keys(sessionStorage).filter((key) => key === 'vue-router:scroll')
-    );
-    expect(document.cookie).toBe(cookies);
-    expect(useRouter().currentRoute.value.fullPath).toBe('/editor');
-  });
+      expect(Object.keys(localStorage)).toEqual(
+        Object.keys(localStorage).filter((key) => key === 'nuxt-color-mode')
+      );
+      expect(Object.keys(sessionStorage)).toEqual(
+        Object.keys(sessionStorage).filter((key) => key === 'vue-router:scroll')
+      );
+      expect(document.cookie).toBe(cookies);
+      expect(useRouter().currentRoute.value.fullPath).toBe('/editor');
+    }
+  );
 
   it.each([
     [
@@ -1405,6 +1536,36 @@ describe('editor', () => {
     await download();
 
     expect(edge.saved.map((file) => file.download)).toEqual([saved]);
+  });
+
+  it.each([
+    ['https://vuejs.org/guide/', 'halo-vuejs-org-3840x2160.png'],
+    ['vuejs.org:8080/a.html?x=1.5#top', 'halo-vuejs-org-8080-3840x2160.png']
+  ])('names the download of a Capture of %s as %s', async (address, saved) => {
+    const edge = stubExportEdge();
+    await openCapture(address);
+    await openExport();
+
+    await download();
+
+    expect(edge.saved.map((file) => file.download)).toEqual([saved]);
+  });
+
+  it('keeps the address bar of a Capture but names the Export after the new file when the image is replaced', async () => {
+    const edge = stubExportEdge();
+    await openCapture('vuejs.org/guide');
+
+    await replaceImage(
+      imageFile({ type: 'image/png', name: 'pricing.v2.png' })
+    );
+    await openExport();
+    await download();
+
+    expect(addressField().element.value).toBe('vuejs.org/guide');
+    expect(lastPainting()?.look.address).toBe('vuejs.org/guide');
+    expect(edge.saved.map((file) => file.download)).toEqual([
+      'halo-pricing-v2-3840x2160.png'
+    ]);
   });
 
   it('says the Mockup is too big when it cannot be encoded, then shows the size again', async () => {

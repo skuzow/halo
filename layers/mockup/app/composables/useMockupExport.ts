@@ -3,6 +3,7 @@ import type {
   ExportFormat,
   ExportScale
 } from '#layers/mockup/shared/domain/exportFile';
+import type { NamedSource } from '#layers/mockup/shared/domain/source';
 import type { Shot } from '#layers/mockup/app/utils/readShot';
 import { DEFAULT_CANVAS } from '#layers/mockup/shared/domain/look';
 import {
@@ -22,7 +23,7 @@ export type ExportResult = 'tooBig' | 'cannotMakeWebp' | 'copied' | 'cantCopy';
 
 const RESULT_SHOWN_FOR = 4000;
 
-export type ExportSource = { name: string; look?: Look; shot?: Shot };
+export type ExportSource = NamedSource & { look?: Look; shot?: Shot };
 
 type ReadySource = Required<ExportSource>;
 
@@ -59,19 +60,19 @@ export const useMockupExport = (source: () => ExportSource) => {
   );
 
   const exportOnce = async (run: (ready: ReadySource) => Promise<void>) => {
-    const { name, look, shot } = source();
+    const { kind, name, look, shot } = source();
     if (!look || !shot || isExporting.value) return;
 
     isExporting.value = true;
     try {
-      await run({ name, look, shot });
+      await run({ kind, name, look, shot });
     } finally {
       isExporting.value = false;
     }
   };
 
   const download = () =>
-    exportOnce(async ({ name, look, shot }) => {
+    exportOnce(async ({ look, shot, ...named }) => {
       const fileSize = size.value;
       const fileFormat = format.value;
       const { type, otherTypeRefusal } = EXPORT_FORMATS[fileFormat];
@@ -90,7 +91,7 @@ export const useMockupExport = (source: () => ExportSource) => {
       }
 
       hide();
-      downloadBlob(blob, exportFileName(name, fileSize, fileFormat));
+      downloadBlob(blob, exportFileName(named, fileSize, fileFormat));
     });
 
   const copy = () =>

@@ -1,5 +1,6 @@
 import type { History } from '#layers/mockup/shared/domain/history';
 import type { LookChange } from '#layers/mockup/shared/domain/look';
+import type { NamedSource } from '#layers/mockup/shared/domain/source';
 import type { Shot } from '#layers/mockup/app/utils/readShot';
 import { pickAccent } from '#layers/mockup/shared/domain/accent';
 import {
@@ -11,11 +12,14 @@ import {
 import { defaultLook } from '#layers/mockup/shared/domain/look';
 import type { ScreenshotReading } from '#layers/mockup/shared/domain/screenshot';
 import { readScreenshot } from '#layers/mockup/shared/domain/screenshot';
-import type { EditorRefusal } from '#layers/mockup/app/utils/handOffSource';
+import type {
+  EditorRefusal,
+  HandedOffSource
+} from '#layers/mockup/app/utils/handOffSource';
 import {
-  refuseHandedOffUpload,
+  refuseHandedOffSource,
   takeEditorRefusal,
-  takeHandedOffUpload
+  takeHandedOffSource
 } from '#layers/mockup/app/utils/handOffSource';
 import { readShot } from '#layers/mockup/app/utils/readShot';
 import { isNavigationFailure } from 'vue-router';
@@ -23,10 +27,28 @@ import { isNavigationFailure } from 'vue-router';
 export type ReplaceRefusal =
   Exclude<ScreenshotReading, { kind: 'upload' }>['kind'] | EditorRefusal;
 
+const nameUpload = (file: File): NamedSource => ({
+  kind: 'upload',
+  name: file.name
+});
+
+const openSource = (source: HandedOffSource) => {
+  if (source.kind === 'upload')
+    return { named: nameUpload(source.file), screenshot: source.file };
+
+  const { address, screenshot } = source;
+  const named: NamedSource = { kind: 'capture', name: address };
+
+  return { named, address, screenshot };
+};
+
 export const useMockupEditor = () => {
-  const upload = takeHandedOffUpload();
+  const source = takeHandedOffSource();
+  const opened = source && openSource(source);
   const localePath = useLocalePath();
-  const name = ref(upload?.file.name ?? '');
+  const namedSource = shallowRef<NamedSource>(
+    opened?.named ?? { kind: 'upload', name: '' }
+  );
   const shot = shallowRef<Shot>();
   const replaceRefusal = ref<ReplaceRefusal>();
   const history = shallowRef<History>();
@@ -39,9 +61,9 @@ export const useMockupEditor = () => {
   const release = (reading: Shot) => reading.image.close();
 
   onMounted(async () => {
-    if (!upload) return;
+    if (!opened) return;
 
-    const reading = await readShot(upload.file);
+    const reading = await readShot(opened.screenshot);
 
     if (!isMounted) {
       if (reading.kind === 'shot') release(reading);
@@ -49,14 +71,16 @@ export const useMockupEditor = () => {
     }
 
     if (reading.kind === 'unreadable') {
-      refuseHandedOffUpload('unreadable');
+      refuseHandedOffSource('unreadable');
       const failure = await navigateTo(localePath('/'), { replace: true });
       if (isNavigationFailure(failure)) takeEditorRefusal();
       return;
     }
 
     shot.value = reading;
-    history.value = reset(defaultLook(pickAccent(reading.palette)));
+    history.value = reset(
+      defaultLook(pickAccent(reading.palette), opened.address)
+    );
   });
 
   const change = (...lookChange: LookChange) => {
@@ -98,7 +122,7 @@ export const useMockupEditor = () => {
 
     replaceRefusal.value = undefined;
     shot.value = reading;
-    name.value = file.name;
+    namedSource.value = nameUpload(file);
     history.value = reset({
       ...history.value.present,
       accent: pickAccent(reading.palette)
@@ -113,7 +137,7 @@ export const useMockupEditor = () => {
   });
 
   return {
-    name,
+    namedSource,
     shot,
     look,
     change,

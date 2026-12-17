@@ -4,6 +4,10 @@ import { LANDING_HAZE } from '~/landing-haze';
 
 definePageMeta({ layout: 'landing' });
 
+const { t } = useI18n();
+
+useSeoMeta({ title: () => t('create.title') });
+
 const hazeCanAnimate = ref(false);
 const hazePaused = ref(false);
 </script>

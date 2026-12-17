@@ -1,4 +1,5 @@
 import type { CanvasName, Size, Style } from './look';
+import type { NamedSource } from './source';
 import { CANVAS_SIZES } from './look';
 
 const LOSSY_QUALITY = 0.92;
@@ -64,16 +65,30 @@ export const exportSize = (canvas: CanvasName, scale: ExportScale): Size => ({
 
 const FALLBACK_SLUG = 'mockup';
 
-const sourceSlug = (sourceName: string) =>
-  sourceName
-    .replace(/\.[^.]*$/, '')
+const withoutExtension = (fileName: string) => fileName.replace(/\.[^.]*$/, '');
+
+const withoutAccents = (address: string) =>
+  address.normalize('NFD').replaceAll(/\p{M}/gu, '');
+
+const hostAndPort = (address: string) => address.replace(/[/?#].*/s, '');
+
+const NON_LATIN_LETTER = /(?!\p{Script=Latin})\p{L}/u;
+
+const captureSlugText = (address: string) => {
+  const host = hostAndPort(address);
+
+  return NON_LATIN_LETTER.test(host) ? FALLBACK_SLUG : withoutAccents(host);
+};
+
+const sourceSlug = ({ kind, name }: NamedSource) =>
+  (kind === 'upload' ? withoutExtension(name) : captureSlugText(name))
     .toLowerCase()
     .replaceAll(/[^a-z0-9]+/g, '-')
     .replaceAll(/^-|-$/g, '') || FALLBACK_SLUG;
 
 export const exportFileName = (
-  sourceName: string,
+  source: NamedSource,
   { width, height }: Size,
   format: ExportFormat
 ) =>
-  `halo-${sourceSlug(sourceName)}-${width}x${height}.${EXPORT_FORMATS[format].extension}`;
+  `halo-${sourceSlug(source)}-${width}x${height}.${EXPORT_FORMATS[format].extension}`;

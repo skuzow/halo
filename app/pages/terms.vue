@@ -8,7 +8,7 @@ definePageMeta({ i18n: { paths: { es: '/terminos' } } });
 <template>
   <LegalArticle
     document-key="terms"
-    updated="2026-12-07"
+    updated="2026-12-16"
     :versions="{ en, es }"
   />
 </template>

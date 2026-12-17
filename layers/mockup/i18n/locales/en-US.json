@@ -1,5 +1,6 @@
 {
   "create": {
+    "title": "Create a mockup",
     "headline": "Frame any website in seconds",
     "lede": "Paste a link or drop a screenshot. Halo reads its colours, paints a background to match and sets it in a clean browser frame.",
     "pauseBackground": "Pause background animation",
@@ -10,7 +11,11 @@
     "generate": "Generate",
     "empty": "Paste a link or add a screenshot first.",
     "invalid": "That isn't a web address. Try one like vuejs.org.",
-    "editorNotReady": "The editor isn't ready yet. Check back soon.",
+    "capturing": "Opening that page for a screenshot…",
+    "retrying": "Halo is busy. Trying again in a few seconds…",
+    "busy": "Halo is busy. Try again later, or upload a screenshot.",
+    "tooMany": "That's a lot of links in a minute. Wait a moment and try again.",
+    "unopened": "Couldn't open that page. Check the link, or upload a screenshot.",
     "samples": "Try",
     "upload": "Upload image",
     "wrongType": "That file isn't a PNG, JPG or WebP. Try another screenshot.",
@@ -19,6 +24,7 @@
     "unreadable": "Couldn't read that image. Try another screenshot."
   },
   "editor": {
+    "title": "Mockup editor",
     "back": "Back to Create",
     "preview": "Preview",
     "mockupOf": "Mockup of {name}",

@@ -1,7 +1,7 @@
-import { hasHandedOffUpload } from '#layers/mockup/app/utils/handOffSource';
+import { hasHandedOffSource } from '#layers/mockup/app/utils/handOffSource';
 
 export default defineNuxtRouteMiddleware(() => {
-  if (!hasHandedOffUpload()) {
+  if (!hasHandedOffSource()) {
     return navigateTo(useLocalePath()('/'), { replace: true });
   }
 });

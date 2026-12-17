@@ -3,8 +3,12 @@ import { DEFAULT_CANVAS } from '#layers/mockup/shared/domain/look';
 
 definePageMeta({ layout: 'editor', middleware: 'editor-source' });
 
+const { t } = useI18n();
+
+useSeoMeta({ title: () => t('editor.title') });
+
 const {
-  name,
+  namedSource,
   shot,
   look,
   change,
@@ -17,7 +21,7 @@ const {
 } = useMockupEditor();
 
 const exportSource = computed(() => ({
-  name: name.value,
+  ...namedSource.value,
   look: look.value,
   shot: shot.value
 }));
@@ -39,7 +43,7 @@ const accent = computed(() =>
     />
     <main class="flex min-h-0 flex-1 flex-col lg:flex-row">
       <EditorStage
-        :name="name"
+        :name="namedSource.name"
         :look="look"
         :shot="shot"
         :refusal="replaceRefusal"

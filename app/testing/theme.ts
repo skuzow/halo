@@ -24,7 +24,7 @@ export const injectThemeTokens = () => {
   style.textContent = themeBlocksOnEveryDescendant(
     readFileSync(TAILWIND_CSS, 'utf8')
   );
-  document.head.append(style);
+  document.head.appendChild(style);
 
   return () => style.remove();
 };

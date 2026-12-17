@@ -1,5 +1,6 @@
 {
   "create": {
+    "title": "Crear un mockup",
     "headline": "Enmarca cualquier web en segundos",
     "lede": "Pega un enlace o suelta una captura. Halo lee sus colores, pinta un fondo a juego y la coloca en un marco de navegador limpio.",
     "pauseBackground": "Pausar la animación de fondo",
@@ -10,7 +11,11 @@
     "generate": "Generar",
     "empty": "Primero pega un enlace o añade una captura de pantalla.",
     "invalid": "Eso no es una dirección web. Prueba con una como vuejs.org.",
-    "editorNotReady": "El editor aún no está listo. Vuelve pronto.",
+    "capturing": "Abriendo esa página para capturarla…",
+    "retrying": "Halo está ocupado. Volviendo a intentarlo en unos segundos…",
+    "busy": "Halo está ocupado. Inténtalo más tarde o sube una captura.",
+    "tooMany": "Son muchos enlaces en un minuto. Espera un momento y vuelve a intentarlo.",
+    "unopened": "No se pudo abrir esa página. Revisa el enlace o sube una captura.",
     "samples": "Prueba",
     "upload": "Subir imagen",
     "wrongType": "Ese archivo no es PNG, JPG ni WebP. Prueba con otra captura.",
@@ -19,6 +24,7 @@
     "unreadable": "No se pudo leer esa imagen. Prueba con otra captura."
   },
   "editor": {
+    "title": "Editor de mockups",
     "back": "Volver a Crear",
     "preview": "Vista previa",
     "mockupOf": "Mockup de {name}",

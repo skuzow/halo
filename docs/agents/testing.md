@@ -4,16 +4,25 @@ Tests sit next to their source, in root or inside a layer (`layers/<name>/`). Th
 
 - `*.test.ts` in `shared/` or `app/` runs in `unit`: plain node.
 - `eslint.config.test.ts` in root runs in `unit`: it lints fixture sources against the local ESLint rules (layer boundary, comments, Vue `<style>` blocks).
-- `*.nuxt.test.ts` in `app/` runs in `nuxt` (`@nuxt/test-utils`, happy-dom). Mock API calls with `registerEndpoint`.
+- `*.nuxt.test.ts` in `app/` runs in `nuxt` (`@nuxt/test-utils`, happy-dom). Mock API calls with `registerEndpoint`. The Capture endpoint already has a mock in `app/testing/captureEndpoint.ts`.
+- `*.test.ts` in `server/` runs in `server`: the test is plain node and sends requests to Halo's server in Miniflare.
 
-A test of the composed app lives in root: one that needs several layers, or the values root sets in `app.config`, like the root app test in `app/`. Both projects alias `#layers/<name>` the way Nuxt does, so layer code and its tests import other layers through that alias.
+A test of the composed app lives in root: one that needs several layers, or the values root sets in `app.config`, like the root app test in `app/`. Every project aliases `#layers/<name>` the way Nuxt does, so layer code and its tests import other layers through that alias.
 
 A page's test lives beside the component the page renders, not in `pages/`: Nuxt makes a route of every file in `pages/`, test files included.
 
 ## Server tests
 
-There is no `server` project yet. It comes with the first server feature (Capture), together with its Miniflare harness in root `server/testing/`. Until then, don't write tests under `server/`: no project picks them up.
+The harness lives in root `server/testing/`. Layer tests import it from `~~/server/testing/`.
+
+- `buildServer.ts` runs once before the tests. It builds every layer's `server/` folder with Nitro alone, without the pages, and uses the bindings in `wrangler.jsonc`, so a new binding reaches the tests without extra setup.
+- `startServer.ts` starts that build with Wrangler's `createTestHarness`, which runs on Miniflare. It returns `post`, `postWithoutIp`, `logs`, `clearLogs`, `close` and the stand-in `browser`. `startServer({ brokenBindings: ['NAME'] })` replaces those bindings with a Worker that has no methods, so every call to one throws. Start it in `beforeAll` and close it in `afterAll`.
+- `browserStandIn.ts` is a Worker that replaces Cloudflare's browser binding, so the tests need neither Chrome nor the network. `browser.answerWith(…)` picks its next answers and forgets earlier requests. `browser.requests()` returns what Halo asked of it. Its answers copy what the real Browser Run service returned, so check any new one against the real service.
+
+Test a route by what it answers, what it asks of the browser and what it logs. Route, use case and adapters run for real: the browser is the only stand-in apart from `brokenBindings`, and the rate limit is Miniflare's own. It allows 4 Captures a minute per IP address, so give each test its own `cf-connecting-ip`. Also, use cases and adapters get no tests of their own.
+
+`pnpm dev` takes real Captures with a local Chrome, which Miniflare downloads on the first one.
 
 ## Helpers
 
-Test helpers live in the `testing/` folder of root `app/` or a layer's `app/`, and later in root `server/testing/`. There is no `server/utils/` folder in root or in any layer, because Nitro would auto-import it (see ADR-0003 in `docs/adr/`): server code imports what it uses.
+Test helpers live in the `testing/` folder of root `app/` or a layer's `app/`, and in root `server/testing/`. There is no `server/utils/` folder in root or in any layer, because Nitro would auto-import it (see ADR-0003 in `docs/adr/`): server code imports what it uses.

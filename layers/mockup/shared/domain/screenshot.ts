@@ -1,13 +1,11 @@
-import type { Source } from './source';
+import type { Upload } from './source';
 
 export const SCREENSHOT_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 
 export const SCREENSHOT_MAX_BYTES = 10 * 1024 * 1024;
 
 export type ScreenshotReading =
-  | Extract<Source, { kind: 'upload' }>
-  | { kind: 'wrongType' }
-  | { kind: 'tooLarge' };
+  Upload | { kind: 'wrongType' } | { kind: 'tooLarge' };
 
 export const readScreenshot = (file: File): ScreenshotReading => {
   if (!SCREENSHOT_TYPES.includes(file.type)) {
