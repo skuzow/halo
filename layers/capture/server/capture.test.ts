@@ -1,4 +1,3 @@
-import { setTimeout } from 'node:timers/promises';
 import {
   afterAll,
   beforeAll,
@@ -32,22 +31,29 @@ const captureWithoutIp = async () =>
 
 const MINUTE = 60_000;
 
-const LIMIT_TEST_TIME = 5_000;
+const LIMIT_TEST_TIMEOUT = 15_000;
 
-const LIMIT_TEST_TIMEOUT = 3 * LIMIT_TEST_TIME;
+const currentMinute = () => Math.floor(Date.now() / MINUTE);
 
-// why: Miniflare starts counting again at every full minute, so requests on both sides of one would not add up
-const stayWithinOneMinute = async () => {
-  const left = MINUTE - (Date.now() % MINUTE);
+// why: Miniflare starts counting again at every full minute, so requests on both sides of one do not add up
+const withinOneMinute = async <T>(sendRequests: () => Promise<T>) => {
+  const minute = currentMinute();
+  const answers = await sendRequests();
 
-  if (left < LIMIT_TEST_TIME) await setTimeout(left);
+  if (currentMinute() === minute) return answers;
+
+  await server.close();
+  server = await startServer();
+
+  return sendRequests();
 };
 
-const fourTimes = async (request: () => Promise<number>) => {
-  await stayWithinOneMinute();
-
-  return [await request(), await request(), await request(), await request()];
-};
+const fourTimes = async (request: () => Promise<number>) => [
+  await request(),
+  await request(),
+  await request(),
+  await request()
+];
 
 const captureFourTimes = (ip: string) =>
   fourTimes(async () => (await capture('vuejs.org', ip)).status);
@@ -155,13 +161,20 @@ describe('capture route', () => {
   it(
     'refuses the fifth request in a minute from one IP address, not from another',
     async () => {
-      const ip = newVisitor();
-      const allowed = await captureFourTimes(ip);
-      await server.browser.answerWith('image');
+      const { allowed, fifth, askedOfBrowser, other } = await withinOneMinute(
+        async () => {
+          const ip = newVisitor();
+          const allowed = await captureFourTimes(ip);
+          await server.browser.answerWith('image');
 
-      const fifth = await capture('vuejs.org', ip);
-      const askedOfBrowser = await server.browser.requests();
-      const other = await capture('vuejs.org');
+          return {
+            allowed,
+            fifth: await capture('vuejs.org', ip),
+            askedOfBrowser: await server.browser.requests(),
+            other: await capture('vuejs.org')
+          };
+        }
+      );
 
       expect(allowed).toEqual([200, 200, 200, 200]);
       expect(fifth.status).toBe(429);
@@ -176,10 +189,14 @@ describe('capture route', () => {
   it(
     'does not count a refused address toward the limit',
     async () => {
-      const ip = newVisitor();
-      await capture('printer.local', ip);
+      const allowed = await withinOneMinute(async () => {
+        const ip = newVisitor();
+        await capture('printer.local', ip);
 
-      expect(await captureFourTimes(ip)).toEqual([200, 200, 200, 200]);
+        return captureFourTimes(ip);
+      });
+
+      expect(allowed).toEqual([200, 200, 200, 200]);
     },
     LIMIT_TEST_TIMEOUT
   );
@@ -187,9 +204,10 @@ describe('capture route', () => {
   it(
     'gives requests without a connecting IP address one limit to share',
     async () => {
-      const allowed = await fourTimes(captureWithoutIp);
-
-      const fifth = await captureWithoutIp();
+      const { allowed, fifth } = await withinOneMinute(async () => ({
+        allowed: await fourTimes(captureWithoutIp),
+        fifth: await captureWithoutIp()
+      }));
 
       expect(allowed).toEqual([200, 200, 200, 200]);
       expect(fifth).toBe(429);
@@ -200,10 +218,11 @@ describe('capture route', () => {
   it(
     'logs a request over the limit by kind only',
     async () => {
-      const ip = newVisitor();
-      await captureFourTimes(ip);
-
-      await capture('secret-page.example/plans', ip);
+      await withinOneMinute(async () => {
+        const ip = newVisitor();
+        await captureFourTimes(ip);
+        await capture('secret-page.example/plans', ip);
+      });
 
       await vi.waitFor(() =>
         expect(server.logs()).toEqual(['Capture failed: tooMany'])
