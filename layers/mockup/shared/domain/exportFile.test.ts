@@ -27,15 +27,12 @@ describe('exportFileName', () => {
   it.each([
     ['vuejs.org', 'halo-vuejs-org-2400x1260.png'],
     ['vuejs.org.', 'halo-vuejs-org-2400x1260.png'],
-    ['vuejs.org/guide', 'halo-vuejs-org-guide-2400x1260.png'],
+    ['vuejs.org/guide', 'halo-vuejs-org-2400x1260.png'],
     ['vuejs.org:8080', 'halo-vuejs-org-8080-2400x1260.png'],
-    ['vuejs.org/?v=1.5', 'halo-vuejs-org-v-1-5-2400x1260.png'],
+    ['vuejs.org/?token=s3cret', 'halo-vuejs-org-2400x1260.png'],
     ['españa.es', 'halo-espana-es-2400x1260.png'],
-    [
-      'es.wikipedia.org/wiki/Cañón',
-      'halo-es-wikipedia-org-wiki-canon-2400x1260.png'
-    ],
-    ['vuejs.org/a.html#Top', 'halo-vuejs-org-a-html-top-2400x1260.png']
+    ['españa.es:8080/guía', 'halo-espana-es-8080-2400x1260.png'],
+    ['vuejs.org/a.html#Top', 'halo-vuejs-org-2400x1260.png']
   ])('names an Export of a Capture of %s as %s', (name, fileName) => {
     expect(
       exportFileName(

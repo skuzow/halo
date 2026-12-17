@@ -491,7 +491,7 @@ describe('editor', () => {
     expect(header().find('strong').text()).toBe('españa.es/guía');
     expect(toolbar().text()).toContain('españa.es/guía');
     expect(edge.saved.map((file) => file.download)).toEqual([
-      'halo-espana-es-guia-3840x2160.png'
+      'halo-espana-es-3840x2160.png'
     ]);
   });
 
@@ -1539,11 +1539,8 @@ describe('editor', () => {
   });
 
   it.each([
-    ['https://vuejs.org/guide/', 'halo-vuejs-org-guide-3840x2160.png'],
-    [
-      'vuejs.org:8080/a.html?x=1.5#top',
-      'halo-vuejs-org-8080-a-html-x-1-5-top-3840x2160.png'
-    ]
+    ['https://vuejs.org/guide/', 'halo-vuejs-org-3840x2160.png'],
+    ['vuejs.org:8080/a.html?x=1.5#top', 'halo-vuejs-org-8080-3840x2160.png']
   ])('names the download of a Capture of %s as %s', async (address, saved) => {
     const edge = stubExportEdge();
     await openCapture(address);
