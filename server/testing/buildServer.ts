@@ -1,5 +1,5 @@
 import { readdirSync, realpathSync } from 'node:fs';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { build, createNitro, prepare } from 'nitropack/core';
@@ -42,7 +42,6 @@ const COMPATIBILITY_DATE = rawConfig.compatibility_date as string &
 const writeServerConfig = async () => {
   const configPath = `${OUTPUT_DIR}/wrangler.json`;
 
-  await mkdir(OUTPUT_DIR, { recursive: true });
   await writeFile(
     configPath,
     JSON.stringify({ ...rawConfig, main: 'server/index.mjs' })
@@ -75,10 +74,13 @@ export default async (project: TestProject) => {
     await prepare(nitro);
     await build(nitro);
     await nitro.close();
+
+    return writeServerConfig();
   };
 
-  await buildServer();
-  project.provide('serverConfigPath', await writeServerConfig());
+  project.provide('serverConfigPath', await buildServer());
   project.provide('compatibilityDate', COMPATIBILITY_DATE);
-  project.onTestsRerun(buildServer);
+  project.onTestsRerun(async () => {
+    await buildServer();
+  });
 };
