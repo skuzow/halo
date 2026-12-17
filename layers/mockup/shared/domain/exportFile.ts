@@ -72,11 +72,16 @@ const withoutAccents = (address: string) =>
 
 const hostAndPort = (address: string) => address.replace(/[/?#].*/s, '');
 
+const NON_LATIN_LETTER = /(?!\p{Script=Latin})\p{L}/u;
+
+const captureSlugText = (address: string) => {
+  const host = hostAndPort(address);
+
+  return NON_LATIN_LETTER.test(host) ? FALLBACK_SLUG : withoutAccents(host);
+};
+
 const sourceSlug = ({ kind, name }: NamedSource) =>
-  (kind === 'upload'
-    ? withoutExtension(name)
-    : withoutAccents(hostAndPort(name))
-  )
+  (kind === 'upload' ? withoutExtension(name) : captureSlugText(name))
     .toLowerCase()
     .replaceAll(/[^a-z0-9]+/g, '-')
     .replaceAll(/^-|-$/g, '') || FALLBACK_SLUG;

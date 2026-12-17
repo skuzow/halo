@@ -32,7 +32,10 @@ describe('exportFileName', () => {
     ['vuejs.org/?token=s3cret', 'halo-vuejs-org-2400x1260.png'],
     ['españa.es', 'halo-espana-es-2400x1260.png'],
     ['españa.es:8080/guía', 'halo-espana-es-8080-2400x1260.png'],
-    ['vuejs.org/a.html#Top', 'halo-vuejs-org-2400x1260.png']
+    ['vuejs.org/a.html#Top', 'halo-vuejs-org-2400x1260.png'],
+    ['vuejs.org/日本語', 'halo-vuejs-org-2400x1260.png'],
+    ['日本語.jp', 'halo-mockup-2400x1260.png'],
+    ['пример.com:8080/guide', 'halo-mockup-2400x1260.png']
   ])('names an Export of a Capture of %s as %s', (name, fileName) => {
     expect(
       exportFileName(
