@@ -70,12 +70,12 @@ const withoutExtension = (fileName: string) => fileName.replace(/\.[^.]*$/, '');
 const withoutAccents = (address: string) =>
   address.normalize('NFD').replaceAll(/\p{M}/gu, '');
 
-const withoutPage = (address: string) => address.replace(/[/?#].*$/, '');
+const hostAndPort = (address: string) => address.replace(/[/?#].*$/, '');
 
 const sourceSlug = ({ kind, name }: NamedSource) =>
   (kind === 'upload'
     ? withoutExtension(name)
-    : withoutAccents(withoutPage(name))
+    : withoutAccents(hostAndPort(name))
   )
     .toLowerCase()
     .replaceAll(/[^a-z0-9]+/g, '-')
