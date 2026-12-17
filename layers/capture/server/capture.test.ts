@@ -21,6 +21,18 @@ const capture = (address: unknown, ip = newVisitor()) =>
     'cf-connecting-ip': ip
   });
 
+const ADDRESS_AS_JSON = JSON.stringify({ address: 'vuejs.org' });
+
+const submitFromAnotherSite = (
+  mediaType: string,
+  body: string,
+  ip = newVisitor()
+) =>
+  server.post('/api/capture', body, {
+    'cf-connecting-ip': ip,
+    'content-type': mediaType
+  });
+
 const captureWithoutIp = async () =>
   (
     await server.postWithoutIp(
@@ -118,6 +130,31 @@ describe('capture route', () => {
     expect(await server.browser.requests()).toEqual([]);
   });
 
+  it.each([
+    ['application/x-www-form-urlencoded', 'address=vuejs.org'],
+    ['text/plain', ADDRESS_AS_JSON],
+    ['text/plain; charset=application/json', ADDRESS_AS_JSON],
+    ['', ADDRESS_AS_JSON]
+  ])(
+    'refuses a body another site can send without asking, as "%s"',
+    async (mediaType, body) => {
+      const response = await submitFromAnotherSite(mediaType, body);
+
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ kind: 'invalid' });
+      expect(await server.browser.requests()).toEqual([]);
+    }
+  );
+
+  it('reads JSON that names its charset', async () => {
+    const response = await server.post('/api/capture', ADDRESS_AS_JSON, {
+      'cf-connecting-ip': newVisitor(),
+      'content-type': 'Application/JSON; charset=utf-8'
+    });
+
+    expect(response.status).toBe(200);
+  });
+
   it('answers busy when the browser is rate limited', async () => {
     await server.browser.answerWith('rateLimited');
 
@@ -187,11 +224,16 @@ describe('capture route', () => {
   );
 
   it(
-    'does not count a refused address toward the limit',
+    "does not count a refused address or another site's form toward the limit",
     async () => {
       const allowed = await withinOneMinute(async () => {
         const ip = newVisitor();
         await capture('printer.local', ip);
+        await submitFromAnotherSite(
+          'application/x-www-form-urlencoded',
+          'address=vuejs.org',
+          ip
+        );
 
         return captureFourTimes(ip);
       });

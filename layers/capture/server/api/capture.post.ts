@@ -11,7 +11,15 @@ const FAILURE_STATUS: Record<CaptureFailure, number> = {
 
 const UNKNOWN_VISITOR = 'unknown';
 
+const isSentAsJson = (event: H3Event) =>
+  getRequestHeader(event, 'content-type')
+    ?.split(';')[0]
+    ?.trim()
+    .toLowerCase() === 'application/json';
+
 const readAddress = async (event: H3Event) => {
+  if (!isSentAsJson(event)) return undefined;
+
   try {
     return (await readBody<{ address?: unknown } | null>(event))?.address;
   } catch {
