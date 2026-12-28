@@ -2141,6 +2141,33 @@ describe('pull request', () => {
     expect(lines).toEqual(expect.arrayContaining(['Closes #76', 'Closes #74']));
   });
 
+  it.each([
+    {
+      results: [result('#75.1'), result('#76.1', 'not-verified')],
+      design: { outcome: 'no-screens', evidence: '' },
+      tried: '1 passed, 1 not verified'
+    },
+    {
+      results: [
+        result('#75.1', 'not-verified'),
+        result('#76.1', 'not-verified')
+      ],
+      design: { outcome: 'not-verified', evidence: '' },
+      tried: '3 not verified'
+    }
+  ])(
+    'is given what the verification really did: $tried',
+    async ({ results, design, tried }) => {
+      const { asked } = await launchWithScope(
+        { tickets: [ticket(75), ticket(76)] },
+        { 'verify branch': [verified([], { results, design })] }
+      );
+
+      const [prompt] = promptsOf(asked, 'publish pull request');
+      expect(prompt).toContain(`verification: ${tried}`);
+    }
+  );
+
   it('gets one comment with the assumptions and the checks to do by hand', async () => {
     const { asked } = await launchWithScope({
       assumptions: ['The label reads "Colour scheme".'],

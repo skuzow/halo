@@ -1099,6 +1099,19 @@ const pushBranch = (commit) =>
     { label: 'push branch', phase: 'Pull request', schema: PUSH }
   );
 
+const countResults = () => {
+  const countOf = (outcome) =>
+    verification.filter((result) => result.outcome === outcome).length;
+  const counts = [
+    [countOf('passed'), 'passed'],
+    [countOf('failed'), 'failed'],
+    [notVerified().length, 'not verified']
+  ].filter(([count]) => count);
+  return (
+    counts.map(([count, outcome]) => `${count} ${outcome}`).join(', ') || 'none'
+  );
+};
+
 const pullRequestPrompt = (closing, unfinished, isIncomplete) => {
   const references = [
     ...closing.map((number) => `Closes #${number}`),
@@ -1110,7 +1123,7 @@ const pullRequestPrompt = (closing, unfinished, isIncomplete) => {
 - Title: what the spec delivers, in the style of the last merged pull requests.
 - Body: starts with the lines inside <references>, word for word, then the sections of the skill. These lines hold the only closing keywords of the body.
 - Summary: ends with "New \`why:\` comments to review (ADR-0006):" and the file and reason of each comment starting with "why:" that "git diff origin/main...HEAD" adds, if there are any.
-- Evidence: ${CHECKS.map((name) => `pnpm ${name}`).join(', ')} passed on the last commit of every ticket in <references>, and its acceptance criteria were tried in the running app, with the results in a comment. Claim nothing else that you did not see yourself.
+- Evidence: ${CHECKS.map((name) => `pnpm ${name}`).join(', ')} passed on the last commit of every ticket in <references>. Acceptance criteria and screens in the latest verification: ${countResults()}, with the details in a comment. Claim nothing else that you did not see yourself.
 - Leave out assumptions and checks to do by hand, which go in a comment, and any AI attribution.
 
 <references>
