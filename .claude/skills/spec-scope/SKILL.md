@@ -38,7 +38,7 @@ Leave `.env` files and credentials unread.
 
    Done when every ticket has its state, labels and blockers. For each open one, decide on `needsPerson` and `manualChecks` with **Work for a person** below.
 
-4. **Read the state of the checkout.** Run `git fetch origin`, then list the paths in `git status --porcelain --untracked-files=all` and the commits in `git log --no-merges --format='%h %B' origin/main..HEAD`, with their full messages.
+4. **Read the state of the checkout.** Run `git fetch origin`, then read the current branch with `git branch --show-current`, and list the paths in `git status --porcelain --untracked-files=all` and the commits in `git log --no-merges --format='%h %B' origin/main..HEAD`, with their full messages.
 
 5. **Look for doubts.** Read `GLOSSARY.md`, the ADRs in `docs/adr/` and the code that each open ticket touches, and check that the tickets agree with them, with the spec and with each other. Done when every open ticket's acceptance criteria are either clear or have a doubt, sorted with **Blocking question or assumption** below.
 
