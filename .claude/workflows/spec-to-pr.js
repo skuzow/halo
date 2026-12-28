@@ -1,7 +1,7 @@
 export const meta = {
   name: 'spec-to-pr',
   description:
-    'Build the tickets of a spec one by one, review the whole branch and publish it as a draft pull request, or return everything it needs from a person first',
+    "Build the tickets of a spec one by one, review the whole branch and publish it as one pull request, ready to merge once GitHub's checks pass or a draft that says why not, or return everything it needs from a person first",
   phases: [
     { title: 'Scope' },
     { title: 'Tickets' },
@@ -9,7 +9,12 @@ export const meta = {
       title: 'Final review',
       detail: 'Checks, verification and review of the whole branch'
     },
-    { title: 'Pull request' }
+    { title: 'Pull request' },
+    {
+      title: 'GitHub checks',
+      detail:
+        'CI, SonarQube Cloud and the Workers build, with fixes, until the pull request is ready'
+    }
   ]
 };
 
@@ -21,6 +26,26 @@ const APPROVAL_SCORE = 8;
 const COMMENT_MARKER = '<!-- spec-to-pr -->';
 const HUMAN_LABEL = 'ready-for-human';
 const CHECKS = ['typecheck', 'lint', 'format', 'test'];
+const SONARQUBE = 'SonarQube Cloud';
+const SONAR_PROJECT = 'skuzow_halo';
+const GITHUB_CHECKS = [
+  ...CHECKS.map((name) => ({ title: name, app: 'github-actions', name })),
+  {
+    title: SONARQUBE,
+    app: 'sonarqubecloud',
+    name: 'SonarCloud Code Analysis'
+  },
+  {
+    title: 'Workers build',
+    app: 'cloudflare-workers-and-pages',
+    name: 'Workers Builds: halo'
+  }
+];
+const WAIT_SECONDS = 15 * 60;
+const TURN_SECONDS = 8 * 60;
+const WAIT_TURNS = 8;
+const PENDING = ['unfinished', 'missing'];
+const FIXABLE = ['failure', 'timed_out', 'startup_failure'];
 
 const parseJsonObject = (text) => {
   try {
@@ -142,6 +167,7 @@ const SCOPE = object({
     url: { type: 'string' },
     branch: { type: 'string' },
     fromFork: { type: 'boolean' },
+    isDraft: { type: 'boolean' },
     closes: {
       type: 'array',
       items: { type: 'integer' },
@@ -271,6 +297,46 @@ const PULL_REQUEST = object({
   skillLoaded: { type: 'boolean' },
   url: { type: 'string' },
   problem: PROBLEM
+});
+
+const GITHUB_RUNS = object({
+  startedAt: { type: 'integer' },
+  readAt: { type: 'integer' },
+  head: { type: 'string' },
+  runs: objects({
+    app: { type: 'string' },
+    name: { type: 'string' },
+    id: { type: 'integer' },
+    commit: { type: 'string' },
+    status: { type: 'string' },
+    conclusion: { type: 'string' }
+  }),
+  problem: {
+    type: 'string',
+    description: 'The error printed after the JSON, or an empty string'
+  }
+});
+
+const PULL_REQUEST_STATE = object({
+  isDraft: { type: 'boolean' },
+  head: { type: 'string', description: 'headRefOid, in full' },
+  problem: PROBLEM
+});
+
+const GITHUB_ERRORS = object({
+  checks: objects({
+    name: { type: 'string', enum: GITHUB_CHECKS.map(({ title }) => title) },
+    errors: { type: 'string', description: 'The original error lines' }
+  }),
+  findings: {
+    ...objects({
+      file: { type: 'string' },
+      line: { type: 'integer' },
+      message: { type: 'string' },
+      rule: { type: 'string' }
+    }),
+    description: 'Issues and security hotspots of SonarQube Cloud'
+  }
 });
 
 const GROUND_RULES =
@@ -470,9 +536,13 @@ const fixRules = () =>
 
 ${workRules('fix', `#${spec}`)} Otherwise commit everything.`;
 
-const fixPrompt = (failures) =>
+const BRANCH_FAILS = 'but the branch as a whole fails.';
+const GITHUB_FAILS =
+  'and it passed its checks and review here, but checks fail on GitHub. Change only what they need, because the review is not repeated, and silence no rule to get past them. When a failure cannot be reproduced here, find its cause from its errors.';
+
+const fixPrompt = (situation) => (failures) =>
   [
-    `Every ticket of spec #${spec} is built on the current branch, in the current directory, but the branch as a whole fails. Read the spec and the tickets that the failures name: they are issues. ${READING}
+    `Every ticket of spec #${spec} is built on the current branch, in the current directory, ${situation} Read the spec and the tickets that the failures name: they are issues. ${READING}
 
 Reproduce each failure below and fix its cause, so that the acceptance criteria of all the tickets hold together.
 
@@ -650,7 +720,7 @@ const untried = (tickets, evidence) =>
 
 const checkAndTry = async (tickets, { target, stage, named }) => {
   const { failures, commits } = await runChecks(target, stage, named);
-  if (failures.length) return { failures, results: [] };
+  if (failures.length) return { failures, results: [], commits };
 
   const documentation = tickets.filter((ticket) =>
     changesOnlyDocumentation(ticket, commits)
@@ -661,6 +731,7 @@ const checkAndTry = async (tickets, { target, stage, named }) => {
     stage
   );
   return {
+    commits,
     failures: attempt.failures,
     results: [
       ...attempt.results,
@@ -723,21 +794,25 @@ const buildTicket = async (ticket) => {
   ];
 };
 
-const checkAndTryBranch = async () => {
-  const { failures, results } = await checkAndTry(scope.tickets, {
+const checkAndTryBranch = async (stage) => {
+  const { failures, results, commits } = await checkAndTry(scope.tickets, {
     target: 'branch',
-    stage: 'Final review'
+    stage
   });
   verification = results;
+  branchCommits = commits;
   return failures;
 };
 
 const fixUntilPassing = async ({
   label,
+  stage = 'Final review',
   schema,
   promptFor,
   firstFailures = [],
+  lastingFailures = () => [],
   onResponses = () => {},
+  confirm = async () => ({ reasons: [], failures: [] }),
   exhausted
 }) => {
   let failures = firstFailures;
@@ -746,27 +821,36 @@ const fixUntilPassing = async ({
   for (let fix = 1; fix <= BRANCH_FIXES; fix++) {
     log(`Whole branch: ${label}, attempt ${fix} of ${BRANCH_FIXES}`);
     verification = [];
-    const work = await askForWork(`#${spec}`, promptFor(failures), {
-      label,
-      phase: 'Final review',
-      schema
-    });
+    const work = await askForWork(
+      `#${spec}`,
+      promptFor([...lastingFailures(), ...failures]),
+      { label, phase: stage, schema }
+    );
     unanswered = work.failures;
     if (unanswered.length) continue;
     onResponses(work.responses);
     if (work.needs.length) return work.needs;
-    failures = await checkAndTryBranch();
-    if (!failures.length) return [];
+    failures = await checkAndTryBranch(stage);
+    if (failures.length) continue;
+
+    const confirmation = await confirm();
+    if (confirmation.reasons.length) return confirmation.reasons;
+    if (!confirmation.failures.length) return [];
   }
 
-  return [{ ...exhausted, failures: [...failures, ...unanswered] }];
+  return [
+    {
+      ...exhausted,
+      failures: [...lastingFailures(), ...failures, ...unanswered]
+    }
+  ];
 };
 
 const fixBranch = (failures) =>
   fixUntilPassing({
     label: 'fix branch',
     schema: BUILD,
-    promptFor: fixPrompt,
+    promptFor: fixPrompt(BRANCH_FAILS),
     firstFailures: failures,
     exhausted: {
       kind: 'branch-failed',
@@ -775,7 +859,7 @@ const fixBranch = (failures) =>
   });
 
 const finishBranch = async () => {
-  const failures = await checkAndTryBranch();
+  const failures = await checkAndTryBranch('Final review');
   const reasons = failures.length ? await fixBranch(failures) : [];
   return reasons.length ? reasons : reviewBranch();
 };
@@ -1065,6 +1149,23 @@ const triedResults = () => {
   );
 };
 
+const laterCommits = () =>
+  pushedCommits
+    .filter(({ hash }) => !approvedCommits.some((item) => item.hash === hash))
+    .map(({ hash, message }) => `- ${hash} ${message.split('\n')[0]}`);
+
+const describeGitHub = (reasons) => {
+  const isJudged = githubReports.some(({ commit }) => commit === pushedCommit);
+  const reports = githubReports.map(
+    ({ commit, text }) => `- On commit ${commit}: ${text}`
+  );
+  if (!reasons.length && !isJudged)
+    return [...reports, `- On commit ${pushedCommit}: waiting for them`];
+  return reports.length
+    ? reports
+    : ['Not waited for, because the run stopped before them.'];
+};
+
 const commentBody = (reasons) => {
   const section = (title, items) =>
     `### ${title}\n\n${items.length ? items.join('\n') : 'None.'}`;
@@ -1072,7 +1173,7 @@ const commentBody = (reasons) => {
   return [
     COMMENT_MARKER,
     '## Report of /spec-to-pr',
-    reasons.length && section('Why it stopped', reasons.map(describeReason)),
+    reasons.length && section('Why it is a draft', reasons.map(describeReason)),
     section(
       'Review',
       review.rounds.length
@@ -1091,6 +1192,8 @@ const commentBody = (reasons) => {
           .filter((finding) => !isOpen(finding))
           .map(describeFinding)
       ),
+    approvedCommits && section('Commits after the review', laterCommits()),
+    section('Checks on GitHub', describeGitHub(reasons)),
     section('Verification', triedResults()),
     section(
       'Not verified',
@@ -1111,19 +1214,25 @@ const commentBody = (reasons) => {
     .join('\n\n');
 };
 
-const publishComment = (reasons) =>
-  ask(
+const publishComment = async (reasons) => {
+  const label = 'publish comment';
+  const comment = await ask(
     `Publish the text inside <comment> as a comment on ${pullRequest}, word for word. If the signed-in account already has a comment there that contains ${COMMENT_MARKER}, replace the text of that comment instead of adding another. Pass the text through a file outside the repository, so the shell expands nothing in it.
 
 <comment>
 ${commentBody(reasons)}
 </comment>`,
-    {
-      label: 'publish comment',
-      phase: 'Pull request',
-      schema: PUBLISHED_COMMENT
-    }
+    { label, phase: 'Pull request', schema: PUBLISHED_COMMENT }
   );
+  return comment?.published
+    ? []
+    : [
+        {
+          kind: 'comment-failed',
+          message: `The comment of the pull request could not be published: ${comment ? comment.problem : noResultMessage(label)}`
+        }
+      ];
+};
 
 const problemsInSearch = (search) => {
   if (!search || search.problem || !/^[0-9a-f]{40,64}$/.test(search.commit))
@@ -1154,6 +1263,9 @@ const publish = async (closing, unfinished, reasons) => {
       }
     ];
 
+  pushedCommit = search.commit;
+  pushedCommits = branchCommits;
+
   const label = 'publish pull request';
   const published = await askWithSkill(
     'pr',
@@ -1169,15 +1281,261 @@ const publish = async (closing, unfinished, reasons) => {
       }
     ];
 
-  const comment = await publishComment(reasons);
-  if (!comment?.published)
+  return publishComment(reasons);
+};
+
+const waitCommand = (startedAt) => {
+  const checks = GITHUB_CHECKS.map(({ app, name }) =>
+    JSON.stringify([app, name])
+  );
+  const filter = `[.check_runs[] | {app: .app.slug, name, id, commit: .head_sha, status, conclusion: (.conclusion // "")} | select([.app, .name] | IN(${checks.join(', ')}))] | {finished: (([.[] | [.app, .name]] | unique | length) == ${checks.length} and all(.[]; .status == "completed")), runs: .}`;
+
+  return `now=$(date +%s); start=${startedAt ?? '$now'}; problem=$(mktemp)
+end=$((now + ${TURN_SECONDS})); [ "$end" -gt $((start + ${WAIT_SECONDS})) ] && end=$((start + ${WAIT_SECONDS}))
+while :; do
+  head=$(gh pr view ${pullRequest} --json headRefOid --jq .headRefOid 2>"$problem") &&
+    checks=$(gh api "repos/{owner}/{repo}/commits/${pushedCommit}/check-runs?per_page=100" --jq '${filter}' 2>"$problem") &&
+    : > "$problem" || checks=
+  now=$(date +%s)
+  case "$checks" in *'"finished":true'*) break ;; esac
+  [ -n "$head" ] && [ "$head" != ${pushedCommit} ] && break
+  [ "$now" -ge "$end" ] && break
+  sleep 20
+done
+printf '{"startedAt":%s,"readAt":%s,"head":"%s","checks":%s}\n' "$start" "$now" "$head" "\${checks:-null}"; cat "$problem"`;
+};
+
+const askForRuns = (startedAt) =>
+  ask(
+    `Wait for the checks of ${pullRequest} on GitHub. Run the command below once, exactly as given and in the foreground, with a timeout of 600000 ms: it ends by itself within ${TURN_SECONDS / 60} minutes. If something cuts it off, run it again. Copy what it prints into the result, with every run in checks (none when it is null) and no judgement of your own, because the script decides from it: unfinished checks are a result like any other. Change nothing.
+
+\`\`\`bash
+${waitCommand(startedAt)}
+\`\`\``,
+    { label: 'wait for checks', phase: 'GitHub checks', schema: GITHUB_RUNS }
+  );
+
+const conclusionOf = (run) =>
+  run.status === 'completed' ? run.conclusion : 'unfinished';
+
+const stateOf = ({ title, app, name }, runs) => {
+  const own = runs.filter(
+    (run) => run.app === app && run.name === name && run.commit === pushedCommit
+  );
+  const run =
+    own.find((item) => conclusionOf(item) === 'unfinished') ??
+    own.find((item) => conclusionOf(item) !== 'success') ??
+    own[0];
+  return {
+    title,
+    id: run?.id,
+    conclusion: run ? conclusionOf(run) : 'missing'
+  };
+};
+
+const waitForChecks = async () => {
+  let startedAt;
+  for (let turn = 1; ; turn++) {
+    const seen = await askForRuns(startedAt);
+    if (!seen) return { problem: noResultMessage('wait for checks') };
+
+    startedAt ??= seen.startedAt;
+    const waited = seen.readAt - startedAt;
+    const states = GITHUB_CHECKS.map((check) => stateOf(check, seen.runs));
+    const isOver =
+      states.every(({ conclusion }) => !PENDING.includes(conclusion)) ||
+      (seen.head && seen.head !== pushedCommit) ||
+      waited >= WAIT_SECONDS ||
+      turn === WAIT_TURNS;
+    if (isOver) return { ...seen, states, waited };
+  }
+};
+
+const titled = (states) => states.map(({ title }) => title).join(', ');
+
+const reasonsAgainstChecks = ({ states, waited, head, problem }) => {
+  if (problem)
     return [
       {
-        kind: 'comment-failed',
-        message: `The comment of the pull request could not be published: ${comment ? comment.problem : noResultMessage('publish comment')}`
+        kind: 'checks-unread',
+        message: `The checks on GitHub could not be read: ${problem}`
+      }
+    ];
+  if (head !== pushedCommit)
+    return [
+      {
+        kind: 'head-moved',
+        message: `The pull request is now on commit ${head}, and this run pushed ${pushedCommit}`
+      }
+    ];
+
+  const endedAs = (...conclusions) =>
+    states.filter(({ conclusion }) => conclusions.includes(conclusion));
+  const unfinished = endedAs('unfinished');
+  const missing = endedAs('missing');
+  const failed = endedAs(...FIXABLE);
+  const minutes = Math.round(waited / 60);
+  if (unfinished.length || missing.length)
+    return [
+      {
+        kind: 'checks-unfinished',
+        message: [
+          `Not every check on GitHub finished within ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`,
+          unfinished.length && `Still running: ${titled(unfinished)}.`,
+          missing.length &&
+            `Never appeared: ${titled(missing)}. CI does not start while the pull request conflicts with main.`,
+          failed.length && `Failed: ${titled(failed)}.`
+        ]
+          .filter(Boolean)
+          .join(' ')
+      }
+    ];
+
+  const others = states.filter(({ conclusion }) => conclusion !== 'success');
+  if (others.length && !failed.length)
+    return [
+      {
+        kind: 'checks-not-passed',
+        message: `These checks on GitHub ended without passing or failing, so no fix can help. Run them again there: ${others.map(({ title, conclusion }) => `${title} (${conclusion})`).join(', ')}`
       }
     ];
   return [];
+};
+
+const errorsPrompt = (failed) =>
+  `These checks failed on commit ${pushedCommit} of ${pullRequest}: ${failed.map(({ title, id }) => `${title} (check run ${id})`).join(', ')}. Read why, so that another agent can fix them without looking again. Only read: change nothing, run nothing again and answer nobody.
+
+- ${CHECKS.join(', ')}: "gh run view --job <check run> --log-failed". Report the error lines word for word: file, line, rule or test name, message, and expected against received values. Leave out passing output, setup and cleanup.
+- Workers build: "gh api repos/{owner}/{repo}/check-runs/<check run> --jq .output", and the same path with /annotations. Its full log needs a login, so report what these say and the address of the build.
+- SonarQube Cloud: its public API, https://sonarcloud.io/api, without a login.
+  - /qualitygates/project_status?projectKey=${SONAR_PROJECT}&pullRequest=${pullRequestNumber()}: report the conditions whose status is ERROR in errors, with their value and threshold.
+  - /issues/search?componentKeys=${SONAR_PROJECT}&pullRequest=${pullRequestNumber()}&issueStatuses=OPEN,CONFIRMED&ps=500 and /hotspots/search?projectKey=${SONAR_PROJECT}&pullRequest=${pullRequestNumber()}&status=TO_REVIEW&ps=500: report each one in findings. The file is component without "${SONAR_PROJECT}:", the line is textRange.startLine, or 0 without one, and the rule is rule or ruleKey.
+
+Leave findings empty when SonarQube Cloud isn't one of the failed checks. When you can't read the errors of a check, leave that check out. Replace a secret with [redacted].`;
+
+const readErrors = async (failed) => {
+  const answer = await ask(errorsPrompt(failed), {
+    label: 'read errors',
+    phase: 'GitHub checks',
+    schema: GITHUB_ERRORS
+  });
+
+  return failed.map(({ title, id, conclusion }) => {
+    const errors = answer?.checks.find(({ name }) => name === title)?.errors;
+    const findings = title === SONARQUBE ? (answer?.findings ?? []) : [];
+    return [
+      `${title} ended as ${conclusion} on GitHub, commit ${pushedCommit}`,
+      errors ||
+        (!findings.length &&
+          `Its errors could not be read. It is check run ${id} of the repository`),
+      ...findings.map(
+        ({ file, line, message, rule }) =>
+          `${file}:${line} ${message} (${rule})`
+      )
+    ]
+      .filter(Boolean)
+      .join('\n');
+  });
+};
+
+const judgeGitHub = async () => {
+  const seen = await waitForChecks();
+  const reasons = reasonsAgainstChecks(seen);
+  const { states = [] } = seen;
+  githubReports.push({
+    commit: pushedCommit,
+    text: seen.problem
+      ? 'could not be read'
+      : states
+          .map(({ title, conclusion }) => `${title} ${conclusion}`)
+          .join(', ')
+  });
+
+  const failed = states.filter(({ conclusion }) =>
+    FIXABLE.includes(conclusion)
+  );
+  return {
+    reasons,
+    failures: !reasons.length && failed.length ? await readErrors(failed) : []
+  };
+};
+
+const passGitHub = async () => {
+  let judgement = await judgeGitHub();
+  if (judgement.reasons.length || !judgement.failures.length)
+    return judgement.reasons;
+
+  const problems = await fixUntilPassing({
+    label: 'fix checks',
+    stage: 'GitHub checks',
+    schema: BUILD,
+    promptFor: fixPrompt(GITHUB_FAILS),
+    lastingFailures: () => judgement.failures,
+    confirm: async () => {
+      const obstacles = await publish(closing, unfinished, []);
+      judgement = obstacles.length
+        ? { reasons: obstacles, failures: [] }
+        : await judgeGitHub();
+      return judgement;
+    },
+    exhausted: {
+      kind: 'checks-failed',
+      message: `The checks on GitHub still fail after ${BRANCH_FIXES} fixes. A fix that fails its checks or verification here counts and is not pushed`
+    }
+  });
+  return problems.length
+    ? [...problems, ...(await readLeftovers('GitHub checks'))]
+    : [];
+};
+
+const pullRequestNumber = () => pullRequest.split('/').at(-1);
+
+const markReady = async () => {
+  const label = 'mark ready';
+  const state = await ask(
+    `Every check passed on commit ${pushedCommit} of ${pullRequest}. Mark the pull request ready for the person, who merges it: run exactly the command below, and report what its last part prints. Merge nothing and push nothing.
+
+\`\`\`bash
+[ "$(gh pr view ${pullRequest} --json headRefOid --jq .headRefOid)" = ${pushedCommit} ] && gh pr ready ${pullRequest}; gh pr view ${pullRequest} --json isDraft,headRefOid
+\`\`\``,
+    { label, phase: 'GitHub checks', schema: PULL_REQUEST_STATE }
+  );
+  isReady = state?.isDraft === false && state.head === pushedCommit;
+  if (isReady) return [];
+
+  const cause = state
+    ? state.problem ||
+      `it is ${state.isDraft ? 'still a draft' : 'ready'}, on commit ${state.head}`
+    : noResultMessage(label);
+  return [
+    {
+      kind: 'not-ready',
+      message: `Every check passed on commit ${pushedCommit}, but the pull request could not be marked ready: ${cause}`
+    }
+  ];
+};
+
+const settleOnGitHub = async () => {
+  const reasons = await passGitHub();
+  const problems = [...reasons, ...(await publishComment(reasons))];
+  if (problems.length) return problems;
+
+  const obstacles = await markReady();
+  return obstacles.length
+    ? [...obstacles, ...(await publishComment(obstacles))]
+    : [];
+};
+
+const turnIntoDraft = async () => {
+  const label = 'back to draft';
+  const state = await ask(
+    `Work continues on ${pullRequest}, which is marked ready, so turn it back into a draft first: run exactly "gh pr ready --undo ${pullRequest}", then report what "gh pr view ${pullRequest} --json isDraft,headRefOid" prints. Change nothing else.`,
+    { label, phase: 'Tickets', schema: PULL_REQUEST_STATE }
+  );
+  if (state?.isDraft) return '';
+  return state
+    ? state.problem || 'it is still marked ready'
+    : noResultMessage(label);
 };
 
 const isUnnamed = (name) => ['main', ''].includes(name);
@@ -1258,18 +1616,24 @@ const finished = numbersOf(
 );
 let { branch } = scope;
 let pullRequest = draft?.url;
+let branchCommits = [];
+let approvedCommits;
+let pushedCommit;
+let pushedCommits = [];
+const githubReports = [];
+let isReady = false;
 let verification = [];
 const review = { rounds: [], findings: [], scores: undefined };
 
 const ended = (reasons, details = {}) => ({
-  status: pullRequest ? 'draft' : 'stopped',
+  status: isReady ? 'ready' : pullRequest ? 'draft' : 'stopped',
   spec,
   ...(pullRequest && { pullRequest }),
   ...details,
   reasons,
   next: reasons.length
     ? nextLaunch(reasons.filter(({ kind }) => kind === 'blocking-question'))
-    : `The review approved the branch${review.findings.some(isOpen) ? ', with improvements still open' : ''}. Read the comment of the pull request, wait for CI, then mark it ready and merge it.`,
+    : `The review approved the branch${review.findings.some(isOpen) ? ', with improvements still open,' : ''} and every check passed on GitHub. Read the comment of the pull request, with what is left to check by hand, then merge it.`,
   branch,
   finished,
   ...(review.scores && { scores: review.scores }),
@@ -1278,6 +1642,20 @@ const ended = (reasons, details = {}) => ({
 });
 
 phase('Tickets');
+
+if (draft && !draft.isDraft) {
+  const problem = await turnIntoDraft();
+  if (problem)
+    return {
+      ...ended([
+        {
+          kind: 'still-ready',
+          message: `The pull request could not be turned back into a draft, so nothing was changed: ${problem}`
+        }
+      ]),
+      status: 'stopped'
+    };
+}
 
 if (draft) {
   const problem = await continueBranch(draft.branch);
@@ -1331,10 +1709,16 @@ if (!stop) phase('Final review');
 const reasons = stop ? stop.needs : await finishBranch();
 if (reasons.length)
   reasons.push(...(await readLeftovers(stop ? 'Tickets' : 'Final review')));
+else approvedCommits = branchCommits;
 
 phase('Pull request');
 
 if (closing.length)
   reasons.push(...(await publish(closing, unfinished, reasons)));
+
+if (!reasons.length) {
+  phase('GitHub checks');
+  reasons.push(...(await settleOnGitHub()));
+}
 
 return ended(reasons, stop && { ticket: stop.ticket });

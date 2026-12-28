@@ -48,10 +48,10 @@ Leave `.env` files and credentials unread.
 
 4. **Read the state of the checkout.** Run `git fetch origin`, then read the current branch with `git branch --show-current`, and list the paths in `git status --porcelain --untracked-files=all` and the commits in `git log --no-merges --format='%h %B' origin/main..HEAD`, with their full messages.
 
-5. **Read the spec's open pull requests**, so that a relaunch continues them. One belongs to the spec when its body has the line `Part of #<spec>` or `Closes #<spec>`, or when its branch is the current one. Return each of them.
+5. **Read the spec's open pull requests**, drafts and ready ones, so that a relaunch continues them. One belongs to the spec when its body has the line `Part of #<spec>` or `Closes #<spec>`, or when its branch is the current one. Return each of them.
 
    ```bash
-   gh pr list --state open --limit 200 --json number,url,headRefName,isCrossRepository,body
+   gh pr list --state open --limit 200 --json number,url,headRefName,isCrossRepository,isDraft,body
    gh api --paginate "repos/{owner}/{repo}/issues/<pr>/comments"
    ```
 
