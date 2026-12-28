@@ -659,11 +659,14 @@ const criteriaOf = ({ number, criteria }) =>
     text: item.text
   }));
 
+const isDocumentation = (file) =>
+  file.endsWith('.md') && !/^(app|layers)\//.test(file);
+
 const changesOnlyDocumentation = ({ number }, commits) => {
   const files = commits
     .filter((commit) => namesAny(commit, [number]))
     .flatMap((commit) => commit.files);
-  return files.length > 0 && files.every((file) => file.endsWith('.md'));
+  return files.length > 0 && files.every(isDocumentation);
 };
 
 const failuresInApp = ({ results, design, uncommittedChanges }, criteria) => [

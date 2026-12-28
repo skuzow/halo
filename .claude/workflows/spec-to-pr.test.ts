@@ -1039,6 +1039,8 @@ describe('trying a ticket in the app', () => {
 
   it.each([
     ['also changes code', ['README.md', 'app/app.vue']],
+    ['changes the text of a legal page', ['app/legal/privacy.en.md']],
+    ['changes a text inside a layer', ['layers/base/app/legal/about.md']],
     ['has no files in the report', []]
   ])('is not skipped for a ticket that %s', async (_, files) => {
     const { labels } = await launchWithScope({}, changing(files));
