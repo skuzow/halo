@@ -285,6 +285,7 @@ const REVIEW = object({
 
 const SECRET_SEARCH = object({
   commit: { type: 'string', description: 'The full hash of HEAD' },
+  branchCommits: COMMITS,
   finds: objects({
     file: { type: 'string' },
     line: { type: 'integer' },
@@ -459,13 +460,21 @@ const uncommittedReasons = (paths) =>
       ]
     : [];
 
+const unrelatedCommits = (commits) => {
+  const numbers = [spec, ...scope.tickets.map(({ number }) => number)];
+  return commits.filter((commit) => !namesAny(commit, numbers));
+};
+
+const listCommits = (commits) =>
+  commits
+    .map(({ hash, message }) => `${hash} ${message.split('\n')[0]}`)
+    .join('; ');
+
 const reasonsToStop = (scope, remaining, ownPullRequests, draft) => {
   const { tickets, questions, uncommittedChanges, unread } = scope;
   const cycle = remaining.filter((ticket) => waitsForItself(ticket, remaining));
-  const specNumbers = [spec, ...tickets.map(({ number }) => number)];
-  const commits = draft ? draft.commits : scope.branchCommits;
-  const unrelatedCommits = commits.filter(
-    (commit) => !namesAny(commit, specNumbers)
+  const unrelated = unrelatedCommits(
+    draft ? draft.commits : scope.branchCommits
   );
 
   return [
@@ -498,9 +507,9 @@ const reasonsToStop = (scope, remaining, ownPullRequests, draft) => {
         kind: 'pull-request-elsewhere',
         message: `#${spec} has one pull request, on its own branch. Switch to the branch to continue, or close what is left over: ${ownPullRequests.map((own) => `${own.url} on ${own.branch}`).join(', ')}`
       },
-    unrelatedCommits.length && {
+    unrelated.length && {
       kind: 'unrelated-commits',
-      message: `The branch has commits that name neither the spec nor its tickets: ${unrelatedCommits.map(({ hash, message }) => `${hash} ${message.split('\n')[0]}`).join('; ')}`
+      message: `The branch has commits that name neither the spec nor its tickets: ${listCommits(unrelated)}`
     }
   ].filter(Boolean);
 };
@@ -522,7 +531,7 @@ const workRules = (work, reference) =>
   `- Seams: the person agreed to the ones in the spec's Testing Decisions, so use them without asking. If the ${work} needs another one, report it in neededSeams.
 - Dependencies: add only those that the spec, a ticket or an answer names, in a version older than pnpm's minimum release age and without excluding any package from that limit. If the ${work} needs another one, report it in unnamedDependencies.
 - Doubts: nobody can reply while you work. Sort each one with "Blocking question or assumption" in .claude/skills/spec-scope/SKILL.md, and report it in questions or assumptions.
-- Commits: name ${reference} in every message, without a closing keyword such as Closes, in the style of "git log" and without AI attribution. Let the hooks run. Only add new commits: keep the existing history as it is, and push nothing.
+- Commits: name ${reference} in every message, without a closing keyword such as Closes, in the style of "git log" and without AI attribution. Let the hooks run. Only add new commits: keep the existing history as it is, and push nothing. One exception: when <failures> lists a commit of this ${work} that names neither the spec nor a ticket, reword that commit, provided that "git branch -r --contains <hash>" prints nothing. Leave it when it is not part of this ${work}, and keep every commit before it.
 
 As soon as you have something for questions, unnamedDependencies or neededSeams, stop there and leave uncommitted changes where they are.`;
 
@@ -655,13 +664,21 @@ const runChecks = async (target, stage, named = []) => {
   const unnamed = named.filter(
     (ticket) => !hasCommit(ticket, results.branchCommits)
   );
+  const unrelated = unrelatedCommits(results.branchCommits);
+  const failures = [
+    ...failuresIn(results),
+    ...unnamed.map(
+      (ticket) => `No commit on the branch names ${referenceOf(ticket)}`
+    ),
+    ...(unrelated.length
+      ? [
+          `These commits name neither #${spec} nor one of its tickets: ${listCommits(unrelated)}`
+        ]
+      : [])
+  ];
+  if (!failures.length) checkedCommit = results.commit;
   return {
-    failures: [
-      ...failuresIn(results),
-      ...unnamed.map(
-        (ticket) => `No commit on the branch names ${referenceOf(ticket)}`
-      )
-    ],
+    failures,
     commit: results.commit,
     commits: results.branchCommits
   };
@@ -1099,7 +1116,7 @@ Start it from origin/main without tracking it, or from HEAD when HEAD has commit
 
 const searchSecrets = () =>
   ask(
-    `Search what the next push would publish for secrets: every line that the commits in origin/main..HEAD add, also the ones a later commit removes. Look for private keys, tokens, passwords, connection strings with credentials, and committed .env files. Names of variables, placeholders and values made up for a test are not secrets.
+    `Search what the next push would publish for secrets: every line that the commits in origin/main..HEAD add, also the ones a later commit removes. Return those commits in branchCommits, from "git log --no-merges --format='%h %B' origin/main..HEAD", with their full messages. Look for private keys, tokens, passwords, connection strings with credentials, and committed .env files. Names of variables, placeholders and values made up for a test are not secrets.
 
 Report each find as its file, line and commit. The value itself goes nowhere: not in your answer, a file or a command. Change nothing and push nothing.`,
     { label: 'search secrets', phase: 'Pull request', schema: SECRET_SEARCH }
@@ -1319,7 +1336,19 @@ const publish = async (closing, unfinished, isStopped) => {
     problems.push(...reasonsAgainstCommit(search.commit));
   if (problems.length) return problems;
 
-  const push = await pushBranch(search.commit);
+  const unrelated = unrelatedCommits(search.branchCommits);
+  const commit = unrelated.length ? checkedCommit : search.commit;
+  const heldBack = unrelated.length
+    ? [
+        {
+          kind: 'unrelated-commits',
+          message: `These commits name neither #${spec} nor one of its tickets, so ${commit ? `the branch was only pushed up to ${commit}` : 'nothing was pushed'}. Name one in their messages, which is still possible without rewriting pushed history: ${listCommits(unrelated)}`
+        }
+      ]
+    : [];
+  if (!commit) return heldBack;
+
+  const push = await pushBranch(commit);
   if (!push?.pushed)
     return [
       {
@@ -1328,7 +1357,7 @@ const publish = async (closing, unfinished, isStopped) => {
       }
     ];
 
-  pushedCommit = search.commit;
+  pushedCommit = commit;
   pushedCommits = branchCommits;
 
   const label = 'publish pull request';
@@ -1343,10 +1372,11 @@ const publish = async (closing, unfinished, isStopped) => {
       {
         kind: 'pull-request-failed',
         message: `${branch} is pushed, but its pull request could not be published: ${published ? published.problem : noResultMessage(label)}`
-      }
+      },
+      ...heldBack
     ];
 
-  return [];
+  return heldBack;
 };
 
 const waitCommand = (startedAt) => {
@@ -1684,6 +1714,7 @@ let { branch } = scope;
 let pullRequest = draft?.url;
 let branchCommits = [];
 let seenCommits = {};
+let checkedCommit;
 let approvedCommits;
 let pushedCommit = draft?.head;
 let pushedCommits = [];

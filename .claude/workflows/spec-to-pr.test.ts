@@ -108,9 +108,15 @@ const command = (name: string, exitCode = 0, errors = '') => ({
 
 const commitFor = (number: number, files = ['app/app.vue']) => ({
   hash: `c0ffee${number}`,
-  message: `feat: build a ticket (#${number})`,
+  message: `feat: build a ticket (#${number})\n\nPart of #74`,
   files
 });
+
+const strayCommit = {
+  hash: 'bbbbbbb',
+  message: 'test: cover the retry',
+  files: ['app/app.test.ts']
+};
 
 const checked = (changes = {}) => ({
   skillLoaded: true,
@@ -154,6 +160,7 @@ const APPROVED = [...PUBLISHING, 'wait for checks', ...MARKING];
 
 const searched = (changes = {}) => ({
   commit: HEAD_COMMIT,
+  branchCommits: [commitFor(75)],
   finds: [],
   problem: '',
   ...changes
@@ -861,6 +868,11 @@ describe('attempts', () => {
       expected: '#75'
     },
     {
+      failure: 'a commit that names neither the spec nor a ticket',
+      check: checked({ branchCommits: [commitFor(75), strayCommit] }),
+      expected: 'bbbbbbb'
+    },
+    {
       failure: 'a dirty working tree',
       check: checked({ uncommittedChanges: ['app/app.vue'] }),
       expected: 'app/app.vue'
@@ -1277,6 +1289,21 @@ describe('final pass over the branch', () => {
       reasons: [],
       assumptions: ['The retry waits 10 seconds.']
     });
+  });
+
+  it('has a commit that names neither the spec nor a ticket fixed', async () => {
+    const { result, asked } = await launchWithScope(bothTickets, {
+      'check branch': [
+        checked({
+          branchCommits: [commitFor(75), commitFor(76), strayCommit]
+        }),
+        checked()
+      ],
+      'fix branch': [built()]
+    });
+
+    expect(promptsOf(asked, 'fix branch')[0]).toContain('bbbbbbb');
+    expect(result.status).toBe('ready');
   });
 
   it('gives each fix the failures of the latest pass, up to the third', async () => {
@@ -2342,6 +2369,50 @@ describe('a pull request that could not be published', () => {
     });
   });
 
+  const stopAt76 = (answers: Record<string, Answer[]>) =>
+    launchWithScope(
+      { tickets: [ticket(75), ticket(76)] },
+      {
+        'check #75': [checked({ commit: PUSHED_COMMIT })],
+        'build #76': [built({ neededSeams: ['the storage adapter'] })],
+        'search secrets': [
+          searched({ branchCommits: [commitFor(75), strayCommit] })
+        ],
+        ...answers
+      }
+    );
+
+  it('pushes only up to the last commit that passed when a later one would block the next launch', async () => {
+    const { result, asked } = await stopAt76({});
+
+    const [push] = promptsOf(asked, 'push branch');
+    expect(push).toContain(`${PUSHED_COMMIT}:refs/heads/feat/sort-tickets`);
+    expect(promptsOf(asked, 'publish comment')[0]).toMatch(
+      new RegExp(`is on commit ${PUSHED_COMMIT}[^]*bbbbbbb`)
+    );
+    expect(result).toMatchObject({
+      status: 'draft',
+      finished: [75],
+      reasons: [
+        { kind: 'needed-seam' },
+        {
+          kind: 'unrelated-commits',
+          message: expect.stringContaining('bbbbbbb')
+        }
+      ]
+    });
+  });
+
+  it('still searches every commit for secrets then', async () => {
+    const { labels } = await stopAt76({
+      'search secrets': [
+        searched({ branchCommits: [strayCommit], finds: [find] })
+      ]
+    });
+
+    expect(labels).not.toContain('push branch');
+  });
+
   it('pushes the commit that was searched', async () => {
     const { asked } = await launchWithScope();
 
@@ -2489,6 +2560,14 @@ describe('relaunch', () => {
   });
 
   it.each([
+    {
+      cause: 'nothing passed before a commit that would block the next launch',
+      answers: {
+        'build #76': [built({ neededSeams: ['the storage adapter'] })],
+        'search secrets': [searched({ branchCommits: [strayCommit] })]
+      },
+      reason: 'bbbbbbb'
+    },
     {
       cause: 'the search finds a secret',
       answers: {
