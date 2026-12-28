@@ -26,5 +26,6 @@ pnpm-lock.yaml
 worker-configuration.d.ts
 
 .agents/skills
-.claude/skills
+.claude/skills/*
+!.claude/skills/spec-*
 skills-lock.json

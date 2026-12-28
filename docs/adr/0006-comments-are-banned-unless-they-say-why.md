@@ -11,6 +11,8 @@ Two kinds of comment pass:
 
 JSDoc falls under the same rule. Generated files that are linted get a `why:` header from their generator.
 
+One exception escapes the rule's check, not the rule: Claude Code's workflow scripts (`.claude/workflows/*.js`). Their format uses `return` outside a function, which ESLint cannot parse, so lint skips them. They are written without comments by hand, and Prettier still checks them.
+
 ## Considered Options
 
 - **Comment the why, delete the what.** The usual habit. Rejected because every kept comment still drifts unchecked, and agents copy comments that excuse quick fixes into new code.
