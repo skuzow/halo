@@ -1,6 +1,6 @@
 import { ESLint } from 'eslint';
 import { getFileInfo } from 'prettier';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 const eslint = new ESLint();
 
@@ -22,6 +22,12 @@ const rootImportRejected = [
     message: expect.stringContaining('Layers cannot import the root app')
   }
 ];
+
+const ESLINT_START_TIMEOUT = 60_000;
+
+beforeAll(async () => {
+  await lint(LAYER_FILE, '');
+}, ESLINT_START_TIMEOUT);
 
 describe('layer boundaries', () => {
   it.each([
