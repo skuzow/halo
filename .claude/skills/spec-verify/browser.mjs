@@ -4,7 +4,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-const OUTSIDE_HOST = 'example.com';
+const OUTSIDE_HOST = 'skuzow.com';
 const TIMEOUT = 15_000;
 
 const CHROMES = [
