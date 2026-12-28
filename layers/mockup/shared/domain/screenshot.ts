@@ -8,7 +8,10 @@ export const SCREENSHOT_MAX_BYTES = 10 * 1024 * 1024;
 const SCREENSHOT_MAX_PIXELS = 64_000_000;
 
 export type ScreenshotReading =
-  Upload | { kind: 'wrongType' } | { kind: 'tooLarge' };
+  | Upload
+  | { kind: 'wrongType' }
+  | { kind: 'tooLarge' }
+  | { kind: 'tooManyPixels' };
 
 export const readScreenshot = (file: File): ScreenshotReading => {
   if (!SCREENSHOT_TYPES.includes(file.type)) {
@@ -32,8 +35,14 @@ const readPixelCount = async (file: File) => {
   }
 };
 
-export const hasTooManyPixels = async (file: File) => {
-  const pixels = await readPixelCount(file);
+export const checkPixels = async (
+  upload: Upload
+): Promise<ScreenshotReading> => {
+  const pixels = await readPixelCount(upload.file);
 
-  return pixels !== undefined && pixels > SCREENSHOT_MAX_PIXELS;
+  if (pixels !== undefined && pixels > SCREENSHOT_MAX_PIXELS) {
+    return { kind: 'tooManyPixels' };
+  }
+
+  return upload;
 };

@@ -9,13 +9,15 @@ import {
   pngHeader,
   progressiveJpegHeader
 } from '#layers/mockup/app/testing/screenshotHeader';
-import { SCREENSHOT_TYPES, hasTooManyPixels } from './screenshot';
+import { SCREENSHOT_TYPES, checkPixels } from './screenshot';
 
 const AT_THE_LIMIT = { width: 8000, height: 8000 };
 
 const ONE_ROW_OVER = { width: 8000, height: 8001 };
 
-describe('hasTooManyPixels', () => {
+const check = (file: File) => checkPixels({ kind: 'upload', file });
+
+describe('checkPixels', () => {
   it.each([
     ['PNG', pngHeader],
     ['baseline JPEG', jpegHeader],
@@ -27,12 +29,12 @@ describe('hasTooManyPixels', () => {
   ])(
     'accepts a %s of 64 million pixels and refuses one pixel row more',
     async (_format, header) => {
-      expect(await hasTooManyPixels(headerFile(header(AT_THE_LIMIT)))).toBe(
-        false
-      );
-      expect(await hasTooManyPixels(headerFile(header(ONE_ROW_OVER)))).toBe(
-        true
-      );
+      const accepted = headerFile(header(AT_THE_LIMIT));
+
+      expect(await check(accepted)).toEqual({ kind: 'upload', file: accepted });
+      expect(await check(headerFile(header(ONE_ROW_OVER)))).toEqual({
+        kind: 'tooManyPixels'
+      });
     }
   );
 
@@ -44,9 +46,9 @@ describe('hasTooManyPixels', () => {
     'reads a %s by its bytes, whatever its type says',
     async (_format, header) => {
       for (const type of SCREENSHOT_TYPES)
-        expect(
-          await hasTooManyPixels(headerFile(header(ONE_ROW_OVER), type))
-        ).toBe(true);
+        expect(await check(headerFile(header(ONE_ROW_OVER), type))).toEqual({
+          kind: 'tooManyPixels'
+        });
     }
   );
 
@@ -57,7 +59,9 @@ describe('hasTooManyPixels', () => {
     ['a JPEG cut short', jpegHeader(ONE_ROW_OVER).slice(0, 24)],
     ['a WebP cut short', lossyWebpHeader(ONE_ROW_OVER).slice(0, 28)]
   ])('does not refuse %s', async (_name, header) => {
-    expect(await hasTooManyPixels(headerFile(header))).toBe(false);
+    const file = headerFile(header);
+
+    expect(await check(file)).toEqual({ kind: 'upload', file });
   });
 
   it('does not refuse a file that can no longer be read', async () => {
@@ -66,6 +70,6 @@ describe('hasTooManyPixels', () => {
       new DOMException('gone', 'NotReadableError')
     );
 
-    expect(await hasTooManyPixels(file)).toBe(false);
+    expect(await check(file)).toEqual({ kind: 'upload', file });
   });
 });

@@ -10,7 +10,7 @@ import type {
 } from '#layers/mockup/app/utils/handOffSource';
 import { requestCapture } from '#layers/capture/app/utils/requestCapture';
 import { tidyWebAddress } from '#layers/capture/shared/domain/webAddress';
-import { hasTooManyPixels } from '#layers/mockup/shared/domain/screenshot';
+import { checkPixels } from '#layers/mockup/shared/domain/screenshot';
 import {
   dropHandedOffSource,
   handOffSource,
@@ -20,8 +20,7 @@ import {
 
 export type Refusal = Exclude<WebAddressReading | ScreenshotReading, Source>;
 
-type Problem =
-  Refusal['kind'] | 'tooManyPixels' | CaptureFailure | EditorRefusal;
+type Problem = Refusal['kind'] | CaptureFailure | EditorRefusal;
 
 type Status =
   | { tone: 'error'; key: `create.${Problem}` }
@@ -36,7 +35,7 @@ export const useCreateCapture = () => {
   const status = ref<Status>();
   let finishedCapture: FinishedCapture | undefined;
 
-  let pixelCheck: Promise<boolean> | undefined;
+  let pixelCheck: Promise<ScreenshotReading> | undefined;
 
   const showProblem = (kind: Problem) => {
     status.value = { tone: 'error', key: `create.${kind}` };
@@ -124,21 +123,21 @@ export const useCreateCapture = () => {
   };
 
   const openUpload = async (upload: Upload) => {
-    const check = hasTooManyPixels(upload.file);
+    const check = checkPixels(upload);
     pixelCheck = check;
-    const isRefused = await check;
+    const checked = await check;
 
     if (pixelCheck !== check) return;
 
     dropPixelCheck();
 
-    if (isRefused) {
-      showProblem('tooManyPixels');
+    if (checked.kind !== 'upload') {
+      showProblem(checked.kind);
       return;
     }
 
     dropCapture();
-    await openEditor(upload);
+    await openEditor(checked);
   };
 
   return { status, isCapturing, refuse, capture, dropCapture, openUpload };

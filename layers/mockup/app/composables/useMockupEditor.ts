@@ -12,7 +12,7 @@ import {
 import { defaultLook } from '#layers/mockup/shared/domain/look';
 import type { ScreenshotReading } from '#layers/mockup/shared/domain/screenshot';
 import {
-  hasTooManyPixels,
+  checkPixels,
   readScreenshot
 } from '#layers/mockup/shared/domain/screenshot';
 import type {
@@ -28,9 +28,7 @@ import { readShot } from '#layers/mockup/app/utils/readShot';
 import { isNavigationFailure } from 'vue-router';
 
 export type ReplaceRefusal =
-  | Exclude<ScreenshotReading, { kind: 'upload' }>['kind']
-  | 'tooManyPixels'
-  | EditorRefusal;
+  Exclude<ScreenshotReading, { kind: 'upload' }>['kind'] | EditorRefusal;
 
 const nameUpload = (file: File): NamedSource => ({
   kind: 'upload',
@@ -111,12 +109,12 @@ export const useMockupEditor = () => {
       return;
     }
 
-    const isRefused = await hasTooManyPixels(file);
+    const checked = await checkPixels(screenshot);
 
     if (isStale()) return;
 
-    if (isRefused) {
-      replaceRefusal.value = 'tooManyPixels';
+    if (checked.kind !== 'upload') {
+      replaceRefusal.value = checked.kind;
       return;
     }
 
