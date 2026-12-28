@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-type Answer = Record<string, unknown> | null;
+type Answer = Record<string, unknown> | Error | null;
 
 interface AgentOptions {
   label: string;
@@ -29,14 +29,18 @@ const workflow = new AsyncFunction(
 
 const launch = async (args: unknown, answers: Record<string, Answer[]>) => {
   const asked: { label: string; prompt: string }[] = [];
+  const unexpected: string[] = [];
   const remaining = structuredClone(answers);
 
   const agent = async (prompt: string, { label, schema }: AgentOptions) => {
     asked.push({ label, prompt });
-    if (!remaining[label]?.length)
-      throw new Error(`The test has no answer for the agent "${label}"`);
+    if (!remaining[label]?.length) {
+      unexpected.push(label);
+      return null;
+    }
 
     const answer = remaining[label].shift()!;
+    if (answer instanceof Error) throw answer;
     if (answer)
       expect(Object.keys(answer).sort()).toEqual([...schema.required].sort());
     return answer;
@@ -53,6 +57,7 @@ const launch = async (args: unknown, answers: Record<string, Answer[]>) => {
     () => {}
   );
 
+  expect(unexpected, 'agents without an answer in the test').toEqual([]);
   return { result, asked, labels: asked.map(({ label }) => label) };
 };
 
@@ -363,6 +368,7 @@ describe('an agent that fails', () => {
 
   it.each([
     ['returns nothing', null],
+    ['throws', new Error('Budget spent')],
     ['cannot load its skill', withoutSkill]
   ])('is asked again once when it %s', async (_, failure) => {
     const { result, labels } = await launch(
@@ -380,6 +386,7 @@ describe('an agent that fails', () => {
 
   it.each([
     ['returns nothing', null],
+    ['throws', new Error('Budget spent')],
     ['cannot load its skill', withoutSkill]
   ])('ends the run when it %s twice', async (_, failure) => {
     const { result, labels } = await launch(74, {
@@ -391,6 +398,20 @@ describe('an agent that fails', () => {
       status: 'stopped',
       spec: 74,
       message: expect.stringContaining('read scope')
+    });
+  });
+
+  it('still leaves the finished tickets in a draft when a builder throws every time', async () => {
+    const { result, labels } = await launchWithScope(
+      { tickets: [ticket(75), ticket(76)] },
+      { 'build #76': Array.from({ length: 6 }, () => new Error('API error')) }
+    );
+
+    expect(labels.slice(-4)).toEqual(PUBLISHING);
+    expect(result).toMatchObject({
+      status: 'draft',
+      finished: [75],
+      reasons: [{ kind: 'ticket-failed' }]
     });
   });
 });
