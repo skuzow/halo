@@ -29,10 +29,7 @@ import {
 } from './testing/createForm';
 import { currentPath, reachPath } from './testing/navigation';
 import { shotReading } from './testing/shot';
-import {
-  headerFile,
-  pngHeader
-} from '#layers/mockup/app/testing/screenshotHeader';
+import { slowFile } from './testing/slowFile';
 import { readShot } from '#layers/mockup/app/utils/readShot';
 
 vi.mock(import('#layers/mockup/app/utils/readShot'), () => ({
@@ -104,24 +101,6 @@ const GIVING_AN_IMAGE = [
   ['pasting', transferFile('paste')],
   ['dropping', transferFile('drop')]
 ] as const;
-
-const slowFile = (size = { width: 1440, height: 900 }) => {
-  const file = headerFile(pngHeader(size));
-  const bytes = file.arrayBuffer();
-  let release = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  vi.spyOn(file, 'arrayBuffer').mockReturnValue(held.then(() => bytes));
-
-  return {
-    file,
-    finishReading: async () => {
-      release();
-      await settle();
-    }
-  };
-};
 
 const TOO_MANY_PIXELS = { width: 20000, height: 20000 };
 

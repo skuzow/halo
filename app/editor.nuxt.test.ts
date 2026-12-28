@@ -21,6 +21,11 @@ import {
 } from './testing/createForm';
 import { COLD_PAGE_LOAD, currentPath, reachPath } from './testing/navigation';
 import { PALETTE, SHOT_SIZE, shotReading } from './testing/shot';
+import { slowFile } from './testing/slowFile';
+import {
+  headerFile,
+  pngHeader
+} from '#layers/mockup/app/testing/screenshotHeader';
 import type { ShotReading } from '#layers/mockup/app/utils/readShot';
 import { readShot } from '#layers/mockup/app/utils/readShot';
 import {
@@ -42,6 +47,8 @@ vi.mock(import('#layers/mockup/app/utils/paintMockup'), () => ({
 }));
 
 const GREY_PALETTE = ['#101010', '#808080', '#a0a0a0', '#f0f0f0'];
+
+const TOO_MANY_PIXELS = { width: 20000, height: 20000 };
 
 const STAGE_SIZE = { width: 600, height: 315 };
 
@@ -1346,6 +1353,11 @@ describe('editor', () => {
         return imageFile({ type: 'image/png', name: 'broken.png' });
       },
       "Couldn't read that image. Try another screenshot."
+    ],
+    [
+      'a screenshot with too many pixels',
+      () => headerFile(pngHeader(TOO_MANY_PIXELS)),
+      'That image has too many pixels. Try a smaller screenshot.'
     ]
   ])(
     'refuses %s with the message Create gives and keeps the Mockup',
@@ -1364,6 +1376,88 @@ describe('editor', () => {
       expect(headerButton('Undo').element.disabled).toBe(false);
     }
   );
+
+  it('refuses a replacement with too many pixels without decoding it', async () => {
+    await openEditor();
+    vi.mocked(readShot).mockClear();
+
+    await replaceImage(headerFile(pngHeader(TOO_MANY_PIXELS)));
+
+    expect(replaceStatus().text()).toBe(
+      'That image has too many pixels. Try a smaller screenshot.'
+    );
+    expect(readShot).not.toHaveBeenCalled();
+  });
+
+  it('explains a replacement with too many pixels in Spanish on /es', async () => {
+    await openEditor('/es');
+
+    await replaceImage(headerFile(pngHeader(TOO_MANY_PIXELS)), 'Captura');
+
+    expect(replaceStatus().text()).toBe(
+      'Esa imagen tiene demasiados píxeles. Prueba con una captura más pequeña.'
+    );
+  });
+
+  it('opens a replacement of 2880 × 20000', async () => {
+    await openEditor();
+    const tall = shotReading();
+    readsAs(tall);
+
+    await replaceImage(headerFile(pngHeader({ width: 2880, height: 20000 })));
+
+    expect(replaceStatus().text()).toBe('');
+    expect(lastPainting()?.shot.image).toBe(tall.kind === 'shot' && tall.image);
+  });
+
+  it.each([
+    ['a valid one', undefined],
+    ['one with too many pixels', TOO_MANY_PIXELS]
+  ])(
+    'drops an older replacement, %s, before decoding it when a newer one is picked',
+    async (_name, size) => {
+      await openEditor();
+      vi.mocked(readShot).mockClear();
+      const older = slowFile(size);
+      const newer = imageFile({ name: 'newer.png' });
+      await replaceImage(older.file);
+      await replaceImage(newer);
+
+      await older.finishReading();
+
+      expect(readShot).toHaveBeenCalledExactlyOnceWith(newer);
+      expect(toolbar().text()).toContain('newer.png');
+      expect(replaceStatus().text()).toBe('');
+    }
+  );
+
+  it('drops an older replacement before decoding it when a newer one is refused', async () => {
+    await openEditor();
+    vi.mocked(readShot).mockClear();
+    const older = slowFile();
+    await replaceImage(older.file);
+    await replaceImage(imageFile({ type: 'image/gif', name: 'loop.gif' }));
+
+    await older.finishReading();
+
+    expect(readShot).not.toHaveBeenCalled();
+    expect(replaceStatus().text()).toBe(
+      "That file isn't a PNG, JPG or WebP. Try another screenshot."
+    );
+  });
+
+  it('drops a replacement before decoding it when the editor closes', async () => {
+    await openEditor();
+    vi.mocked(readShot).mockClear();
+    const { file, finishReading } = slowFile();
+    await replaceImage(file);
+
+    mounted?.unmount();
+    mounted = undefined;
+    await finishReading();
+
+    expect(readShot).not.toHaveBeenCalled();
+  });
 
   it('clears the refusal once a replace works', async () => {
     await openEditor();
