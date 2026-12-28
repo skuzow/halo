@@ -23,6 +23,7 @@ import {
   uploadFile
 } from './testing/createForm';
 import {
+  TOO_MANY_PIXELS,
   headerFile,
   pngHeader
 } from '#layers/mockup/app/testing/screenshotHeader';
@@ -460,7 +461,7 @@ describe('create form', () => {
       vi.stubGlobal('createImageBitmap', decode);
       await mountCreatePage();
 
-      await give(headerFile(pngHeader({ width: 20000, height: 20000 })));
+      await give(headerFile(pngHeader(TOO_MANY_PIXELS)));
 
       await vi.waitFor(() =>
         expect(formStatus().text()).toBe(
@@ -476,10 +477,7 @@ describe('create form', () => {
   it('explains a screenshot with too many pixels in Spanish on /es', async () => {
     await mountCreatePage('/es');
 
-    await uploadFile(
-      headerFile(pngHeader({ width: 20000, height: 20000 })),
-      'Crear un mockup'
-    );
+    await uploadFile(headerFile(pngHeader(TOO_MANY_PIXELS)), 'Crear un mockup');
 
     await vi.waitFor(() =>
       expect(formStatus('Crear un mockup').text()).toBe(

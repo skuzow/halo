@@ -1,4 +1,6 @@
-export type Pixels = { width: number; height: number };
+import type { PixelSize } from '#layers/mockup/shared/domain/pixelSize';
+
+export const TOO_MANY_PIXELS: PixelSize = { width: 20000, height: 20000 };
 
 const ascii = (text: string) => [...text].map((letter) => letter.charCodeAt(0));
 
@@ -8,7 +10,7 @@ const bigEndian = (value: number, bytes: number) =>
     (_, index) => Math.floor(value / 256 ** (bytes - 1 - index)) % 256
   );
 
-export const pngHeader = ({ width, height }: Pixels) => [
+export const pngHeader = ({ width, height }: PixelSize) => [
   0x89,
   ...ascii('PNG\r\n\x1a\n'),
   ...bigEndian(13, 4),
@@ -32,7 +34,7 @@ const jpegSegment = (marker: number, payload: number[]) => [
   ...payload
 ];
 
-const jpegFrame = (marker: number, { width, height }: Pixels) =>
+const jpegFrame = (marker: number, { width, height }: PixelSize) =>
   jpegSegment(marker, [
     8,
     ...bigEndian(height, 2),
@@ -55,17 +57,17 @@ const jpegStart = [
   ...jpegSegment(0xe0, [...ascii('JFIF\0'), 1, 1, 0, 0, 1, 0, 1, 0, 0])
 ];
 
-export const jpegHeader = (size: Pixels) => [
+export const jpegHeader = (size: PixelSize) => [
   ...jpegStart,
   ...jpegFrame(BASELINE_FRAME, size)
 ];
 
-export const progressiveJpegHeader = (size: Pixels) => [
+export const progressiveJpegHeader = (size: PixelSize) => [
   ...jpegStart,
   ...jpegFrame(PROGRESSIVE_FRAME, size)
 ];
 
-export const jpegHeaderAfterThumbnailAndTables = (size: Pixels) => [
+export const jpegHeaderAfterThumbnailAndTables = (size: PixelSize) => [
   ...jpegStart,
   ...jpegSegment(0xe1, [
     ...ascii('Exif\0\0'),
@@ -87,7 +89,7 @@ const webpFile = (chunk: string, payload: number[]) => [
   ...payload
 ];
 
-export const lossyWebpHeader = ({ width, height }: Pixels) =>
+export const lossyWebpHeader = ({ width, height }: PixelSize) =>
   webpFile('VP8 ', [
     ...[0x10, 0x02, 0x00],
     ...[0x9d, 0x01, 0x2a],
@@ -95,14 +97,14 @@ export const lossyWebpHeader = ({ width, height }: Pixels) =>
     ...littleEndian(height, 2)
   ]);
 
-export const losslessWebpHeader = ({ width, height }: Pixels) =>
+export const losslessWebpHeader = ({ width, height }: PixelSize) =>
   webpFile('VP8L', [
     0x2f,
     ...littleEndian(width - 1 + (height - 1) * 2 ** 14 + 2 ** 28, 4),
     0
   ]);
 
-export const extendedWebpHeader = ({ width, height }: Pixels) =>
+export const extendedWebpHeader = ({ width, height }: PixelSize) =>
   webpFile('VP8X', [
     ...[0x10, 0, 0, 0],
     ...littleEndian(width - 1, 3),

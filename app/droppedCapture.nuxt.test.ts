@@ -30,6 +30,7 @@ import {
 import { currentPath, reachPath } from './testing/navigation';
 import { shotReading } from './testing/shot';
 import { slowFile } from './testing/slowFile';
+import { TOO_MANY_PIXELS } from '#layers/mockup/app/testing/screenshotHeader';
 import { readShot } from '#layers/mockup/app/utils/readShot';
 
 vi.mock(import('#layers/mockup/app/utils/readShot'), () => ({
@@ -101,8 +102,6 @@ const GIVING_AN_IMAGE = [
   ['pasting', transferFile('paste')],
   ['dropping', transferFile('drop')]
 ] as const;
-
-const TOO_MANY_PIXELS = { width: 20000, height: 20000 };
 
 const expectEditorWith = async (screenshot: Blob) => {
   await reachPath('/editor');

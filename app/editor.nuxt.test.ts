@@ -23,6 +23,7 @@ import { COLD_PAGE_LOAD, currentPath, reachPath } from './testing/navigation';
 import { PALETTE, SHOT_SIZE, shotReading } from './testing/shot';
 import { slowFile } from './testing/slowFile';
 import {
+  TOO_MANY_PIXELS,
   headerFile,
   pngHeader
 } from '#layers/mockup/app/testing/screenshotHeader';
@@ -47,8 +48,6 @@ vi.mock(import('#layers/mockup/app/utils/paintMockup'), () => ({
 }));
 
 const GREY_PALETTE = ['#101010', '#808080', '#a0a0a0', '#f0f0f0'];
-
-const TOO_MANY_PIXELS = { width: 20000, height: 20000 };
 
 const STAGE_SIZE = { width: 600, height: 315 };
 
