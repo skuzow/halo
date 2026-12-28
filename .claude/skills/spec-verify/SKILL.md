@@ -38,7 +38,7 @@ try {
   await browser.goto('/');
   console.log(await browser.read());
   await browser.click('textbox', 'Website link or image');
-  await browser.paste('https://example.com');
+  await browser.paste('https://skuzow.com');
   await browser.click('button', 'Generate');
   await browser.find('button', 'Export', 60_000);
   await browser.screenshot('<folder>/desktop-dark.png');
@@ -62,9 +62,9 @@ Try every criterion the way it is worded, including its error cases:
 - **On four screens**: 1280px and 390px wide, each in dark and in light. Look at every screenshot with your image reading tool: text, order, states, and anything cut off or overlapping.
 - **With console and network watched.** Read `problems` after every step. An error or an outside request that the app causes fails the criterion you were trying, unless the criterion asks for that error, such as a refused address that answers 400. A warning only counts when it shows a fault that a person would notice.
 
-**The only outside address is `https://example.com`.** The browser blocks every other one, but the server opens the address of a Capture itself, so give it only that one or one that it has to refuse. A person can take 4 Captures a minute: wait a minute when you need more.
+**The only outside address is `https://skuzow.com`.** The browser blocks every other one, but the server opens the address of a Capture itself, so give it only that one or one that it has to refuse. A person can take 4 Captures a minute: wait a minute when you need more.
 
-When a Capture of it fails, run `curl -sS -o /dev/null -w '%{http_code}' https://example.com` before you blame the app. If this machine can't open the page either, criteria that need a finished Capture are `not-verified` with curl's error, and no other address replaces it. The loading and failure states can still be tried.
+When a Capture of it fails, run `curl -sS -o /dev/null -w '%{http_code}' https://skuzow.com` before you blame the app. If this machine can't open the page either, criteria that need a finished Capture are `not-verified` with curl's error, and no other address replaces it. The loading and failure states can still be tried.
 
 A route is also tried with real requests to the local address, such as `curl`, and by reading what the server wrote to `app.log`.
 
