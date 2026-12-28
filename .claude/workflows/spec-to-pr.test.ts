@@ -2354,6 +2354,18 @@ describe('a pull request that could not be published', () => {
     }
   );
 
+  it('pushes nothing when the verification does not name its commit', async () => {
+    const { result } = await launchWithScope(
+      {},
+      { 'verify branch': [verified(['#75.1'], { commit: '' })] }
+    );
+
+    expect(result).toMatchObject({
+      status: 'stopped',
+      reasons: [{ kind: 'commit-changed' }]
+    });
+  });
+
   it('still pushes what is finished when the run stopped on another commit', async () => {
     const { result } = await launchWithScope(
       { tickets: [ticket(75), ticket(76)] },

@@ -775,7 +775,7 @@ const checkAndTry = async (tickets, { target, stage, named }) => {
     target,
     stage
   );
-  if (attempt.commit) seen['the verification'] = attempt.commit;
+  if (attempt.commit !== undefined) seen['the verification'] = attempt.commit;
   return {
     commits,
     seen,
@@ -1322,7 +1322,7 @@ const reasonsAgainstCommit = (head) => {
     ? [
         {
           kind: 'commit-changed',
-          message: `The branch changed during the run, so nothing was pushed. It is on commit ${head}, but ${others.map(([name, commit]) => `${name} saw ${commit}`).join(', ')}`
+          message: `The branch changed during the run, so nothing was pushed. It is on commit ${head}, but ${others.map(([name, commit]) => `${name} saw ${commit || 'an unnamed one'}`).join(', ')}`
         }
       ]
     : [];
