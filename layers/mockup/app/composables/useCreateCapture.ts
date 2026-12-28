@@ -10,6 +10,7 @@ import type {
 } from '#layers/mockup/app/utils/handOffSource';
 import { requestCapture } from '#layers/capture/app/utils/requestCapture';
 import { tidyWebAddress } from '#layers/capture/shared/domain/webAddress';
+import { hasTooManyPixels } from '#layers/mockup/shared/domain/screenshot';
 import {
   dropHandedOffSource,
   handOffSource,
@@ -19,7 +20,8 @@ import {
 
 export type Refusal = Exclude<WebAddressReading | ScreenshotReading, Source>;
 
-type Problem = Refusal['kind'] | CaptureFailure | EditorRefusal;
+type Problem =
+  Refusal['kind'] | 'tooManyPixels' | CaptureFailure | EditorRefusal;
 
 type Status =
   | { tone: 'error'; key: `create.${Problem}` }
@@ -34,14 +36,26 @@ export const useCreateCapture = () => {
   const status = ref<Status>();
   let finishedCapture: FinishedCapture | undefined;
 
-  const refuse = (kind: Problem) => {
+  let pixelCheck: Promise<boolean> | undefined;
+
+  const showProblem = (kind: Problem) => {
     status.value = { tone: 'error', key: `create.${kind}` };
   };
 
+  const dropPixelCheck = () => {
+    pixelCheck = undefined;
+  };
+
+  const refuse = (kind: Refusal['kind']) => {
+    dropPixelCheck();
+    showProblem(kind);
+  };
+
   const editorRefusal = takeEditorRefusal();
-  if (editorRefusal) refuse(editorRefusal);
+  if (editorRefusal) showProblem(editorRefusal);
 
   const dropCapture = () => {
+    dropPixelCheck();
     runningCapture.value?.abort();
     runningCapture.value = undefined;
     status.value = undefined;
@@ -50,16 +64,25 @@ export const useCreateCapture = () => {
 
   const isEditor = (path: string) => path === localePath('/editor');
 
-  const stopRefusingEmptyEditor = router.beforeResolve(
-    (to) => !isEditor(to.path) || hasHandedOffSource()
-  );
+  const waitForPixelCheck = async () => {
+    while (pixelCheck) await pixelCheck;
+  };
+
+  const stopGuardingEditor = router.beforeResolve(async (to) => {
+    if (!isEditor(to.path)) return true;
+
+    await waitForPixelCheck();
+
+    return hasHandedOffSource();
+  });
 
   onBeforeRouteLeave((to) => {
     if (!isEditor(to.path)) dropCapture();
   });
 
   onBeforeUnmount(() => {
-    stopRefusingEmptyEditor();
+    stopGuardingEditor();
+    dropPixelCheck();
     runningCapture.value?.abort();
   });
 
@@ -72,6 +95,7 @@ export const useCreateCapture = () => {
   };
 
   const capture = async (url: string, typed: string) => {
+    dropPixelCheck();
     const running = new AbortController();
     runningCapture.value = running;
     status.value = { tone: 'info', key: 'create.capturing' };
@@ -93,13 +117,26 @@ export const useCreateCapture = () => {
       };
       await openEditor(finishedCapture);
     } else {
-      refuse(answer.kind);
+      showProblem(answer.kind);
     }
 
     if (runningCapture.value === running) runningCapture.value = undefined;
   };
 
   const openUpload = async (upload: Upload) => {
+    const check = hasTooManyPixels(upload.file);
+    pixelCheck = check;
+    const isRefused = await check;
+
+    if (pixelCheck !== check) return;
+
+    dropPixelCheck();
+
+    if (isRefused) {
+      showProblem('tooManyPixels');
+      return;
+    }
+
     dropCapture();
     await openEditor(upload);
   };

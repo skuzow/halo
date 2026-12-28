@@ -19,8 +19,13 @@ import {
   generateButton,
   imageFile,
   submitAddress as submit,
+  transferFile,
   uploadFile
 } from './testing/createForm';
+import {
+  headerFile,
+  pngHeader
+} from '#layers/mockup/app/testing/screenshotHeader';
 import { handOffSource } from '#layers/mockup/app/utils/handOffSource';
 
 vi.mock(
@@ -58,6 +63,7 @@ const help = () =>
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.clearAllMocks();
   resetCaptures();
@@ -443,6 +449,64 @@ describe('create form', () => {
     }
   );
 
+  it.each([
+    ['picked', uploadFile],
+    ['dropped', transferFile('drop')],
+    ['pasted', transferFile('paste')]
+  ])(
+    'refuses a %s screenshot with too many pixels without decoding it',
+    async (_name, give) => {
+      const decode = vi.fn();
+      vi.stubGlobal('createImageBitmap', decode);
+      await mountCreatePage();
+
+      await give(headerFile(pngHeader({ width: 20000, height: 20000 })));
+
+      await vi.waitFor(() =>
+        expect(formStatus().text()).toBe(
+          'That image has too many pixels. Try a smaller screenshot.'
+        )
+      );
+      expect(formStatus().classes()).toContain('text-destructive');
+      expect(handOffSource).not.toHaveBeenCalled();
+      expect(decode).not.toHaveBeenCalled();
+    }
+  );
+
+  it('explains a screenshot with too many pixels in Spanish on /es', async () => {
+    await mountCreatePage('/es');
+
+    await uploadFile(
+      headerFile(pngHeader({ width: 20000, height: 20000 })),
+      'Crear un mockup'
+    );
+
+    await vi.waitFor(() =>
+      expect(formStatus('Crear un mockup').text()).toBe(
+        'Esa imagen tiene demasiados píxeles. Prueba con una captura más pequeña.'
+      )
+    );
+  });
+
+  it.each([
+    [5120, 2880],
+    [1440, 20000],
+    [2880, 20000]
+  ])('takes a screenshot of %i × %i', async (width, height) => {
+    await mountCreatePage();
+    const file = headerFile(pngHeader({ width, height }));
+
+    await uploadFile(file);
+
+    await vi.waitFor(() =>
+      expect(handOffSource).toHaveBeenCalledExactlyOnceWith({
+        kind: 'upload',
+        file
+      })
+    );
+    expect(formStatus().text()).toBe('');
+  });
+
   it('takes a screenshot of exactly 10 MB', async () => {
     await mountCreatePage();
     const file = imageFile({ type: 'image/jpeg', size: 10 * 1024 * 1024 });
@@ -464,7 +528,7 @@ describe('create form', () => {
       'paste',
       fileTransfer([file])
     );
-    await nextTick();
+    await flushPromises();
 
     expect(paste.defaultPrevented).toBe(true);
     expect(handOffSource).toHaveBeenCalledExactlyOnceWith({
@@ -565,7 +629,7 @@ describe('create form', () => {
       'drop',
       fileTransfer([first, imageFile({ type: 'image/gif' })])
     );
-    await nextTick();
+    await flushPromises();
 
     expect(drop.defaultPrevented).toBe(true);
     expect(handOffSource).toHaveBeenCalledExactlyOnceWith({

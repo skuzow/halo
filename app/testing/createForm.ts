@@ -48,3 +48,8 @@ export const dispatchTransfer = (
 
   return event;
 };
+
+export const transferFile = (type: 'paste' | 'drop') => async (file: File) => {
+  dispatchTransfer(document.body, type, fileTransfer([file]));
+  await flushPromises();
+};
