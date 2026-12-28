@@ -1,5 +1,5 @@
-import { flushPromises } from '@vue/test-utils';
 import { vi } from 'vitest';
+import { settle } from './settle';
 import {
   headerFile,
   pngHeader
@@ -18,8 +18,7 @@ export const slowFile = (size = { width: 1440, height: 900 }) => {
     file,
     finishReading: async () => {
       release();
-      await new Promise((resolve) => setImmediate(resolve));
-      await flushPromises();
+      await settle();
     }
   };
 };

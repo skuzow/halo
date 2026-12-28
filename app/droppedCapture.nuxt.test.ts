@@ -1,5 +1,4 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime';
-import { flushPromises } from '@vue/test-utils';
 import {
   afterEach,
   beforeAll,
@@ -28,6 +27,7 @@ import {
   uploadFile
 } from './testing/createForm';
 import { currentPath, reachPath } from './testing/navigation';
+import { settle } from './testing/settle';
 import { shotReading } from './testing/shot';
 import { slowFile } from './testing/slowFile';
 import { TOO_MANY_PIXELS } from '#layers/mockup/app/testing/screenshotHeader';
@@ -59,11 +59,6 @@ const requestSignals = () =>
     .mocked(fetch)
     .mock.calls.filter(([url]) => url === '/api/capture')
     .map(([, request]) => request?.signal?.aborted);
-
-const settle = async () => {
-  await new Promise((resolve) => setImmediate(resolve));
-  await flushPromises();
-};
 
 const startCapture = async (late = pngAnswer, address = 'vuejs.org') => {
   const finish = captureFinishesLater(late);
