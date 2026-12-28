@@ -51,7 +51,7 @@ Leave `.env` files and credentials unread.
 5. **Read the spec's open pull requests**, drafts and ready ones, so that a relaunch continues them. One belongs to the spec when its body has the line `Part of #<spec>` or `Closes #<spec>`, or when its branch is the current one. Return each of them.
 
    ```bash
-   gh pr list --state open --limit 200 --json number,url,headRefName,isCrossRepository,isDraft,body
+   gh pr list --state open --limit 200 --json number,url,headRefName,headRefOid,isCrossRepository,isDraft,body
    gh api --paginate "repos/{owner}/{repo}/issues/<pr>/comments"
    ```
 

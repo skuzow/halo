@@ -168,6 +168,7 @@ const SCOPE = object({
     branch: { type: 'string' },
     fromFork: { type: 'boolean' },
     isDraft: { type: 'boolean' },
+    head: { type: 'string', description: 'headRefOid, in full' },
     closes: {
       type: 'array',
       items: { type: 'integer' },
@@ -1209,6 +1210,7 @@ const commentBody = (reasons) => {
   return [
     COMMENT_MARKER,
     '## Report of /spec-to-pr',
+    `The pull request is on commit ${pushedCommit}. A result on a later commit is about work that was not pushed.`,
     reasons.length && section('Why it is a draft', reasons.map(describeReason)),
     section(
       'Review',
@@ -1253,7 +1255,7 @@ const commentBody = (reasons) => {
 const publishComment = async (reasons) => {
   const label = 'publish comment';
   const comment = await ask(
-    `Publish the text inside <comment> as a comment on ${pullRequest}, word for word. If the signed-in account already has a comment there that contains ${COMMENT_MARKER}, replace the text of that comment instead of adding another. Pass the text through a file outside the repository, so the shell expands nothing in it.
+    `Publish the text inside <comment> as a comment on ${pullRequest}, word for word, except a secret: put [redacted] in its place. If the signed-in account already has a comment there that contains ${COMMENT_MARKER}, replace the text of that comment instead of adding another. Pass the text through a file outside the repository, so the shell expands nothing in it.
 
 <comment>
 ${commentBody(reasons)}
@@ -1284,8 +1286,8 @@ const problemsInSearch = (search) => {
   }));
 };
 
-const publish = async (closing, unfinished, reasons) => {
-  const isIncomplete = !unfinished.length && reasons.length > 0;
+const publish = async (closing, unfinished, isStopped) => {
+  const isIncomplete = !unfinished.length && isStopped;
   const search = await searchSecrets();
   const problems = problemsInSearch(search);
   if (problems.length) return problems;
@@ -1317,7 +1319,7 @@ const publish = async (closing, unfinished, reasons) => {
       }
     ];
 
-  return publishComment(reasons);
+  return [];
 };
 
 const waitCommand = (startedAt) => {
@@ -1508,7 +1510,8 @@ const passGitHub = async () => {
     promptFor: fixPrompt(GITHUB_FAILS),
     lastingFailures: () => judgement.failures,
     confirm: async () => {
-      const obstacles = await publish(closing, unfinished, []);
+      const obstacles = await publish(closing, unfinished, false);
+      if (!obstacles.length) obstacles.push(...(await publishComment([])));
       judgement = obstacles.length
         ? { reasons: obstacles, failures: [] }
         : await judgeGitHub();
@@ -1654,7 +1657,7 @@ let { branch } = scope;
 let pullRequest = draft?.url;
 let branchCommits = [];
 let approvedCommits;
-let pushedCommit;
+let pushedCommit = draft?.head;
 let pushedCommits = [];
 const githubReports = [];
 let isReady = false;
@@ -1750,7 +1753,8 @@ else approvedCommits = branchCommits;
 phase('Pull request');
 
 if (closing.length)
-  reasons.push(...(await publish(closing, unfinished, reasons)));
+  reasons.push(...(await publish(closing, unfinished, reasons.length > 0)));
+if (pullRequest) reasons.push(...(await publishComment(reasons)));
 
 if (!reasons.length) {
   phase('GitHub checks');

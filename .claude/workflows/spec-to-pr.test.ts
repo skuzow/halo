@@ -138,6 +138,7 @@ const verified = (criteria: string[], changes = {}) => ({
 });
 
 const HEAD_COMMIT = '54ecd00f0c1d2e3a4b5c6d7e8f9a0b1c2d3e4f5a';
+const PUSHED_COMMIT = '09035eaf0c1d2e3a4b5c6d7e8f9a0b1c2d3e4f5a';
 const PULL_REQUEST = 'https://github.com/skuzow/halo/pull/90';
 const FINAL_PASS = ['check branch', 'verify branch'];
 const REVIEW = ['review Standards', 'review Spec'];
@@ -2031,6 +2032,7 @@ describe('verification in the report', () => {
             branch: 'feat/sort-tickets',
             fromFork: false,
             isDraft: true,
+            head: PUSHED_COMMIT,
             closes: [75],
             commits: [commitFor(75)],
             assumptions: []
@@ -2373,6 +2375,7 @@ describe('relaunch', () => {
     branch: 'feat/sort-tickets',
     fromFork: false,
     isDraft: true,
+    head: PUSHED_COMMIT,
     closes: [75],
     commits: [commitFor(75)],
     assumptions: [],
@@ -2419,6 +2422,58 @@ describe('relaunch', () => {
         pullRequest: PULL_REQUEST,
         branch: 'feat/sort-tickets',
         finished: [75, 76]
+      });
+    }
+  );
+
+  it('updates the comment when it stops with nothing finished to publish', async () => {
+    const { result, asked, labels } = await relaunch(
+      { pullRequests: [draft({ closes: [] })] },
+      { 'build #75': [built({ neededSeams: ['the storage adapter'] })] }
+    );
+
+    expect(labels).toEqual([
+      'read scope',
+      'continue branch',
+      'build #75',
+      'read leftovers',
+      'publish comment'
+    ]);
+    const [comment] = promptsOf(asked, 'publish comment');
+    expect(comment).toContain('the storage adapter');
+    expect(comment).toContain(PUSHED_COMMIT);
+    expect(result).toMatchObject({ status: 'draft', finished: [] });
+  });
+
+  it.each([
+    {
+      cause: 'the search finds a secret',
+      answers: {
+        'search secrets': [
+          searched({ finds: [{ file: 'app/app.vue', line: 3, commit: 'c0f' }] })
+        ]
+      },
+      reason: 'app/app.vue:3'
+    },
+    {
+      cause: 'the push is refused',
+      answers: { 'push branch': [{ pushed: false, problem: 'HTTP 403' }] },
+      reason: 'HTTP 403'
+    }
+  ])(
+    'updates the comment, with the commit that is really there, when $cause',
+    async ({ answers, reason }) => {
+      const { result, asked, labels } = await relaunch({}, answers);
+
+      expect(labels).not.toContain('publish pull request');
+      const comments = promptsOf(asked, 'publish comment');
+      expect(comments).toHaveLength(1);
+      expect(comments[0]).toContain(reason);
+      expect(comments[0]).toContain(`is on commit ${PUSHED_COMMIT}`);
+      expect(comments[0]).toContain('[redacted]');
+      expect(result).toMatchObject({
+        status: 'draft',
+        pullRequest: PULL_REQUEST
       });
     }
   );
@@ -3157,6 +3212,7 @@ describe('relaunch over a pull request that is already ready', () => {
             branch: 'feat/sort-tickets',
             fromFork: false,
             isDraft: false,
+            head: PUSHED_COMMIT,
             closes: [75],
             commits: [commitFor(75)],
             assumptions: []
