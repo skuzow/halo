@@ -225,6 +225,7 @@ const FIX_OF_FINDINGS = object({
 
 const CHECK_RESULTS = object({
   skillLoaded: { type: 'boolean' },
+  commit: { type: 'string', description: 'The full hash of HEAD' },
   commands: objects({
     name: { type: 'string', enum: CHECKS },
     exitCode: { type: 'integer' },
@@ -661,6 +662,7 @@ const runChecks = async (target, stage, named = []) => {
         (ticket) => `No commit on the branch names ${referenceOf(ticket)}`
       )
     ],
+    commit: results.commit,
     commits: results.branchCommits
   };
 };
@@ -731,6 +733,7 @@ const tryInApp = async (tickets, target, stage) => {
   );
   return verification
     ? {
+        commit: verification.commit,
         failures: failuresInApp(verification, criteria),
         results: resultsWithText(verification, criteria, target)
       }
@@ -743,8 +746,9 @@ const untried = (tickets, evidence) =>
     .map((item) => ({ ...item, outcome: 'not-verified', evidence }));
 
 const checkAndTry = async (tickets, { target, stage, named }) => {
-  const { failures, commits } = await runChecks(target, stage, named);
-  if (failures.length) return { failures, results: [], commits };
+  const { failures, commit, commits } = await runChecks(target, stage, named);
+  const seen = { 'the checks': commit };
+  if (failures.length) return { failures, results: [], commits, seen };
 
   const documentation = tickets.filter((ticket) =>
     changesOnlyDocumentation(ticket, commits)
@@ -754,8 +758,10 @@ const checkAndTry = async (tickets, { target, stage, named }) => {
     target,
     stage
   );
+  if (attempt.commit) seen['the verification'] = attempt.commit;
   return {
     commits,
+    seen,
     failures: attempt.failures,
     results: [
       ...attempt.results,
@@ -819,12 +825,16 @@ const buildTicket = async (ticket) => {
 };
 
 const checkAndTryBranch = async (stage) => {
-  const { failures, results, commits } = await checkAndTry(scope.tickets, {
-    target: 'branch',
-    stage
-  });
+  const { failures, results, commits, seen } = await checkAndTry(
+    scope.tickets,
+    {
+      target: 'branch',
+      stage
+    }
+  );
   verification = results;
   branchCommits = commits;
+  seenCommits = seen;
   return failures;
 };
 
@@ -996,6 +1006,7 @@ const startRound = async (round) => {
       });
       continue;
     }
+    seenCommits[`the ${axis.name} review`] = answer.commit;
     judgeFindings(axis, answer.judgements, round);
     addFindings(axis, answer.findings);
     review.scores[axis.key] = scoreOf(findingsOf(axis).filter(isOpen));
@@ -1286,10 +1297,26 @@ const problemsInSearch = (search) => {
   }));
 };
 
+const reasonsAgainstCommit = (head) => {
+  const others = Object.entries(seenCommits).filter(
+    ([, commit]) => commit !== head
+  );
+  return others.length
+    ? [
+        {
+          kind: 'commit-changed',
+          message: `The branch changed during the run, so nothing was pushed. It is on commit ${head}, but ${others.map(([name, commit]) => `${name} saw ${commit}`).join(', ')}`
+        }
+      ]
+    : [];
+};
+
 const publish = async (closing, unfinished, isStopped) => {
   const isIncomplete = !unfinished.length && isStopped;
   const search = await searchSecrets();
   const problems = problemsInSearch(search);
+  if (!problems.length && !isStopped)
+    problems.push(...reasonsAgainstCommit(search.commit));
   if (problems.length) return problems;
 
   const push = await pushBranch(search.commit);
@@ -1656,6 +1683,7 @@ const finished = numbersOf(
 let { branch } = scope;
 let pullRequest = draft?.url;
 let branchCommits = [];
+let seenCommits = {};
 let approvedCommits;
 let pushedCommit = draft?.head;
 let pushedCommits = [];

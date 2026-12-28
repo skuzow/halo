@@ -114,6 +114,7 @@ const commitFor = (number: number, files = ['app/app.vue']) => ({
 
 const checked = (changes = {}) => ({
   skillLoaded: true,
+  commit: HEAD_COMMIT,
   commands: ['typecheck', 'lint', 'format', 'test'].map((name) =>
     command(name)
   ),
@@ -2299,6 +2300,48 @@ describe('a pull request that could not be published', () => {
     expect(result).not.toHaveProperty('pullRequest');
   });
 
+  const moved = { commit: PUSHED_COMMIT };
+
+  it.each([
+    ['the checks', { 'check branch': [checked(moved)] }],
+    ['the verification', { 'verify branch': [verified(['#75.1'], moved)] }],
+    ['the Standards review', { 'review Standards': [reviewed(moved)] }],
+    ['the Spec review', { 'review Spec': [reviewed(moved)] }]
+  ])(
+    'pushes nothing when %s of an approved branch saw another commit',
+    async (name, answers) => {
+      const { result, labels } = await launchWithScope({}, answers);
+
+      expect([...new Set(labels)]).toEqual(beforePush);
+      expect(result).toMatchObject({
+        status: 'stopped',
+        reasons: [
+          {
+            kind: 'commit-changed',
+            message: expect.stringMatching(
+              new RegExp(`${HEAD_COMMIT}.*${name}.*${PUSHED_COMMIT}`)
+            )
+          }
+        ]
+      });
+    }
+  );
+
+  it('still pushes what is finished when the run stopped on another commit', async () => {
+    const { result } = await launchWithScope(
+      { tickets: [ticket(75), ticket(76)] },
+      {
+        'check #75': [checked(moved)],
+        'build #76': [built({ neededSeams: ['the storage adapter'] })]
+      }
+    );
+
+    expect(result).toMatchObject({
+      status: 'draft',
+      reasons: [{ kind: 'needed-seam' }]
+    });
+  });
+
   it('pushes the commit that was searched', async () => {
     const { asked } = await launchWithScope();
 
@@ -2900,6 +2943,7 @@ describe('fixing the checks on GitHub', () => {
   const pushes = (count: number) => ({
     'check branch': Array.from({ length: count }, (_, index) =>
       checked({
+        commit: commits[index],
         branchCommits: [
           ...Array.from({ length: index }, (__, fix) => ({
             hash: `fix000${fix + 1}`,
@@ -2910,7 +2954,9 @@ describe('fixing the checks on GitHub', () => {
         ]
       })
     ),
-    'verify branch': times(count, verified(['#75.1'])),
+    'verify branch': commits
+      .slice(0, count)
+      .map((commit) => verified(['#75.1'], { commit })),
     'search secrets': commits
       .slice(0, count)
       .map((commit) => searched({ commit })),
@@ -3088,12 +3134,17 @@ describe('fixing the checks on GitHub', () => {
 
   it('passes on the second fix when the first one failed here', async () => {
     const answers = pushes(2);
+    const fixed = { commit: commits[1] };
     const { result } = await launchWithScope(
       {},
       {
         ...answers,
-        'check branch': times(3, checked()),
-        'verify branch': [verified(['#75.1']), broken, verified(['#75.1'])],
+        'check branch': [checked(), checked(), checked(fixed)],
+        'verify branch': [
+          verified(['#75.1']),
+          broken,
+          verified(['#75.1'], fixed)
+        ],
         'wait for checks': [watchedOn(0, { test: failed }), watchedOn(1)],
         'read errors': [errorsOf('Expected 3, received 4')],
         'fix checks': times(2, built())
@@ -3152,6 +3203,36 @@ describe('fixing the checks on GitHub', () => {
       reasons: [{ kind: 'needed-seam' }, { kind: 'uncommitted-changes' }]
     });
   });
+
+  it.each([
+    ['the checks', { 'check branch': [checked(), checked()] }],
+    [
+      'the verification',
+      { 'verify branch': [verified(['#75.1']), verified(['#75.1'])] }
+    ]
+  ])(
+    'pushes no fix when %s of it saw another commit',
+    async (name, answers) => {
+      const { result, labels } = await launchWithScope(
+        {},
+        {
+          ...pushes(2),
+          ...answers,
+          'wait for checks': [watchedOn(0, { test: failed })],
+          'read errors': [errorsOf('Expected 3, received 4')],
+          'fix checks': [built()]
+        }
+      );
+
+      expect(labels.filter((label) => label === 'push branch')).toHaveLength(1);
+      expect(result).toMatchObject({
+        status: 'draft',
+        reasons: [
+          { kind: 'commit-changed', message: expect.stringContaining(name) }
+        ]
+      });
+    }
+  );
 
   it('pushes no fix that adds a secret', async () => {
     const { result, labels } = await launchWithScope(
