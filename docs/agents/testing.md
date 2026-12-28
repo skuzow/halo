@@ -3,7 +3,8 @@
 Tests sit next to their source, in root or inside a layer (`layers/<name>/`). The folder and file name pick the Vitest project in `vitest.config.ts`, and each glob covers root and every layer:
 
 - `*.test.ts` in `shared/` or `app/` runs in `unit`: plain node.
-- `eslint.config.test.ts` in root runs in `unit`: it lints fixture sources against the local ESLint rules (layer boundary, comments, Vue `<style>` blocks).
+- `eslint.config.test.ts` in root runs in `unit`: it lints fixture sources against the local ESLint rules (layer boundary, comments, Vue `<style>` blocks) and checks which files lint leaves out.
+- `*.test.ts` in `.claude/workflows/` runs in `unit`: it runs a whole workflow script with stand-ins for what Claude Code provides (arguments, agents, parallel runs, progress messages). Test the status that comes back and which agents were asked, not a prompt's wording.
 - `*.nuxt.test.ts` in `app/` runs in `nuxt` (`@nuxt/test-utils`, happy-dom). Mock API calls with `registerEndpoint`. The Capture endpoint already has a mock in `app/testing/captureEndpoint.ts`.
 - `*.test.ts` in `server/` runs in `server`: the test is plain node and sends requests to Halo's server in Miniflare.
 
