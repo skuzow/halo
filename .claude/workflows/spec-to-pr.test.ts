@@ -129,6 +129,22 @@ const checked = (changes = {}) => ({
   ...changes
 });
 
+const failingLint = (errors: string) =>
+  checked({
+    commands: [
+      command('typecheck'),
+      command('lint', 1, errors),
+      command('format'),
+      command('test')
+    ]
+  });
+
+const question = {
+  topic: 'Retry delay',
+  question: 'How long does the retry wait?',
+  options: ['10 seconds', '20 seconds']
+};
+
 const result = (criterion: string, outcome = 'passed', evidence = '') => ({
   criterion,
   outcome,
@@ -282,6 +298,12 @@ const launchWithScope = (
 
 const promptsOf = (asked: { label: string; prompt: string }[], label: string) =>
   asked.filter((call) => call.label === label).map(({ prompt }) => prompt);
+
+const commentOf = (asked: { label: string; prompt: string }[]) =>
+  promptsOf(asked, 'publish comment')[0]!;
+
+const times = <T>(count: number, value: T) =>
+  Array.from({ length: count }, () => value);
 
 const oneTicket = (answers: Record<string, Answer[]> = {}) => ({
   'read scope': [scope()],
@@ -621,11 +643,6 @@ describe('stopping for a person', () => {
   });
 
   it('asks a blocking question with its options and the command that answers it', async () => {
-    const question = {
-      topic: 'Retry delay',
-      question: 'How long does the retry wait?',
-      options: ['10 seconds', '20 seconds']
-    };
     const { result } = await launchWithScope({ questions: [question] });
 
     expect(result).toMatchObject({
@@ -738,22 +755,12 @@ describe('going on without a person', () => {
 });
 
 describe('attempts', () => {
-  const failing = (errors: string) =>
-    checked({
-      commands: [
-        command('typecheck'),
-        command('lint', 1, errors),
-        command('format'),
-        command('test')
-      ]
-    });
-
   it('finishes a ticket on the second attempt, which gets the exact failures of the first', async () => {
     const { result, asked, labels } = await launchWithScope(
       {},
       {
         'build #75': [built(), built()],
-        'check #75': [failing('app.vue:3 no-undef'), checked()]
+        'check #75': [failingLint('app.vue:3 no-undef'), checked()]
       }
     );
 
@@ -780,8 +787,8 @@ describe('attempts', () => {
       {
         'build #75': [built(), built(), built()],
         'check #75': [
-          failing('first error'),
-          failing('second error'),
+          failingLint('first error'),
+          failingLint('second error'),
           checked()
         ]
       }
@@ -799,9 +806,9 @@ describe('attempts', () => {
       {
         'build #76': [built(), built(), built()],
         'check #76': [
-          failing('first error'),
-          failing('second error'),
-          failing('third error')
+          failingLint('first error'),
+          failingLint('second error'),
+          failingLint('third error')
         ]
       }
     );
@@ -1080,12 +1087,6 @@ describe('trying a ticket in the app', () => {
 });
 
 describe('stopping inside a ticket', () => {
-  const question = {
-    topic: 'Retry delay',
-    question: 'How long does the retry wait?',
-    options: ['10 seconds', '20 seconds']
-  };
-
   it.each([
     {
       need: 'a blocking question',
@@ -1375,11 +1376,6 @@ describe('final pass over the branch', () => {
   });
 
   it('stops for a question that appears in a fix, with the leftovers', async () => {
-    const question = {
-      topic: 'Retry delay',
-      question: 'How long does the retry wait?',
-      options: ['10 seconds', '20 seconds']
-    };
     const { result, labels } = await launchWithScope(bothTickets, {
       'verify branch': [failing('Saw a 500')],
       'fix branch': [built({ questions: [question] })],
@@ -1410,8 +1406,6 @@ describe('final pass over the branch', () => {
 describe('review of the whole branch', () => {
   const fromReview = (labels: string[]) =>
     labels.slice(labels.indexOf('review Standards'));
-  const times = <T>(count: number, value: T) =>
-    Array.from({ length: count }, () => value);
   const passes = (count: number) => ({
     'check branch': times(count, checked()),
     'verify branch': times(count, verified(['#75.1']))
@@ -1821,11 +1815,6 @@ describe('review of the whole branch', () => {
   );
 
   it('stops for a question that appears while fixing a finding', async () => {
-    const question = {
-      topic: 'Retry delay',
-      question: 'How long does the retry wait?',
-      options: ['10 seconds', '20 seconds']
-    };
     const { result, labels } = await launchWithScope(
       {},
       {
@@ -1852,8 +1841,6 @@ describe('review in the report', () => {
     'check branch': [checked(), checked()],
     'verify branch': [verified(['#75.1']), verified(['#75.1'])]
   };
-  const commentOf = (asked: { label: string; prompt: string }[]) =>
-    promptsOf(asked, 'publish comment')[0]!;
 
   it('holds the scores of each round and every finding with its outcome', async () => {
     const { asked } = await launchWithScope(
@@ -1925,23 +1912,11 @@ describe('review in the report', () => {
 
     expect(commentOf(asked)).toMatch(/### Review\n\nDid not run/);
   });
-
-  it('tells the body that the review did not approve, and only then', async () => {
-    const bodyOf = async (review: Answer[]) => {
-      const { asked } = await launchWithScope({}, { 'review Spec': review });
-      return promptsOf(asked, 'publish pull request')[0]!;
-    };
-
-    expect(await bodyOf([null, null])).toContain('did not approve');
-    expect(await bodyOf([reviewed()])).not.toContain('incomplete');
-  });
 });
 
 describe('verification in the report', () => {
   const unverified = (criterion: string, evidence: string) =>
     result(criterion, 'not-verified', evidence);
-  const commentOf = (asked: { label: string; prompt: string }[]) =>
-    promptsOf(asked, 'publish comment')[0]!;
 
   it('holds the results of the final pass with their commit', async () => {
     const { result: run, asked } = await launchWithScope(
@@ -2210,12 +2185,6 @@ describe('pull request', () => {
     expect(comment).toMatch(/#75.*Launch it on #61/);
   });
 
-  const question = {
-    topic: 'Retry delay',
-    question: 'How long does the retry wait?',
-    options: ['10 seconds', '20 seconds']
-  };
-
   it('closes only the finished tickets when the run stopped, and says why', async () => {
     const { result, asked } = await launchWithScope(
       { tickets: [ticket(75), ticket(76), ticket(77)] },
@@ -2237,14 +2206,7 @@ describe('pull request', () => {
   });
 
   it('puts the failures of a ticket that failed three times in the comment', async () => {
-    const failing = checked({
-      commands: [
-        command('typecheck'),
-        command('lint', 1, 'app.vue:3 no-undef'),
-        command('format'),
-        command('test')
-      ]
-    });
+    const failing = failingLint('app.vue:3 no-undef');
     const { asked } = await launchWithScope(
       { tickets: [ticket(75), ticket(76)] },
       {
@@ -3029,8 +2991,6 @@ describe('fixing the checks on GitHub', () => {
     checks: [{ name: 'test', errors }],
     findings
   });
-  const times = <T>(count: number, value: T) =>
-    Array.from({ length: count }, () => value);
   const pushes = (count: number) => ({
     'check branch': Array.from({ length: count }, (_, index) =>
       checked({

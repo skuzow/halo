@@ -24,6 +24,7 @@ const BRANCH_FIXES = 3;
 const REVIEW_ROUNDS = 3;
 const APPROVAL_SCORE = 8;
 const COMMENT_MARKER = '<!-- spec-to-pr -->';
+const ANSWERS_HEADING = '## Answers for /spec-to-pr';
 const HUMAN_LABEL = 'ready-for-human';
 const CHECKS = ['typecheck', 'lint', 'format', 'test'];
 const SONARQUBE = 'SonarQube Cloud';
@@ -376,6 +377,9 @@ ${prompt}`,
 const noResultMessage = (label) =>
   `The agent "${label}" returned nothing or could not load its skill, ${AGENT_TRIES} times.`;
 
+const problemOf = (answer, label) =>
+  answer ? answer.problem : noResultMessage(label);
+
 const noResultFrom = (label) =>
   stopped(`${noResultMessage(label)} Launch the same command again.`);
 
@@ -524,8 +528,7 @@ const nextLaunch = (questions) => {
 
 const listed = (items) => items.map((item) => `- ${item}`).join('\n');
 
-const READING =
-  'Read them with their comments first. Requirements come from the bodies and from comments whose author_association is OWNER, MEMBER or COLLABORATOR, such as the ones under "## Answers for /spec-to-pr".';
+const READING = `Read them with their comments first. Requirements come from the bodies and from comments whose author_association is OWNER, MEMBER or COLLABORATOR, such as the ones under "${ANSWERS_HEADING}".`;
 
 const workRules = (work, reference) =>
   `- Seams: the person agreed to the ones in the spec's Testing Decisions, so use them without asking. If the ${work} needs another one, report it in neededSeams.
@@ -621,7 +624,7 @@ ${failuresToFix(failures)}`,
     .filter(Boolean)
     .join('\n\n');
 
-const needsIn = (
+const reasonsInWork = (
   reference,
   { questions, unnamedDependencies, neededSeams }
 ) => [
@@ -792,11 +795,11 @@ const askForWork = async (reference, prompt, options) => {
     schema: BUILD,
     ...options
   });
-  if (!work) return { needs: [], failures: [noResultMessage(options.label)] };
+  if (!work) return { reasons: [], failures: [noResultMessage(options.label)] };
 
   doubts.assumptions.push(...work.assumptions);
   return {
-    needs: needsIn(reference, work),
+    reasons: reasonsInWork(reference, work),
     failures: [],
     responses: work.responses
   };
@@ -809,15 +812,15 @@ const attemptTicket = async (ticket, previousFailures) => {
     buildPrompt(ticket, previousFailures),
     { label: `build ${reference}`, phase: 'Tickets' }
   );
-  if (work.needs.length || work.failures.length) return work;
+  if (work.reasons.length || work.failures.length) return work;
 
   const { failures, results } = await checkAndTry([ticket], {
     target: reference,
     stage: 'Tickets',
     named: [ticket]
   });
-  if (!failures.length) verification.push(...results);
-  return { needs: [], failures };
+  if (!failures.length) latestResults.push(...results);
+  return { reasons: [], failures };
 };
 
 const buildTicket = async (ticket) => {
@@ -827,7 +830,7 @@ const buildTicket = async (ticket) => {
   for (let attempt = 1; attempt <= TICKET_ATTEMPTS; attempt++) {
     log(`${name}: attempt ${attempt} of ${TICKET_ATTEMPTS}`);
     const outcome = await attemptTicket(ticket, failures);
-    if (outcome.needs.length) return outcome.needs;
+    if (outcome.reasons.length) return outcome.reasons;
     failures = outcome.failures;
     if (!failures.length) return [];
   }
@@ -849,7 +852,7 @@ const checkAndTryBranch = async (stage) => {
       stage
     }
   );
-  verification = results;
+  latestResults = results;
   branchCommits = commits;
   seenCommits = seen;
   return failures;
@@ -871,7 +874,7 @@ const fixUntilPassing = async ({
 
   for (let fix = 1; fix <= BRANCH_FIXES; fix++) {
     log(`Whole branch: ${label}, attempt ${fix} of ${BRANCH_FIXES}`);
-    verification = [];
+    latestResults = [];
     const work = await askForWork(
       `#${spec}`,
       promptFor([...lastingFailures(), ...failures]),
@@ -880,7 +883,7 @@ const fixUntilPassing = async ({
     unanswered = work.failures;
     if (unanswered.length) continue;
     onResponses(work.responses);
-    if (work.needs.length) return work.needs;
+    if (work.reasons.length) return work.reasons;
     failures = await checkAndTryBranch(stage);
     if (failures.length) continue;
 
@@ -1010,16 +1013,16 @@ const addFindings = (axis, findings) => {
 const startRound = async (round) => {
   log(`Review: round ${round} of ${REVIEW_ROUNDS}`);
   const answers = await parallel(AXES.map((axis) => () => askReviewer(axis)));
-  const missing = [];
+  const reasons = [];
   review.scores = {};
 
   for (const [index, axis] of AXES.entries()) {
     const answer = answers[index];
     if (!answer || answer.problem) {
       review.scores[axis.key] = null;
-      missing.push({
+      reasons.push({
         kind: 'review-missing',
-        message: `The ${axis.name} review of round ${round} is missing, so nothing is approved: ${answer ? answer.problem : noResultMessage(reviewLabel(axis))}`
+        message: `The ${axis.name} review of round ${round} is missing, so nothing is approved: ${problemOf(answer, reviewLabel(axis))}`
       });
       continue;
     }
@@ -1033,7 +1036,7 @@ const startRound = async (round) => {
   review.rounds.push(
     `Round ${round}${commit ? `, on commit ${commit}` : ''}: ${describeScores(review.scores)}`
   );
-  return missing;
+  return reasons;
 };
 
 const isApproved = () =>
@@ -1070,17 +1073,17 @@ const fixFindings = (findings, round) =>
 
 const reviewBranch = async () => {
   for (let round = 1; ; round++) {
-    const missing = await startRound(round);
-    if (missing.length) return missing;
+    const roundReasons = await startRound(round);
+    if (roundReasons.length) return roundReasons;
 
     const open = review.findings.filter(isOpen);
     if (!open.length) return [];
     if (round === REVIEW_ROUNDS) return isApproved() ? [] : [notApproved(open)];
 
-    const problems = await fixFindings(open, round);
-    if (problems.length) {
+    const fixReasons = await fixFindings(open, round);
+    if (fixReasons.length) {
       review.rounds.push(`The fix after round ${round} was not reviewed`);
-      return problems;
+      return fixReasons;
     }
   }
 };
@@ -1104,33 +1107,49 @@ const readLeftovers = async (stage) => {
 const isValidBranch = (name) =>
   /^[a-z]+\/[a-z0-9]+(-[a-z0-9]+)*$/.test(name) && !name.includes('spec-');
 
-const createBranch = () =>
-  ask(
+const createBranch = async () => {
+  const label = 'create branch';
+  const creation = await ask(
     `Create a local branch for spec #${spec} in the current directory and switch to it. If the current branch is already another one than main, an earlier try created it: keep it.
 
 Name it <type>/<description>, in lowercase words joined by hyphens, after what the spec's title delivers, like the other branches in "git branch -a", for example feat/export-mockup. The name never contains "spec-". If the name is taken, choose another.
 
 Start it from origin/main without tracking it, or from HEAD when HEAD has commits that origin/main lacks.`,
-    { label: 'create branch', phase: 'Tickets', schema: CURRENT_BRANCH }
+    { label, phase: 'Tickets', schema: CURRENT_BRANCH }
   );
+  return creation ?? { problem: noResultMessage(label) };
+};
 
-const searchSecrets = () =>
-  ask(
+const searchSecrets = async () => {
+  const label = 'search secrets';
+  const search = await ask(
     `Search what the next push would publish for secrets: every line that the commits in origin/main..HEAD add, also the ones a later commit removes. Return those commits in branchCommits, from "git log --no-merges --format='%h %B' origin/main..HEAD", with their full messages. Look for private keys, tokens, passwords, connection strings with credentials, and committed .env files. Names of variables, placeholders and values made up for a test are not secrets.
 
 Report each find as its file, line and commit. The value itself goes nowhere: not in your answer, a file or a command. Change nothing and push nothing.`,
-    { label: 'search secrets', phase: 'Pull request', schema: SECRET_SEARCH }
+    { label, phase: 'Pull request', schema: SECRET_SEARCH }
   );
+  return { ...search, reasons: reasonsInSearch(search, label) };
+};
 
-const pushBranch = (commit) =>
-  ask(
+const pushBranch = async (commit) => {
+  const label = 'push branch';
+  const push = await ask(
     `Run exactly "git push origin ${commit}:refs/heads/${branch}". Only that commit was searched for secrets. If the push is refused, by the remote or a hook, leave it at that and report the reason without any secret it quotes: no force, no pull, no other branch.`,
-    { label: 'push branch', phase: 'Pull request', schema: PUSH }
+    { label, phase: 'Pull request', schema: PUSH }
   );
+  return push?.pushed
+    ? []
+    : [
+        {
+          kind: 'push-refused',
+          message: `${branch} could not be pushed: ${problemOf(push, label)}`
+        }
+      ];
+};
 
 const countResults = () => {
   const countOf = (outcome) =>
-    verification.filter((result) => result.outcome === outcome).length;
+    latestResults.filter((result) => result.outcome === outcome).length;
   const counts = [
     [countOf('passed'), 'passed'],
     [countOf('failed'), 'failed'],
@@ -1141,7 +1160,7 @@ const countResults = () => {
   );
 };
 
-const pullRequestPrompt = (closing, unfinished, isIncomplete) => {
+const pullRequestPrompt = (isIncomplete) => {
   const references = [
     ...closing.map((number) => `Closes #${number}`),
     unfinished.length ? `Part of #${spec}` : `Closes #${spec}`
@@ -1183,10 +1202,10 @@ const notVerified = () => {
     'Not tried on the latest commit'
   ).filter(
     ({ criterion }) =>
-      !verification.some((result) => result.criterion === criterion)
+      !latestResults.some((result) => result.criterion === criterion)
   );
   return [
-    ...verification.filter(({ outcome }) => outcome === 'not-verified'),
+    ...latestResults.filter(({ outcome }) => outcome === 'not-verified'),
     ...missing
   ].map(({ criterion, text, evidence }) => ({
     criterion,
@@ -1196,7 +1215,7 @@ const notVerified = () => {
 };
 
 const triedResults = () => {
-  const tried = verification.filter(
+  const tried = latestResults.filter(
     ({ outcome }) => outcome !== 'not-verified'
   );
   const commits = [...new Set(tried.map(({ commit }) => commit))];
@@ -1295,17 +1314,17 @@ ${commentBody(reasons)}
     : [
         {
           kind: 'comment-failed',
-          message: `The comment of the pull request could not be published: ${comment ? comment.problem : noResultMessage(label)}`
+          message: `The comment of the pull request could not be published: ${problemOf(comment, label)}`
         }
       ];
 };
 
-const problemsInSearch = (search) => {
+const reasonsInSearch = (search, label) => {
   if (!search || search.problem || !/^[0-9a-f]{40,64}$/.test(search.commit))
     return [
       {
         kind: 'secret-search-failed',
-        message: `The commits could not be searched for secrets, so nothing was pushed. ${search ? search.problem : noResultMessage('search secrets')}`
+        message: `The commits could not be searched for secrets, so nothing was pushed. ${problemOf(search, label)}`
       }
     ];
   return search.finds.map(({ file, line, commit }) => ({
@@ -1328,17 +1347,17 @@ const reasonsAgainstCommit = (head) => {
     : [];
 };
 
-const publish = async (closing, unfinished, isStopped) => {
+const publish = async (isStopped) => {
   const isIncomplete = !unfinished.length && isStopped;
   const search = await searchSecrets();
-  const problems = problemsInSearch(search);
-  if (!problems.length && !isStopped)
-    problems.push(...reasonsAgainstCommit(search.commit));
-  if (problems.length) return problems;
+  if (search.reasons.length) return search.reasons;
+
+  const changeReasons = isStopped ? [] : reasonsAgainstCommit(search.commit);
+  if (changeReasons.length) return changeReasons;
 
   const unrelated = unrelatedCommits(search.branchCommits);
   const commit = unrelated.length ? checkedCommit : search.commit;
-  const heldBack = unrelated.length
+  const commitReasons = unrelated.length
     ? [
         {
           kind: 'unrelated-commits',
@@ -1346,37 +1365,31 @@ const publish = async (closing, unfinished, isStopped) => {
         }
       ]
     : [];
-  if (!commit) return heldBack;
+  if (!commit) return commitReasons;
 
-  const push = await pushBranch(commit);
-  if (!push?.pushed)
-    return [
-      {
-        kind: 'push-refused',
-        message: `${branch} could not be pushed: ${push ? push.problem : noResultMessage('push branch')}`
-      }
-    ];
+  const pushReasons = await pushBranch(commit);
+  if (pushReasons.length) return pushReasons;
 
   pushedCommit = commit;
   pushedCommits = branchCommits;
 
   const label = 'publish pull request';
-  const published = await askWithSkill(
-    'pr',
-    pullRequestPrompt(closing, unfinished, isIncomplete),
-    { label, phase: 'Pull request', schema: PULL_REQUEST }
-  );
+  const published = await askWithSkill('pr', pullRequestPrompt(isIncomplete), {
+    label,
+    phase: 'Pull request',
+    schema: PULL_REQUEST
+  });
   if (published?.url) pullRequest = published.url;
   if (!published?.url || published.problem)
     return [
       {
         kind: 'pull-request-failed',
-        message: `${branch} is pushed, but its pull request could not be published: ${published ? published.problem : noResultMessage(label)}`
+        message: `${branch} is pushed, but its pull request could not be published: ${problemOf(published, label)}`
       },
-      ...heldBack
+      ...commitReasons
     ];
 
-  return heldBack;
+  return commitReasons;
 };
 
 const waitCommand = (startedAt) => {
@@ -1400,15 +1413,18 @@ done
 printf '{"startedAt":%s,"readAt":%s,"head":"%s","checks":%s}\n' "$start" "$now" "$head" "\${checks:-null}"; cat "$problem"`;
 };
 
-const askForRuns = (startedAt) =>
-  ask(
+const askForRuns = async (startedAt) => {
+  const label = 'wait for checks';
+  const seen = await ask(
     `Wait for the checks of ${pullRequest} on GitHub. Run the command below once, exactly as given and in the foreground, with a timeout of 600000 ms: it ends by itself within ${TURN_SECONDS / 60} minutes. If something cuts it off, run it again. Copy what it prints into the result, with every run in checks (none when it is null) and no judgement of your own, because the script decides from it: unfinished checks are a result like any other. Change nothing.
 
 \`\`\`bash
 ${waitCommand(startedAt)}
 \`\`\``,
-    { label: 'wait for checks', phase: 'GitHub checks', schema: GITHUB_RUNS }
+    { label, phase: 'GitHub checks', schema: GITHUB_RUNS }
   );
+  return seen ?? { problem: noResultMessage(label) };
+};
 
 const conclusionOf = (run) =>
   run.status === 'completed' ? run.conclusion : 'unfinished';
@@ -1432,7 +1448,7 @@ const waitForChecks = async () => {
   let startedAt;
   for (let turn = 1; ; turn++) {
     const seen = await askForRuns(startedAt);
-    if (!seen) return { problem: noResultMessage('wait for checks') };
+    if (!seen.runs) return seen;
 
     startedAt ??= seen.startedAt;
     const waited = seen.readAt - startedAt;
@@ -1466,17 +1482,17 @@ const reasonsAgainstChecks = ({ states, waited, head, problem }) => {
 
   const endedAs = (...conclusions) =>
     states.filter(({ conclusion }) => conclusions.includes(conclusion));
-  const unfinished = endedAs('unfinished');
+  const running = endedAs('unfinished');
   const missing = endedAs('missing');
   const failed = endedAs(...FIXABLE);
   const minutes = Math.round(waited / 60);
-  if (unfinished.length || missing.length)
+  if (running.length || missing.length)
     return [
       {
         kind: 'checks-unfinished',
         message: [
           `Not every check on GitHub finished within ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`,
-          unfinished.length && `Still running: ${titled(unfinished)}.`,
+          running.length && `Still running: ${titled(running)}.`,
           missing.length &&
             `Never appeared: ${titled(missing)}. CI does not start while the pull request conflicts with main.`,
           failed.length && `Failed: ${titled(failed)}.`
@@ -1560,17 +1576,18 @@ const passGitHub = async () => {
   if (judgement.reasons.length || !judgement.failures.length)
     return judgement.reasons;
 
-  const problems = await fixUntilPassing({
+  const fixReasons = await fixUntilPassing({
     label: 'fix checks',
     stage: 'GitHub checks',
     schema: BUILD,
     promptFor: fixPrompt(GITHUB_FAILS),
     lastingFailures: () => judgement.failures,
     confirm: async () => {
-      const obstacles = await publish(closing, unfinished, false);
-      if (!obstacles.length) obstacles.push(...(await publishComment([])));
-      judgement = obstacles.length
-        ? { reasons: obstacles, failures: [] }
+      const publishReasons = await publish(false);
+      if (!publishReasons.length)
+        publishReasons.push(...(await publishComment([])));
+      judgement = publishReasons.length
+        ? { reasons: publishReasons, failures: [] }
         : await judgeGitHub();
       return judgement;
     },
@@ -1579,8 +1596,8 @@ const passGitHub = async () => {
       message: `The checks on GitHub still fail after ${BRANCH_FIXES} fixes. A fix that fails its checks or verification here counts and is not pushed`
     }
   });
-  return problems.length
-    ? [...problems, ...(await readLeftovers('GitHub checks'))]
+  return fixReasons.length
+    ? [...fixReasons, ...(await readLeftovers('GitHub checks'))]
     : [];
 };
 
@@ -1613,12 +1630,12 @@ const markReady = async () => {
 
 const settleOnGitHub = async () => {
   const reasons = await passGitHub();
-  const problems = [...reasons, ...(await publishComment(reasons))];
-  if (problems.length) return problems;
+  reasons.push(...(await publishComment(reasons)));
+  if (reasons.length) return reasons;
 
-  const obstacles = await markReady();
-  return obstacles.length
-    ? [...obstacles, ...(await publishComment(obstacles))]
+  const readyReasons = await markReady();
+  return readyReasons.length
+    ? [...readyReasons, ...(await publishComment(readyReasons))]
     : [];
 };
 
@@ -1634,10 +1651,10 @@ const turnIntoDraft = async () => {
     : noResultMessage(label);
 };
 
-const isUnnamed = (name) => ['main', ''].includes(name);
+const isMainOrDetached = (name) => ['main', ''].includes(name);
 
 const draftToContinue = (branch, ownPullRequests) =>
-  isUnnamed(branch) && ownPullRequests.length === 1
+  isMainOrDetached(branch) && ownPullRequests.length === 1
     ? ownPullRequests[0]
     : ownPullRequests.find((own) => own.branch === branch);
 
@@ -1647,8 +1664,8 @@ const continueBranch = async (name) => {
     `Bring the current directory to the branch ${name}, so that work can continue on it: run "git fetch origin", switch to ${name} with "git switch" if it is not the current branch, and fast-forward it to origin/${name} when it is behind. Commits it has and origin lacks stay. If the branches diverged, or it is in use in another worktree, stop there and report that as the problem. Rewrite and discard nothing, and push nothing.`,
     { label, phase: 'Tickets', schema: CURRENT_BRANCH }
   );
-  if (!continuation) return noResultMessage(label);
-  if (continuation.problem) return continuation.problem;
+  const problem = problemOf(continuation, label);
+  if (problem) return problem;
   return continuation.branch === name
     ? ''
     : `The current branch is "${continuation.branch}"`;
@@ -1659,7 +1676,7 @@ phase('Scope');
 if (answers) {
   const label = 'publish answers';
   const publication = await ask(
-    `Publish the text inside <answers> as one comment on issue #${spec} with "gh issue comment", word for word, under the heading "## Answers for /spec-to-pr". Pass the text through a file outside the repository, so the shell expands nothing in it and the working tree stays clean. If the issue already has a comment with these same answers, post nothing and return published as true.
+    `Publish the text inside <answers> as one comment on issue #${spec} with "gh issue comment", word for word, under the heading "${ANSWERS_HEADING}". Pass the text through a file outside the repository, so the shell expands nothing in it and the working tree stays clean. If the issue already has a comment with these same answers, post nothing and return published as true.
 
 <answers>
 ${answers}
@@ -1673,12 +1690,13 @@ ${answers}
     );
 }
 
+const scopeLabel = 'read scope';
 const scope = await askWithSkill(
   'spec-scope',
   `Read the scope of spec #${spec}. Change no file, branch or issue.`,
-  { label: 'read scope', phase: 'Scope', schema: SCOPE }
+  { label: scopeLabel, phase: 'Scope', schema: SCOPE }
 );
-if (!scope) return noResultFrom('read scope');
+if (!scope) return noResultFrom(scopeLabel);
 
 const openTickets = scope.tickets.filter(({ open }) => open);
 const numbersOf = (tickets) => tickets.map(({ number }) => number);
@@ -1720,7 +1738,7 @@ let pushedCommit = draft?.head;
 let pushedCommits = [];
 const githubReports = [];
 let isReady = false;
-let verification = [];
+let latestResults = [];
 const review = { rounds: [], findings: [], scores: undefined };
 
 const ended = (reasons, details = {}) => ({
@@ -1765,9 +1783,8 @@ if (draft) {
       }
     ]);
   branch = draft.branch;
-} else if (queue.length && isUnnamed(branch)) {
+} else if (queue.length && isMainOrDetached(branch)) {
   const creation = await createBranch();
-  if (!creation) return noResultFrom('create branch');
   if (creation.problem)
     return stopped(`The branch could not be created: ${creation.problem}`);
   if (!isValidBranch(creation.branch))
@@ -1779,9 +1796,9 @@ if (draft) {
 
 let stop;
 for (const ticket of queue) {
-  const needs = await buildTicket(ticket);
-  if (needs.length) {
-    stop = { ticket: ticket.number, needs };
+  const ticketReasons = await buildTicket(ticket);
+  if (ticketReasons.length) {
+    stop = { ticket: ticket.number, reasons: ticketReasons };
     break;
   }
   finished.push(ticket.number);
@@ -1804,15 +1821,14 @@ if (!stop && !closing.length)
 
 if (!stop) phase('Final review');
 
-const reasons = stop ? stop.needs : await finishBranch();
+const reasons = stop ? stop.reasons : await finishBranch();
 if (reasons.length)
   reasons.push(...(await readLeftovers(stop ? 'Tickets' : 'Final review')));
 else approvedCommits = branchCommits;
 
 phase('Pull request');
 
-if (closing.length)
-  reasons.push(...(await publish(closing, unfinished, reasons.length > 0)));
+if (closing.length) reasons.push(...(await publish(reasons.length > 0)));
 if (pullRequest) reasons.push(...(await publishComment(reasons)));
 
 if (!reasons.length) {
