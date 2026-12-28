@@ -437,6 +437,16 @@ const namesAny = ({ message }, numbers) =>
 const hasCommit = ({ number }, commits) =>
   commits.some((commit) => namesAny(commit, [number]));
 
+const ticketsWithoutCriteria = () =>
+  openTickets
+    .filter(
+      ({ criteria, manualChecks }) => !criteria.length && !manualChecks.length
+    )
+    .map((ticket) => ({
+      kind: 'unread',
+      message: `${referenceOf(ticket)} came back without acceptance criteria, so nothing could be verified. Add them if it has none`
+    }));
+
 const uncommittedReasons = (paths) =>
   paths.length
     ? [
@@ -469,6 +479,7 @@ const reasonsToStop = (scope, remaining, ownPullRequests, draft) => {
       kind: 'no-testing-decisions',
       message: `#${spec} has no Testing Decisions that agree on its seams`
     },
+    ...ticketsWithoutCriteria(),
     ...ticketsForPerson(remaining),
     ...blockersOutside(remaining, tickets),
     cycle.length && {

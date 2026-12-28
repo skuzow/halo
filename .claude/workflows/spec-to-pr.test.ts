@@ -591,6 +591,11 @@ describe('stopping for a person', () => {
       }
     },
     {
+      reason: 'an open ticket with neither criteria nor checks by hand',
+      changes: { tickets: [ticket(75, { criteria: [] })] },
+      expected: { kind: 'unread', message: expect.stringContaining('#75') }
+    },
+    {
       reason: 'a lookup that failed',
       changes: { unread: ['blockers of #75: HTTP 502'] },
       expected: {
