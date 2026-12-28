@@ -20,6 +20,10 @@ _Avoid_: example, demo
 Halo's server opening a pasted web address and taking a screenshot of the top of the page, as a visitor with a desktop screen would first see it, which becomes the **Shot**. It shows whatever the site serves, cookie banners included, and Halo keeps neither the address nor the screenshot.
 _Avoid_: scrape, fetch
 
+**Colour scheme**:
+Light or dark: what a **Capture** tells the site its visitor prefers. A site that follows the visitor's system setting answers in it; any other site looks the same either way.
+_Avoid_: theme (Halo's own light or dark look), mode, appearance
+
 **Shot**:
 The screenshot shown inside the **Frame**, whether it was captured or uploaded. On the not-found page, Halo draws its own "404" page as the **Shot** of a **Mockup** of the missing address.
 _Avoid_: screenshot (for the one in the Mockup), preview
