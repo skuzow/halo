@@ -65,7 +65,7 @@ A lookup that fails means unknown, never empty: add it to `unread` with its erro
 
 ## Work for a person
 
-- `needsPerson`: the ticket can't be finished without a person's login, approval or decision, whatever its label says. Name what it needs in one line, such as "the owner's login to open the design system artifact". Leave it empty when the ticket only builds a feature about logins or approvals, or when the person already gave the answer in a comment.
+- `needsPerson`: the ticket can't be finished without a person's login, approval or decision, whatever its label says. Name what it needs in one line, such as "the owner's login to open the design system artifact". Leave it empty when the ticket only builds a feature about logins or approvals, or when the person already gave the answer in a comment. Judge by the ticket's words, not by the access this session happens to have: a later agent may not have it, so a login the ticket asks for still counts when you can open the page yourself.
 - `manualChecks`: an agent can finish the ticket, and only a check by hand is left, such as a criterion that starts with "By hand". List each one.
 
 Waiting for another ticket is neither: the blocking links already say it.
