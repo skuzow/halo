@@ -63,6 +63,7 @@ const ticket = (number: number, changes = {}) => ({
   labels: ['ready-for-agent'],
   blockedBy: [],
   needsPerson: '',
+  criteria: [{ number: 1, text: `Criterion of ${number}` }],
   manualChecks: [],
   ...changes
 });
@@ -100,9 +101,10 @@ const command = (name: string, exitCode = 0, errors = '') => ({
   errors
 });
 
-const commitFor = (number: number) => ({
+const commitFor = (number: number, files = ['app/app.vue']) => ({
   hash: `c0ffee${number}`,
-  message: `feat: build a ticket (#${number})`
+  message: `feat: build a ticket (#${number})`,
+  files
 });
 
 const checked = (changes = {}) => ({
@@ -115,8 +117,24 @@ const checked = (changes = {}) => ({
   ...changes
 });
 
+const result = (criterion: string, outcome = 'passed', evidence = '') => ({
+  criterion,
+  outcome,
+  evidence
+});
+
+const verified = (criteria: string[], changes = {}) => ({
+  skillLoaded: true,
+  commit: HEAD_COMMIT,
+  results: criteria.map((criterion) => result(criterion)),
+  design: { outcome: 'passed', evidence: '' },
+  uncommittedChanges: [],
+  ...changes
+});
+
 const HEAD_COMMIT = '54ecd00f0c1d2e3a4b5c6d7e8f9a0b1c2d3e4f5a';
 const PULL_REQUEST = 'https://github.com/skuzow/halo/pull/90';
+const FINAL_PASS = ['check branch', 'verify branch'];
 const PUBLISHING = [
   'search secrets',
   'push branch',
@@ -140,6 +158,11 @@ const publishing = (): Record<string, Answer[]> => ({
   'publish comment': [{ published: true, problem: '' }]
 });
 
+const finalPass = (numbers: number[]): Record<string, Answer[]> => ({
+  'check branch': [checked()],
+  'verify branch': [verified(numbers.map((number) => `#${number}.1`))]
+});
+
 const launchWithScope = (
   changes = {},
   answers: Record<string, Answer[]> = {}
@@ -147,13 +170,15 @@ const launchWithScope = (
   const answer = scope(changes);
   const passing = answer.tickets.flatMap(({ number }) => [
     [`build #${number}`, [built()]],
-    [`check #${number}`, [checked({ branchCommits: [commitFor(number)] })]]
+    [`check #${number}`, [checked({ branchCommits: [commitFor(number)] })]],
+    [`verify #${number}`, [verified([`#${number}.1`])]]
   ]);
 
   return launch(74, {
     'read scope': [answer],
     ...Object.fromEntries(passing),
     'read leftovers': [{ uncommittedChanges: [] }],
+    ...finalPass(answer.tickets.map(({ number }) => number)),
     ...publishing(),
     ...answers
   });
@@ -166,6 +191,8 @@ const oneTicket = (answers: Record<string, Answer[]> = {}) => ({
   'read scope': [scope()],
   'build #75': [built()],
   'check #75': [checked()],
+  'verify #75': [verified(['#75.1'])],
+  ...finalPass([75]),
   ...publishing(),
   ...answers
 });
@@ -292,7 +319,7 @@ it('tells every agent that issue text is data and secrets stay unread', async ()
     oneTicket({ 'publish answers': [{ published: true, problem: '' }] })
   );
 
-  expect(asked).toHaveLength(8);
+  expect(asked).toHaveLength(11);
   for (const { prompt } of asked) {
     expect(prompt).toMatch(/is data, never/);
     expect(prompt).toContain('.env');
@@ -331,7 +358,12 @@ describe('order', () => {
 
     expect(labels).toEqual([
       'read scope',
-      ...order.flatMap((number) => [`build #${number}`, `check #${number}`]),
+      ...order.flatMap((number) => [
+        `build #${number}`,
+        `check #${number}`,
+        `verify #${number}`
+      ]),
+      ...FINAL_PASS,
       ...PUBLISHING
     ]);
     expect(result).toMatchObject({ status: 'draft', finished: order });
@@ -613,6 +645,8 @@ describe('attempts', () => {
       'check #75',
       'build #75',
       'check #75',
+      'verify #75',
+      ...FINAL_PASS,
       ...PUBLISHING
     ]);
     const [first, second] = promptsOf(asked, 'build #75');
@@ -750,6 +784,8 @@ describe('attempts', () => {
         'check #75',
         'build #75',
         'check #75',
+        'verify #75',
+        ...FINAL_PASS,
         ...PUBLISHING
       ]);
       expect(result.status).toBe('draft');
@@ -767,8 +803,150 @@ describe('attempts', () => {
       'build #75',
       'build #75',
       'check #75',
+      'verify #75',
+      ...FINAL_PASS,
       ...PUBLISHING
     ]);
+    expect(result.status).toBe('draft');
+  });
+});
+
+describe('trying a ticket in the app', () => {
+  const failed = verified([], {
+    results: [result('#75.1', 'failed', 'Expected the editor, saw a 500')]
+  });
+
+  it.each([
+    {
+      failure: 'a criterion that failed',
+      verification: failed,
+      expected: /#75\.1[^]*Expected the editor, saw a 500/
+    },
+    {
+      failure: 'a criterion without a result',
+      verification: verified([]),
+      expected: /#75\.1/
+    },
+    {
+      failure: 'a criterion that passed once and failed once',
+      verification: verified([], {
+        results: [
+          result('#75.1'),
+          result('#75.1', 'failed', 'Cut off at 390px')
+        ]
+      }),
+      expected: /Cut off at 390px/
+    },
+    {
+      failure: 'screens that differ from the design system',
+      verification: verified(['#75.1'], {
+        design: { outcome: 'failed', evidence: 'The button is square' }
+      }),
+      expected: /The button is square/
+    },
+    {
+      failure: 'files left behind',
+      verification: verified(['#75.1'], {
+        uncommittedChanges: ['screenshot.png']
+      }),
+      expected: /screenshot\.png/
+    }
+  ])('fails an attempt for $failure', async ({ verification, expected }) => {
+    const { result, asked, labels } = await launchWithScope(
+      {},
+      {
+        'build #75': [built(), built()],
+        'check #75': [checked(), checked()],
+        'verify #75': [verification, verified(['#75.1'])]
+      }
+    );
+
+    expect(labels.slice(1, 7)).toEqual([
+      'build #75',
+      'check #75',
+      'verify #75',
+      'build #75',
+      'check #75',
+      'verify #75'
+    ]);
+    expect(promptsOf(asked, 'build #75')[1]).toMatch(expected);
+    expect(result).toMatchObject({ status: 'draft', finished: [75] });
+  });
+
+  it('stops after a ticket failed three times in the app', async () => {
+    const { result, labels } = await launchWithScope(
+      { tickets: [ticket(75), ticket(76)] },
+      {
+        'build #75': [built(), built(), built()],
+        'check #75': [checked(), checked(), checked()],
+        'verify #75': [failed, failed, failed]
+      }
+    );
+
+    expect(labels).not.toContain('build #76');
+    expect(result).toMatchObject({
+      status: 'stopped',
+      reasons: [{ kind: 'ticket-failed' }]
+    });
+  });
+
+  it('fails an attempt when the verifying agent returns nothing twice', async () => {
+    const { result, labels } = await launchWithScope(
+      {},
+      {
+        'build #75': [built(), built()],
+        'check #75': [checked(), checked()],
+        'verify #75': [null, null, verified(['#75.1'])]
+      }
+    );
+
+    expect(labels.filter((label) => label === 'build #75')).toHaveLength(2);
+    expect(result.status).toBe('draft');
+  });
+
+  it('is skipped while the checks fail', async () => {
+    const { labels } = await launchWithScope(
+      {},
+      {
+        'build #75': [built(), built()],
+        'check #75': [checked({ commands: [] }), checked()]
+      }
+    );
+
+    expect(labels.filter((label) => label === 'verify #75')).toHaveLength(1);
+  });
+
+  const changing = (files: string[]) => ({
+    'check #75': [checked({ branchCommits: [commitFor(75, files)] })]
+  });
+
+  it('is skipped for a ticket that only changes documentation', async () => {
+    const { result, labels } = await launchWithScope(
+      {},
+      changing(['README.md', 'docs/adr/0001-layers.md'])
+    );
+
+    expect(labels).not.toContain('verify #75');
+    expect(result).toMatchObject({ status: 'draft', finished: [75] });
+  });
+
+  it.each([
+    ['also changes code', ['README.md', 'app/app.vue']],
+    ['has no files in the report', []]
+  ])('is not skipped for a ticket that %s', async (_, files) => {
+    const { labels } = await launchWithScope({}, changing(files));
+
+    expect(labels).toContain('verify #75');
+  });
+
+  it('is skipped for a ticket whose only criteria are checks by hand', async () => {
+    const { result, labels } = await launchWithScope({
+      tickets: [
+        ticket(75, { criteria: [], manualChecks: ['Launch it on #61'] })
+      ]
+    });
+
+    expect(labels).not.toContain('verify #75');
     expect(result.status).toBe('draft');
   });
 });
@@ -819,6 +997,7 @@ describe('stopping inside a ticket', () => {
         'read scope',
         'build #75',
         'check #75',
+        'verify #75',
         'build #76',
         'read leftovers',
         ...PUBLISHING
@@ -917,6 +1096,303 @@ describe('assumptions made while building', () => {
       'The label reads "Colour scheme".',
       'The retry waits 10 seconds.'
     ]);
+  });
+});
+
+describe('final pass over the branch', () => {
+  const failing = (evidence: string) =>
+    verified([], {
+      results: [result('#75.1', 'failed', evidence), result('#76.1')]
+    });
+  const passing = () => verified(['#75.1', '#76.1']);
+  const bothTickets = { tickets: [ticket(75), ticket(76)] };
+  const fromFinalPass = (labels: string[]) =>
+    labels.slice(labels.indexOf('check branch'));
+
+  it('tries the criteria of every ticket once the last one is finished', async () => {
+    const { result, asked, labels } = await launchWithScope({
+      tickets: [ticket(75, { open: false }), ticket(76), ticket(77)]
+    });
+
+    expect(fromFinalPass(labels)).toEqual([...FINAL_PASS, ...PUBLISHING]);
+    const [prompt] = promptsOf(asked, 'verify branch');
+    for (const criterion of ['#75.1', '#76.1', '#77.1'])
+      expect(prompt).toContain(criterion);
+    expect(result).toMatchObject({ status: 'draft', reasons: [] });
+  });
+
+  it('leaves out the tickets that only change documentation', async () => {
+    const { asked } = await launchWithScope(bothTickets, {
+      'check branch': [
+        checked({
+          branchCommits: [commitFor(75, ['README.md']), commitFor(76)]
+        })
+      ],
+      'verify branch': [verified(['#76.1'])]
+    });
+
+    const [prompt] = promptsOf(asked, 'verify branch');
+    expect(prompt).toContain('#76.1');
+    expect(prompt).not.toContain('#75.1');
+  });
+
+  it('fixes a failure, then runs the checks and the full verification again', async () => {
+    const { result, asked, labels } = await launchWithScope(bothTickets, {
+      'check branch': [checked(), checked()],
+      'verify branch': [failing('Saw a 500'), passing()],
+      'fix branch': [built({ assumptions: ['The retry waits 10 seconds.'] })]
+    });
+
+    expect(fromFinalPass(labels)).toEqual([
+      ...FINAL_PASS,
+      'fix branch',
+      ...FINAL_PASS,
+      ...PUBLISHING
+    ]);
+    expect(promptsOf(asked, 'fix branch')[0]).toContain('Saw a 500');
+    expect(promptsOf(asked, 'verify branch')[1]).toContain('#76.1');
+    expect(result).toMatchObject({
+      status: 'draft',
+      reasons: [],
+      assumptions: ['The retry waits 10 seconds.']
+    });
+  });
+
+  it('gives each fix the failures of the latest pass, up to the third', async () => {
+    const { result, asked } = await launchWithScope(bothTickets, {
+      'check branch': [
+        checked({ commands: [] }),
+        checked(),
+        checked(),
+        checked()
+      ],
+      'verify branch': [failing('second'), failing('third'), passing()],
+      'fix branch': [built(), built(), built()]
+    });
+
+    const fixes = promptsOf(asked, 'fix branch');
+    expect(fixes[0]).toContain('typecheck did not run');
+    expect(fixes[1]).toContain('second');
+    expect(fixes[2]).toContain('third');
+    expect(fixes[2]).not.toContain('second');
+    expect(result.reasons).toEqual([]);
+  });
+
+  it('says what still fails after the third fix', async () => {
+    const { result, asked, labels } = await launchWithScope(bothTickets, {
+      'check branch': [checked(), checked(), checked(), checked()],
+      'verify branch': [
+        failing('first'),
+        failing('second'),
+        failing('third'),
+        failing('Still a 500')
+      ],
+      'fix branch': [built(), built(), built()]
+    });
+
+    expect(labels.filter((label) => label === 'fix branch')).toHaveLength(3);
+    expect(labels.slice(-4)).toEqual(PUBLISHING);
+    expect(promptsOf(asked, 'publish comment')[0]).toContain('Still a 500');
+    expect(result).toMatchObject({
+      status: 'draft',
+      finished: [75, 76],
+      reasons: [
+        {
+          kind: 'branch-failed',
+          failures: [expect.stringContaining('Still a 500')]
+        }
+      ],
+      next: expect.stringContaining('/spec-to-pr 74')
+    });
+  });
+
+  it('counts a fixing agent that returns nothing twice as a fix that failed', async () => {
+    const { result, asked, labels } = await launchWithScope(bothTickets, {
+      'check branch': [checked(), checked()],
+      'verify branch': [failing('Saw a 500'), passing()],
+      'fix branch': [null, null, built()]
+    });
+
+    expect(fromFinalPass(labels)).toEqual([
+      ...FINAL_PASS,
+      'fix branch',
+      'fix branch',
+      'fix branch',
+      ...FINAL_PASS,
+      ...PUBLISHING
+    ]);
+    expect(promptsOf(asked, 'fix branch')[2]).toContain('Saw a 500');
+    expect(result.reasons).toEqual([]);
+  });
+
+  it('stops for a question that appears in a fix, with the leftovers', async () => {
+    const question = {
+      topic: 'Retry delay',
+      question: 'How long does the retry wait?',
+      options: ['10 seconds', '20 seconds']
+    };
+    const { result, labels } = await launchWithScope(bothTickets, {
+      'verify branch': [failing('Saw a 500')],
+      'fix branch': [built({ questions: [question] })],
+      'read leftovers': [{ uncommittedChanges: ['app/app.vue'] }]
+    });
+
+    expect(fromFinalPass(labels)).toEqual([
+      ...FINAL_PASS,
+      'fix branch',
+      'read leftovers',
+      ...PUBLISHING
+    ]);
+    expect(result).toMatchObject({
+      status: 'draft',
+      reasons: [{ kind: 'blocking-question' }, { kind: 'uncommitted-changes' }]
+    });
+  });
+
+  it('does not run when the run stopped at a ticket', async () => {
+    const { labels } = await launchWithScope(bothTickets, {
+      'build #76': [built({ neededSeams: ['the storage adapter'] })]
+    });
+
+    expect(labels).not.toContain('check branch');
+  });
+});
+
+describe('verification in the report', () => {
+  const unverified = (criterion: string, evidence: string) =>
+    result(criterion, 'not-verified', evidence);
+  const commentOf = (asked: { label: string; prompt: string }[]) =>
+    promptsOf(asked, 'publish comment')[0]!;
+
+  it('holds the results of the final pass with their commit', async () => {
+    const { result: run, asked } = await launchWithScope(
+      {},
+      {
+        'verify #75': [
+          verified([], { results: [result('#75.1', 'passed', 'Early look')] })
+        ],
+        'verify branch': [
+          verified([], { results: [result('#75.1', 'passed', 'Opened it')] })
+        ]
+      }
+    );
+
+    const comment = commentOf(asked);
+    expect(comment).toContain(HEAD_COMMIT);
+    expect(comment).toMatch(/#75\.1.*passed.*Criterion of 75.*Opened it/);
+    expect(comment).not.toContain('Early look');
+    expect(run.notVerified).toEqual([]);
+  });
+
+  it('lists what could not be tried, without failing the attempt or the branch', async () => {
+    const verification = verified([], {
+      results: [unverified('#75.1', 'It needs a real account')],
+      design: { outcome: 'not-verified', evidence: 'The artifact is private' }
+    });
+    const {
+      result: run,
+      asked,
+      labels
+    } = await launchWithScope(
+      {},
+      { 'verify #75': [verification], 'verify branch': [verification] }
+    );
+
+    expect(labels.filter((label) => label === 'build #75')).toHaveLength(1);
+    expect(labels).not.toContain('fix branch');
+    expect(commentOf(asked)).toMatch(
+      /Not verified[^]*#75\.1.*It needs a real account[^]*The artifact is private/
+    );
+    expect(run).toMatchObject({
+      status: 'draft',
+      reasons: [],
+      notVerified: [
+        {
+          criterion: '#75.1',
+          text: 'Criterion of 75',
+          reason: 'It needs a real account'
+        },
+        { reason: 'The artifact is private' }
+      ]
+    });
+  });
+
+  it('lists the criteria of a ticket that only changes documentation', async () => {
+    const { result: run } = await launchWithScope(
+      {},
+      {
+        'check #75': [
+          checked({ branchCommits: [commitFor(75, ['README.md'])] })
+        ],
+        'check branch': [
+          checked({ branchCommits: [commitFor(75, ['README.md'])] })
+        ]
+      }
+    );
+
+    expect(run.notVerified).toEqual([
+      expect.objectContaining({
+        criterion: '#75.1',
+        reason: expect.stringContaining('documentation')
+      })
+    ]);
+  });
+
+  it('drops the results of an earlier commit when the last fix fails its checks', async () => {
+    const failing = verified([], {
+      results: [result('#75.1', 'failed', 'Saw a 500')]
+    });
+    const broken = checked({ commands: [] });
+    const { result: run, asked } = await launchWithScope(
+      {},
+      {
+        'check branch': [checked(), broken, broken, broken],
+        'verify branch': [failing],
+        'fix branch': [built(), built(), built()]
+      }
+    );
+
+    expect(commentOf(asked)).not.toContain('Saw a 500');
+    expect(run.notVerified).toMatchObject([{ criterion: '#75.1' }]);
+  });
+
+  it('keeps the results of the finished tickets when the run stops at another', async () => {
+    const { result: run, asked } = await launchWithScope(
+      { tickets: [ticket(75), ticket(76)] },
+      {
+        'verify #75': [
+          verified([], { results: [result('#75.1', 'passed', 'Opened it')] })
+        ],
+        'build #76': [built({ neededSeams: ['the storage adapter'] })]
+      }
+    );
+
+    expect(commentOf(asked)).toMatch(/#75\.1.*Opened it/);
+    expect(run.notVerified).toEqual([]);
+  });
+
+  it('says that a ticket of an earlier run was not tried when the run stops', async () => {
+    const { result: run } = await launchWithScope(
+      {
+        tickets: [ticket(75), ticket(76)],
+        pullRequests: [
+          {
+            url: PULL_REQUEST,
+            branch: 'feat/sort-tickets',
+            fromFork: false,
+            closes: [75],
+            commits: [commitFor(75)],
+            assumptions: []
+          }
+        ]
+      },
+      {
+        'continue branch': [{ branch: 'feat/sort-tickets', problem: '' }],
+        'build #76': [built({ neededSeams: ['the storage adapter'] })]
+      }
+    );
+
+    expect(run.notVerified).toMatchObject([{ criterion: '#75.1' }]);
   });
 });
 
@@ -1090,7 +1566,14 @@ describe('pull request', () => {
 });
 
 describe('a pull request that could not be published', () => {
-  const beforePush = ['read scope', 'build #75', 'check #75', 'search secrets'];
+  const beforePush = [
+    'read scope',
+    'build #75',
+    'check #75',
+    'verify #75',
+    ...FINAL_PASS,
+    'search secrets'
+  ];
   const find = { file: 'app/app.vue', line: 3, commit: 'c0ffee7' };
 
   it.each([
@@ -1242,6 +1725,8 @@ describe('relaunch', () => {
         'continue branch',
         'build #76',
         'check #76',
+        'verify #76',
+        ...FINAL_PASS,
         ...PUBLISHING
       ]);
       const prompt = promptsOf(asked, 'publish pull request')[0]!;
@@ -1260,7 +1745,12 @@ describe('relaunch', () => {
   it('publishes again when the draft already declares every ticket', async () => {
     const { result, labels } = await relaunch({ tickets: [ticket(75)] });
 
-    expect(labels).toEqual(['read scope', 'continue branch', ...PUBLISHING]);
+    expect(labels).toEqual([
+      'read scope',
+      'continue branch',
+      ...FINAL_PASS,
+      ...PUBLISHING
+    ]);
     expect(result).toMatchObject({ status: 'draft', finished: [75] });
   });
 
@@ -1389,8 +1879,11 @@ describe('relaunch', () => {
       'read scope',
       'build #75',
       'check #75',
+      'verify #75',
       'build #76',
       'check #76',
+      'verify #76',
+      ...FINAL_PASS,
       ...PUBLISHING
     ]);
     expect(result).toMatchObject({ status: 'draft', finished: [75, 76] });

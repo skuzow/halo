@@ -36,7 +36,15 @@ Leave `.env` files and credentials unread.
    gh api --paginate "repos/{owner}/{repo}/issues/<ticket>/dependencies/blocked_by"
    ```
 
-   Done when every ticket has its state, labels and blockers. For each open one, decide on `needsPerson` and `manualChecks` with **Work for a person** below.
+   Number the acceptance criteria by command, because later agents find each one by its position:
+
+   ```bash
+   gh api "repos/{owner}/{repo}/issues/<ticket>" --jq .body | grep -E '^[-*] \[[ xX]\]' | nl
+   ```
+
+   `criteria` holds each one with that number and its text, word for word, leaving out those that `manualChecks` holds, without renumbering the rest. For a ticket without such a list, what it should deliver is its only criterion, number 1. For one closed as `not_planned`, leave it empty.
+
+   Done when every ticket, closed ones included, has its state, labels, blockers and criteria. For each open one, decide on `needsPerson` and `manualChecks` with **Work for a person** below.
 
 4. **Read the state of the checkout.** Run `git fetch origin`, then read the current branch with `git branch --show-current`, and list the paths in `git status --porcelain --untracked-files=all` and the commits in `git log --no-merges --format='%h %B' origin/main..HEAD`, with their full messages.
 

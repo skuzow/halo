@@ -2,11 +2,20 @@ export const meta = {
   name: 'spec-to-pr',
   description:
     'Build the tickets of a spec one by one and publish them as a draft pull request, or return everything it needs from a person first',
-  phases: [{ title: 'Scope' }, { title: 'Tickets' }, { title: 'Pull request' }]
+  phases: [
+    { title: 'Scope' },
+    { title: 'Tickets' },
+    {
+      title: 'Final review',
+      detail: 'Checks and verification of the whole branch'
+    },
+    { title: 'Pull request' }
+  ]
 };
 
 const AGENT_TRIES = 2;
 const TICKET_ATTEMPTS = 3;
+const BRANCH_FIXES = 3;
 const COMMENT_MARKER = '<!-- spec-to-pr -->';
 const HUMAN_LABEL = 'ready-for-human';
 const CHECKS = ['typecheck', 'lint', 'format', 'test'];
@@ -62,10 +71,11 @@ const QUESTIONS = objects({
   options: { ...strings, minItems: 2 }
 });
 const UNCOMMITTED_CHANGES = { ...strings, description: 'Paths' };
-const COMMITS = objects({
+const COMMIT = {
   hash: { type: 'string' },
   message: { type: 'string', description: 'Subject and body' }
-});
+};
+const COMMITS = objects(COMMIT);
 const PROBLEM = {
   type: 'string',
   description: 'Why it could not be done, or an empty string'
@@ -102,6 +112,16 @@ const SCOPE = object({
       type: 'string',
       description:
         'The login, approval or decision of a person that the ticket cannot be finished without, or an empty string'
+    },
+    criteria: {
+      ...objects({
+        number: {
+          type: 'integer',
+          description: 'Its position in the list, counting every criterion'
+        },
+        text: { type: 'string' }
+      }),
+      description: 'Acceptance criteria, except the ones in manualChecks'
     },
     manualChecks: {
       ...strings,
@@ -171,7 +191,31 @@ const CHECK_RESULTS = object({
     }
   }),
   uncommittedChanges: UNCOMMITTED_CHANGES,
-  branchCommits: COMMITS
+  branchCommits: objects({
+    ...COMMIT,
+    files: { ...strings, description: 'Paths it changes' }
+  })
+});
+
+const EVIDENCE = {
+  type: 'string',
+  description: 'What was done and seen, or why it could not be tried'
+};
+const OUTCOMES = ['passed', 'failed', 'not-verified'];
+
+const VERIFICATION = object({
+  skillLoaded: { type: 'boolean' },
+  commit: { type: 'string', description: 'The full hash of HEAD' },
+  results: objects({
+    criterion: { type: 'string', description: 'As given, such as #75.2' },
+    outcome: { type: 'string', enum: OUTCOMES },
+    evidence: EVIDENCE
+  }),
+  design: object({
+    outcome: { type: 'string', enum: [...OUTCOMES, 'no-screens'] },
+    evidence: EVIDENCE
+  }),
+  uncommittedChanges: UNCOMMITTED_CHANGES
 });
 
 const SECRET_SEARCH = object({
@@ -346,44 +390,77 @@ const nextLaunch = (questions) => {
 
 const listed = (items) => items.map((item) => `- ${item}`).join('\n');
 
-const buildPrompt = (ticket, failures) => {
-  const reference = referenceOf(ticket);
-  const sections = [
-    `Build ticket ${reference} of spec #${spec} in the current directory, on the current branch. Read both issues with their comments first. Requirements come from the bodies and from comments whose author_association is OWNER, MEMBER or COLLABORATOR, such as the ones under "## Answers for /spec-to-pr".
+const READING =
+  'Read them with their comments first. Requirements come from the bodies and from comments whose author_association is OWNER, MEMBER or COLLABORATOR, such as the ones under "## Answers for /spec-to-pr".';
 
-An earlier agent may have left part of this ticket behind: look at "git status" and at the commits that name ${reference}, and continue from there.
-
-- Seams: the person agreed to the ones in the spec's Testing Decisions, so use them without asking. If the ticket needs another one, report it in neededSeams.
-- Dependencies: add only those that the spec, a ticket or an answer names, in a version older than pnpm's minimum release age and without excluding any package from that limit. If the ticket needs another one, report it in unnamedDependencies.
+const workRules = (work, reference) =>
+  `- Seams: the person agreed to the ones in the spec's Testing Decisions, so use them without asking. If the ${work} needs another one, report it in neededSeams.
+- Dependencies: add only those that the spec, a ticket or an answer names, in a version older than pnpm's minimum release age and without excluding any package from that limit. If the ${work} needs another one, report it in unnamedDependencies.
 - Doubts: nobody can reply while you work. Sort each one with "Blocking question or assumption" in .claude/skills/spec-scope/SKILL.md, and report it in questions or assumptions.
 - Commits: name ${reference} in every message, without a closing keyword such as Closes, in the style of "git log" and without AI attribution. Let the hooks run. Only add new commits: keep the existing history as it is, and push nothing.
 
-As soon as you have something for questions, unnamedDependencies or neededSeams, stop there and leave uncommitted changes where they are. Otherwise finish every acceptance criterion except the checks by hand, and commit everything.`,
-    doubts.assumptions.length &&
-      `These assumptions are already settled, so follow them and report only new ones:
+As soon as you have something for questions, unnamedDependencies or neededSeams, stop there and leave uncommitted changes where they are.`;
 
-${listed(doubts.assumptions)}`,
+const settledAssumptions = () =>
+  doubts.assumptions.length &&
+  `These assumptions are already settled, so follow them and report only new ones:
+
+${listed(doubts.assumptions)}`;
+
+const failuresToFix = (failures) => `<failures>
+${failures.join('\n\n')}
+</failures>`;
+
+const buildPrompt = (ticket, failures) => {
+  const reference = referenceOf(ticket);
+  const sections = [
+    `Build ticket ${reference} of spec #${spec} in the current directory, on the current branch: both are issues. ${READING}
+
+An earlier agent may have left part of this ticket behind: look at "git status" and at the commits that name ${reference}, and continue from there.
+
+${workRules('ticket', reference)} Otherwise finish every acceptance criterion except the checks by hand, and commit everything.`,
+    settledAssumptions(),
     failures.length &&
       `The previous attempt failed. Reproduce each failure below and fix its cause.
 
-<failures>
-${failures.join('\n\n')}
-</failures>`
+${failuresToFix(failures)}`
   ];
   return sections.filter(Boolean).join('\n\n');
 };
 
-const needsIn = (ticket, { questions, unnamedDependencies, neededSeams }) => [
+const fixPrompt = (failures) =>
+  [
+    `Every ticket of spec #${spec} is built on the current branch, in the current directory, but the branch as a whole fails. Read the spec and the tickets that the failures name: they are issues. ${READING}
+
+Reproduce each failure below and fix its cause, so that the acceptance criteria of all the tickets hold together.
+
+${failuresToFix(failures)}
+
+An earlier agent may have left part of a fix behind: look at "git status" and continue from there.
+
+${workRules('fix', `#${spec}`)} Otherwise commit everything.`,
+    settledAssumptions()
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+
+const needsIn = (
+  reference,
+  { questions, unnamedDependencies, neededSeams }
+) => [
   ...questions.map((question) => ({ kind: 'blocking-question', ...question })),
   ...unnamedDependencies.map((dependency) => ({
     kind: 'unnamed-dependency',
-    message: `${referenceOf(ticket)} needs the package ${dependency.package}, which neither the spec nor a ticket names: ${dependency.reason}`
+    message: `${reference} needs the package ${dependency.package}, which neither the spec nor a ticket names: ${dependency.reason}`
   })),
   ...neededSeams.map((seam) => ({
     kind: 'needed-seam',
-    message: `${referenceOf(ticket)} needs a testing seam the spec does not agree on: ${seam}`
+    message: `${reference} needs a testing seam the spec does not agree on: ${seam}`
   }))
 ];
+
+const leftBehind = (paths) =>
+  paths.length ? [`Uncommitted changes: ${paths.join(', ')}`] : [];
 
 const failuresIn = ({ commands, uncommittedChanges }) => [
   ...CHECKS.filter((check) => !commands.some(({ name }) => name === check)).map(
@@ -395,42 +472,151 @@ const failuresIn = ({ commands, uncommittedChanges }) => [
       ({ name, exitCode, errors }) =>
         `pnpm ${name} ended with exit code ${exitCode}\n${errors}`
     ),
-  ...(uncommittedChanges.length
-    ? [`Uncommitted changes: ${uncommittedChanges.join(', ')}`]
-    : [])
+  ...leftBehind(uncommittedChanges)
 ];
 
-const runChecks = async (ticket) => {
-  const label = `check ${referenceOf(ticket)}`;
+const runChecks = async (target, stage, named = []) => {
+  const label = `check ${target}`;
   const results = await askWithSkill(
     'spec-checks',
     `Run these checks: ${CHECKS.map((name) => `pnpm ${name}`).join(', ')}.`,
-    { label, phase: 'Tickets', schema: CHECK_RESULTS }
+    { label, phase: stage, schema: CHECK_RESULTS }
   );
-  if (!results) return [noResultMessage(label)];
+  if (!results) return { failures: [noResultMessage(label)], commits: [] };
 
+  const unnamed = named.filter(
+    (ticket) => !hasCommit(ticket, results.branchCommits)
+  );
+  return {
+    failures: [
+      ...failuresIn(results),
+      ...unnamed.map(
+        (ticket) => `No commit on the branch names ${referenceOf(ticket)}`
+      )
+    ],
+    commits: results.branchCommits
+  };
+};
+
+const criteriaOf = ({ number, criteria }) =>
+  criteria.map((item) => ({
+    criterion: `#${number}.${item.number}`,
+    text: item.text
+  }));
+
+const changesOnlyDocumentation = ({ number }, commits) => {
+  const files = commits
+    .filter((commit) => namesAny(commit, [number]))
+    .flatMap((commit) => commit.files);
+  return files.length > 0 && files.every((file) => file.endsWith('.md'));
+};
+
+const failuresInApp = ({ results, design, uncommittedChanges }, criteria) => [
+  ...results
+    .filter(({ outcome }) => outcome === 'failed')
+    .map(
+      ({ criterion, evidence }) =>
+        `${criterion} failed in the running app\n${evidence}`
+    ),
+  ...criteria
+    .filter(
+      ({ criterion }) =>
+        !results.some((result) => result.criterion === criterion)
+    )
+    .map(({ criterion }) => `${criterion} has no verification result`),
+  ...(design.outcome === 'failed'
+    ? [
+        `The screens differ from the Halo design system artifact\n${design.evidence}`
+      ]
+    : []),
+  ...leftBehind(uncommittedChanges)
+];
+
+const DESIGN = 'Screens match the Halo design system artifact';
+
+const resultsWithText = ({ commit, results, design }, criteria, target) => {
+  const textOf = (reference) =>
+    criteria.find(({ criterion }) => criterion === reference)?.text ?? '';
   return [
-    ...failuresIn(results),
-    ...(hasCommit(ticket, results.branchCommits)
+    ...results.map((result) => ({
+      ...result,
+      text: textOf(result.criterion),
+      commit
+    })),
+    ...(design.outcome === 'no-screens'
       ? []
-      : [`No commit on the branch names ${referenceOf(ticket)}`])
+      : [{ ...design, criterion: `Design of ${target}`, text: DESIGN, commit }])
   ];
 };
 
-const attemptTicket = async (ticket, previousFailures) => {
-  const label = `build ${referenceOf(ticket)}`;
-  const build = await askWithSkill(
-    'tdd',
-    buildPrompt(ticket, previousFailures),
-    { label, phase: 'Tickets', schema: BUILD }
+const tryInApp = async (tickets, target, stage) => {
+  const criteria = tickets.flatMap(criteriaOf);
+  if (!criteria.length) return { failures: [], results: [] };
+
+  const label = `verify ${target}`;
+  const verification = await askWithSkill(
+    'spec-verify',
+    `Verify these acceptance criteria of spec #${spec} on the current commit: ${criteria.map(({ criterion }) => criterion).join(', ')}.`,
+    { label, phase: stage, schema: VERIFICATION }
   );
-  if (!build) return { needs: [], failures: [noResultMessage(label)] };
+  return verification
+    ? {
+        failures: failuresInApp(verification, criteria),
+        results: resultsWithText(verification, criteria, target)
+      }
+    : { failures: [noResultMessage(label)], results: [] };
+};
 
-  doubts.assumptions.push(...build.assumptions);
-  const needs = needsIn(ticket, build);
-  if (needs.length) return { needs, failures: [] };
+const untried = (tickets, evidence) =>
+  tickets
+    .flatMap(criteriaOf)
+    .map((item) => ({ ...item, outcome: 'not-verified', evidence }));
 
-  return { needs, failures: await runChecks(ticket) };
+const checkAndTry = async (tickets, { target, stage, named }) => {
+  const { failures, commits } = await runChecks(target, stage, named);
+  if (failures.length) return { failures, results: [] };
+
+  const documentation = tickets.filter((ticket) =>
+    changesOnlyDocumentation(ticket, commits)
+  );
+  const attempt = await tryInApp(
+    tickets.filter((ticket) => !documentation.includes(ticket)),
+    target,
+    stage
+  );
+  return {
+    failures: attempt.failures,
+    results: [
+      ...attempt.results,
+      ...untried(documentation, 'Its ticket only changes documentation')
+    ]
+  };
+};
+
+const askForWork = async (reference, prompt, options) => {
+  const work = await askWithSkill('tdd', prompt, { ...options, schema: BUILD });
+  if (!work) return { needs: [], failures: [noResultMessage(options.label)] };
+
+  doubts.assumptions.push(...work.assumptions);
+  return { needs: needsIn(reference, work), failures: [] };
+};
+
+const attemptTicket = async (ticket, previousFailures) => {
+  const reference = referenceOf(ticket);
+  const work = await askForWork(
+    reference,
+    buildPrompt(ticket, previousFailures),
+    { label: `build ${reference}`, phase: 'Tickets' }
+  );
+  if (work.needs.length || work.failures.length) return work;
+
+  const { failures, results } = await checkAndTry([ticket], {
+    target: reference,
+    stage: 'Tickets',
+    named: [ticket]
+  });
+  if (!failures.length) verification.push(...results);
+  return { needs: [], failures };
 };
 
 const buildTicket = async (ticket) => {
@@ -454,11 +640,50 @@ const buildTicket = async (ticket) => {
   ];
 };
 
-const readLeftovers = async () => {
+const checkAndTryBranch = async () => {
+  const { failures, results } = await checkAndTry(scope.tickets, {
+    target: 'branch',
+    stage: 'Final review'
+  });
+  verification = results;
+  return failures;
+};
+
+const fixBranch = async (firstFailures) => {
+  let failures = firstFailures;
+
+  for (let fix = 1; fix <= BRANCH_FIXES; fix++) {
+    log(`Whole branch: fix ${fix} of ${BRANCH_FIXES}`);
+    verification = [];
+    const work = await askForWork(`#${spec}`, fixPrompt(failures), {
+      label: 'fix branch',
+      phase: 'Final review'
+    });
+    if (work.needs.length) return work.needs;
+    if (work.failures.length) continue;
+    failures = await checkAndTryBranch();
+    if (!failures.length) return [];
+  }
+
+  return [
+    {
+      kind: 'branch-failed',
+      message: `The whole branch still fails after ${BRANCH_FIXES} fixes`,
+      failures
+    }
+  ];
+};
+
+const finishBranch = async () => {
+  const failures = await checkAndTryBranch();
+  return failures.length ? fixBranch(failures) : [];
+};
+
+const readLeftovers = async (stage) => {
   const label = 'read leftovers';
   const leftovers = await ask(
     'List the paths in "git status --porcelain --untracked-files=all". Change nothing.',
-    { label, phase: 'Tickets', schema: LEFTOVERS }
+    { label, phase: stage, schema: LEFTOVERS }
   );
   if (!leftovers)
     return [
@@ -497,7 +722,7 @@ const pushBranch = (commit) =>
     { label: 'push branch', phase: 'Pull request', schema: PUSH }
   );
 
-const pullRequestPrompt = (closing, unfinished) => {
+const pullRequestPrompt = (closing, unfinished, branchFails) => {
   const references = [
     ...closing.map((number) => `Closes #${number}`),
     unfinished.length ? `Part of #${spec}` : `Closes #${spec}`
@@ -508,12 +733,14 @@ const pullRequestPrompt = (closing, unfinished) => {
 - Title: what the spec delivers, in the style of the last merged pull requests.
 - Body: starts with the lines inside <references>, word for word, then the sections of the skill. These lines hold the only closing keywords of the body.
 - Summary: ends with "New \`why:\` comments to review (ADR-0006):" and the file and reason of each comment starting with "why:" that "git diff origin/main...HEAD" adds, if there are any.
-- Evidence: ${CHECKS.map((name) => `pnpm ${name}`).join(', ')} passed on the last commit of every ticket in <references>. Claim nothing else that you did not see yourself.
+- Evidence: ${CHECKS.map((name) => `pnpm ${name}`).join(', ')} passed on the last commit of every ticket in <references>, and its acceptance criteria were tried in the running app, with the results in a comment. Claim nothing else that you did not see yourself.
 - Leave out assumptions and checks to do by hand, which go in a comment, and any AI attribution.
 
 <references>
 ${references.join('\n')}
 </references>`,
+    branchFails &&
+      'The branch as a whole still fails its final checks or verification, so say that the pull request is incomplete and that the comment holds the failures.',
     unfinished.length &&
       `The run stopped before these tickets were finished, so say that the pull request is incomplete, and that the branch may hold part of the first one: ${unfinished.map((number) => `#${number}`).join(', ')}`
   ];
@@ -528,6 +755,46 @@ const describeReason = ({ message, question, options, failures = [] }) => {
   ].join('\n');
 };
 
+const notVerified = () => {
+  const finishedTickets = openTickets.filter(({ number }) =>
+    finished.includes(number)
+  );
+  const missing = untried(
+    finishedTickets,
+    'Not tried on the latest commit'
+  ).filter(
+    ({ criterion }) =>
+      !verification.some((result) => result.criterion === criterion)
+  );
+  return [
+    ...verification.filter(({ outcome }) => outcome === 'not-verified'),
+    ...missing
+  ].map(({ criterion, text, evidence }) => ({
+    criterion,
+    text,
+    reason: evidence
+  }));
+};
+
+const triedResults = () => {
+  const tried = verification.filter(
+    ({ outcome }) => outcome !== 'not-verified'
+  );
+  const commits = [...new Set(tried.map(({ commit }) => commit))];
+  return commits.map((commit) =>
+    [
+      `On commit ${commit}:\n`,
+      ...tried
+        .filter((result) => result.commit === commit)
+        .map(
+          ({ criterion, outcome, text, evidence }) =>
+            `- ${criterion} **${outcome}**: ${text} ${evidence}`
+        ),
+      ''
+    ].join('\n')
+  );
+};
+
 const commentBody = (reasons) => {
   const section = (title, items) =>
     `### ${title}\n\n${items.length ? items.join('\n') : 'None.'}`;
@@ -536,6 +803,13 @@ const commentBody = (reasons) => {
     COMMENT_MARKER,
     '## Report of /spec-to-pr',
     reasons.length && section('Why it stopped', reasons.map(describeReason)),
+    section('Verification', triedResults()),
+    section(
+      'Not verified',
+      notVerified().map(
+        ({ criterion, text, reason }) => `- ${criterion}: ${text} ${reason}`
+      )
+    ),
     section(
       'Assumptions',
       doubts.assumptions.map((assumption) => `- ${assumption}`)
@@ -578,6 +852,7 @@ const problemsInSearch = (search) => {
 };
 
 const publish = async (closing, unfinished, reasons) => {
+  const branchFails = !unfinished.length && reasons.length > 0;
   const search = await searchSecrets();
   const problems = problemsInSearch(search);
   if (problems.length) return problems;
@@ -594,7 +869,7 @@ const publish = async (closing, unfinished, reasons) => {
   const label = 'publish pull request';
   const published = await askWithSkill(
     'pr',
-    pullRequestPrompt(closing, unfinished),
+    pullRequestPrompt(closing, unfinished, branchFails),
     { label, phase: 'Pull request', schema: PULL_REQUEST }
   );
   if (published?.url) pullRequest = published.url;
@@ -695,6 +970,7 @@ const finished = numbersOf(
 );
 let { branch } = scope;
 let pullRequest = draft?.url;
+let verification = [];
 
 const ended = (reasons, details = {}) => ({
   status: pullRequest ? 'draft' : 'stopped',
@@ -707,6 +983,7 @@ const ended = (reasons, details = {}) => ({
     : 'Every ticket is finished. Review the branch and wait for CI before you mark the pull request ready.',
   branch,
   finished,
+  notVerified: notVerified(),
   ...doubts
 });
 
@@ -744,7 +1021,6 @@ for (const ticket of queue) {
   finished.push(ticket.number);
 }
 
-const reasons = stop ? [...stop.needs, ...(await readLeftovers())] : [];
 const isFinished = ({ number }) => finished.includes(number);
 const closing = numbersOf(openTickets.filter(isFinished));
 const unfinished = numbersOf(queue.filter((ticket) => !isFinished(ticket)));
@@ -759,6 +1035,12 @@ if (!stop && !closing.length)
     ]),
     next: `Close #${spec} if nothing is missing from it`
   };
+
+if (!stop) phase('Final review');
+
+const reasons = stop ? stop.needs : await finishBranch();
+if (reasons.length)
+  reasons.push(...(await readLeftovers(stop ? 'Tickets' : 'Final review')));
 
 phase('Pull request');
 
