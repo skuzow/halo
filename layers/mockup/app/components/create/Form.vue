@@ -23,14 +23,14 @@ const isRefusal = (reading: Source | Refusal): reading is Refusal =>
 const SAMPLES = ['skuz.link', 'vuejs.org', 'shadcn-vue.com'];
 
 const { t } = useI18n();
-const { status, isCapturing, refuse, capture, dropCapture, openUpload } =
+const { status, isCapturing, refuse, capture, dropPendingSource, openUpload } =
   useCreateCapture();
 
 const address = ref('');
 const field = useTemplateRef<ComponentPublicInstance>('field');
 const picker = useTemplateRef<HTMLInputElement>('picker');
 
-watch(address, dropCapture);
+watch(address, dropPendingSource);
 
 const generate = async () => {
   if (isCapturing.value) return;

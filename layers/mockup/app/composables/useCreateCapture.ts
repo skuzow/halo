@@ -53,7 +53,7 @@ export const useCreateCapture = () => {
   const editorRefusal = takeEditorRefusal();
   if (editorRefusal) showProblem(editorRefusal);
 
-  const dropCapture = () => {
+  const dropPendingSource = () => {
     dropPixelCheck();
     runningCapture.value?.abort();
     runningCapture.value = undefined;
@@ -76,7 +76,7 @@ export const useCreateCapture = () => {
   });
 
   onBeforeRouteLeave((to) => {
-    if (!isEditor(to.path)) dropCapture();
+    if (!isEditor(to.path)) dropPendingSource();
   });
 
   onBeforeUnmount(() => {
@@ -136,9 +136,16 @@ export const useCreateCapture = () => {
       return;
     }
 
-    dropCapture();
+    dropPendingSource();
     await openEditor(checked);
   };
 
-  return { status, isCapturing, refuse, capture, dropCapture, openUpload };
+  return {
+    status,
+    isCapturing,
+    refuse,
+    capture,
+    dropPendingSource,
+    openUpload
+  };
 };
