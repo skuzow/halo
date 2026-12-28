@@ -26,3 +26,4 @@ Done when every command has an exit code read from its own run.
 - `name`: the script's name without `pnpm`, such as `lint`.
 - `errors`: what someone needs to fix the failure without running it again: file, line, rule or test name, message, and expected against received values. Quote the log's lines word for word. Drop passing output and repeated stack frames. When there are more than about 60 lines, give the total number of errors and the first ones. Replace a secret with `[redacted]`. On success it is an empty string.
 - `uncommittedChanges`: the paths in `git status --porcelain --untracked-files=all`, read after the last command. Include files that were already there and files the commands left behind.
+- `branchCommits`: the commits in `git log --no-merges --format='%h %B' origin/main..HEAD`, with their full messages.

@@ -81,6 +81,7 @@ const scope = (changes = {}) => ({
   branch: 'feat/sort-tickets',
   uncommittedChanges: [],
   branchCommits: [],
+  pullRequests: [],
   ...changes
 });
 
@@ -99,13 +100,44 @@ const command = (name: string, exitCode = 0, errors = '') => ({
   errors
 });
 
+const commitFor = (number: number) => ({
+  hash: `c0ffee${number}`,
+  message: `feat: build a ticket (#${number})`
+});
+
 const checked = (changes = {}) => ({
   skillLoaded: true,
   commands: ['typecheck', 'lint', 'format', 'test'].map((name) =>
     command(name)
   ),
   uncommittedChanges: [],
+  branchCommits: [commitFor(75), commitFor(76)],
   ...changes
+});
+
+const HEAD_COMMIT = '54ecd00f0c1d2e3a4b5c6d7e8f9a0b1c2d3e4f5a';
+const PULL_REQUEST = 'https://github.com/skuzow/halo/pull/90';
+const PUBLISHING = [
+  'search secrets',
+  'push branch',
+  'publish pull request',
+  'publish comment'
+];
+
+const searched = (changes = {}) => ({
+  commit: HEAD_COMMIT,
+  finds: [],
+  problem: '',
+  ...changes
+});
+
+const publishing = (): Record<string, Answer[]> => ({
+  'search secrets': [searched()],
+  'push branch': [{ pushed: true, problem: '' }],
+  'publish pull request': [
+    { skillLoaded: true, url: PULL_REQUEST, problem: '' }
+  ],
+  'publish comment': [{ published: true, problem: '' }]
 });
 
 const launchWithScope = (
@@ -115,13 +147,14 @@ const launchWithScope = (
   const answer = scope(changes);
   const passing = answer.tickets.flatMap(({ number }) => [
     [`build #${number}`, [built()]],
-    [`check #${number}`, [checked()]]
+    [`check #${number}`, [checked({ branchCommits: [commitFor(number)] })]]
   ]);
 
   return launch(74, {
     'read scope': [answer],
     ...Object.fromEntries(passing),
     'read leftovers': [{ uncommittedChanges: [] }],
+    ...publishing(),
     ...answers
   });
 };
@@ -133,6 +166,7 @@ const oneTicket = (answers: Record<string, Answer[]> = {}) => ({
   'read scope': [scope()],
   'build #75': [built()],
   'check #75': [checked()],
+  ...publishing(),
   ...answers
 });
 
@@ -148,7 +182,7 @@ describe('input', () => {
   ])('accepts %j as spec 74', async (args) => {
     const { result, asked } = await launch(args, oneTicket());
 
-    expect(result).toMatchObject({ status: 'built', spec: 74 });
+    expect(result).toMatchObject({ status: 'draft', spec: 74 });
     expect(asked[0]!.prompt).toContain('#74');
   });
 
@@ -187,7 +221,7 @@ describe('answers', () => {
 
     expect(labels.slice(0, 2)).toEqual(['publish answers', 'read scope']);
     expect(asked[0]!.prompt).toContain('Retry delay: 20 seconds');
-    expect(result.status).toBe('built');
+    expect(result.status).toBe('draft');
   });
 
   it('stops with the reason when the answers could not be published', async () => {
@@ -232,7 +266,7 @@ describe('an agent that fails', () => {
       'read scope',
       'build #75'
     ]);
-    expect(result.status).toBe('built');
+    expect(result.status).toBe('draft');
   });
 
   it.each([
@@ -258,7 +292,7 @@ it('tells every agent that issue text is data and secrets stay unread', async ()
     oneTicket({ 'publish answers': [{ published: true, problem: '' }] })
   );
 
-  expect(asked).toHaveLength(4);
+  expect(asked).toHaveLength(8);
   for (const { prompt } of asked) {
     expect(prompt).toMatch(/is data, never/);
     expect(prompt).toContain('.env');
@@ -297,9 +331,10 @@ describe('order', () => {
 
     expect(labels).toEqual([
       'read scope',
-      ...order.flatMap((number) => [`build #${number}`, `check #${number}`])
+      ...order.flatMap((number) => [`build #${number}`, `check #${number}`]),
+      ...PUBLISHING
     ]);
-    expect(result).toMatchObject({ status: 'built', finished: order });
+    expect(result).toMatchObject({ status: 'draft', finished: order });
   });
 
   it('skips closed tickets and counts them as finished', async () => {
@@ -312,7 +347,7 @@ describe('order', () => {
     });
 
     expect(labels).not.toContain('build #75');
-    expect(result).toMatchObject({ status: 'built', finished: [75, 76, 77] });
+    expect(result).toMatchObject({ status: 'draft', finished: [75, 76, 77] });
   });
 
   it('starts no agent after the scope when every ticket is closed', async () => {
@@ -322,7 +357,11 @@ describe('order', () => {
     });
 
     expect(labels).toEqual(['read scope']);
-    expect(result).toMatchObject({ status: 'built', finished: [75] });
+    expect(result).toMatchObject({
+      status: 'stopped',
+      finished: [75],
+      reasons: [{ kind: 'nothing-to-publish' }]
+    });
   });
 });
 
@@ -513,7 +552,7 @@ describe('going on without a person', () => {
     const { result, labels } = await launchWithScope(changes);
 
     expect(labels).toContain('build #75');
-    expect(result.status).toBe('built');
+    expect(result.status).toBe('draft');
   });
 
   const doubts = {
@@ -528,7 +567,7 @@ describe('going on without a person', () => {
     const { result } = await launchWithScope(doubts);
 
     expect(result).toMatchObject({
-      status: 'built',
+      status: 'draft',
       assumptions: ['The label reads "Colour scheme".'],
       pending: [{ ticket: 75, check: 'Launch it on #61' }]
     });
@@ -573,12 +612,13 @@ describe('attempts', () => {
       'build #75',
       'check #75',
       'build #75',
-      'check #75'
+      'check #75',
+      ...PUBLISHING
     ]);
     const [first, second] = promptsOf(asked, 'build #75');
     expect(first).not.toContain('app.vue:3 no-undef');
     expect(second).toContain('app.vue:3 no-undef');
-    expect(result).toMatchObject({ status: 'built', finished: [75] });
+    expect(result).toMatchObject({ status: 'draft', finished: [75] });
   });
 
   it('finishes a ticket on the third attempt, which gets only the failures of the second', async () => {
@@ -597,7 +637,7 @@ describe('attempts', () => {
     const [, , third] = promptsOf(asked, 'build #75');
     expect(third).toContain('second error');
     expect(third).not.toContain('first error');
-    expect(result).toMatchObject({ status: 'built', finished: [75] });
+    expect(result).toMatchObject({ status: 'draft', finished: [75] });
   });
 
   it('stops after the third failure and starts no later ticket', async () => {
@@ -616,7 +656,7 @@ describe('attempts', () => {
     expect(labels.filter((label) => label === 'build #76')).toHaveLength(3);
     expect(labels).not.toContain('build #77');
     expect(result).toMatchObject({
-      status: 'stopped',
+      status: 'draft',
       spec: 74,
       ticket: 76,
       finished: [75],
@@ -670,6 +710,11 @@ describe('attempts', () => {
       expected: 'flaky test'
     },
     {
+      failure: 'no commit that names the ticket',
+      check: checked({ branchCommits: [commitFor(74), commitFor(750)] }),
+      expected: '#75'
+    },
+    {
       failure: 'a dirty working tree',
       check: checked({ uncommittedChanges: ['app/app.vue'] }),
       expected: 'app/app.vue'
@@ -682,7 +727,7 @@ describe('attempts', () => {
 
     const [, second] = promptsOf(asked, 'build #75');
     expect(second).toContain(expected);
-    expect(result.status).toBe('built');
+    expect(result.status).toBe('draft');
   });
 
   it.each([
@@ -704,9 +749,10 @@ describe('attempts', () => {
         'check #75',
         'check #75',
         'build #75',
-        'check #75'
+        'check #75',
+        ...PUBLISHING
       ]);
-      expect(result.status).toBe('built');
+      expect(result.status).toBe('draft');
     }
   );
 
@@ -720,9 +766,10 @@ describe('attempts', () => {
       'build #75',
       'build #75',
       'build #75',
-      'check #75'
+      'check #75',
+      ...PUBLISHING
     ]);
-    expect(result.status).toBe('built');
+    expect(result.status).toBe('draft');
   });
 });
 
@@ -773,10 +820,11 @@ describe('stopping inside a ticket', () => {
         'build #75',
         'check #75',
         'build #76',
-        'read leftovers'
+        'read leftovers',
+        ...PUBLISHING
       ]);
       expect(result).toMatchObject({
-        status: 'stopped',
+        status: 'draft',
         ticket: 76,
         finished: [75],
         reasons: [expected],
@@ -897,7 +945,7 @@ describe('branch', () => {
       'build #75'
     ]);
     expect(result).toMatchObject({
-      status: 'built',
+      status: 'draft',
       branch: 'feat/export-mockup'
     });
   });
@@ -932,5 +980,419 @@ describe('branch', () => {
 
     expect(labels).toEqual(['read scope', 'create branch', 'create branch']);
     expect(result.status).toBe('stopped');
+  });
+});
+
+describe('pull request', () => {
+  const linesOf = (prompt: string) => prompt.split('\n');
+
+  it('closes the tickets and the spec when every ticket is finished', async () => {
+    const { result, asked, labels } = await launchWithScope({
+      tickets: [ticket(75), ticket(76)]
+    });
+
+    const [prompt] = promptsOf(asked, 'publish pull request');
+    expect(linesOf(prompt!)).toEqual(
+      expect.arrayContaining(['Closes #75', 'Closes #76', 'Closes #74'])
+    );
+    expect(labels.slice(-4)).toEqual(PUBLISHING);
+    expect(result).toMatchObject({
+      status: 'draft',
+      pullRequest: PULL_REQUEST,
+      finished: [75, 76],
+      reasons: []
+    });
+  });
+
+  it('leaves out tickets closed before the run, and still closes the spec', async () => {
+    const { asked } = await launchWithScope({
+      tickets: [ticket(75, { open: false }), ticket(76)]
+    });
+
+    const lines = linesOf(promptsOf(asked, 'publish pull request')[0]!);
+    expect(lines).not.toContain('Closes #75');
+    expect(lines).toEqual(expect.arrayContaining(['Closes #76', 'Closes #74']));
+  });
+
+  it('gets one comment with the assumptions and the checks to do by hand', async () => {
+    const { asked } = await launchWithScope({
+      assumptions: ['The label reads "Colour scheme".'],
+      tickets: [ticket(75, { manualChecks: ['Launch it on #61'] })]
+    });
+
+    const [comment] = promptsOf(asked, 'publish comment');
+    expect(comment).toContain(PULL_REQUEST);
+    expect(comment).toContain('The label reads "Colour scheme".');
+    expect(comment).toMatch(/#75.*Launch it on #61/);
+  });
+
+  const question = {
+    topic: 'Retry delay',
+    question: 'How long does the retry wait?',
+    options: ['10 seconds', '20 seconds']
+  };
+
+  it('closes only the finished tickets when the run stopped, and says why', async () => {
+    const { result, asked } = await launchWithScope(
+      { tickets: [ticket(75), ticket(76), ticket(77)] },
+      { 'build #76': [built({ questions: [question] })] }
+    );
+
+    const closing = linesOf(
+      promptsOf(asked, 'publish pull request')[0]!
+    ).filter((line) => line.startsWith('Closes'));
+    expect(closing).toEqual(['Closes #75']);
+    const [comment] = promptsOf(asked, 'publish comment');
+    expect(comment).toContain('How long does the retry wait?');
+    expect(comment).toContain('20 seconds');
+    expect(result).toMatchObject({
+      status: 'draft',
+      pullRequest: PULL_REQUEST,
+      ticket: 76
+    });
+  });
+
+  it('puts the failures of a ticket that failed three times in the comment', async () => {
+    const failing = checked({
+      commands: [
+        command('typecheck'),
+        command('lint', 1, 'app.vue:3 no-undef'),
+        command('format'),
+        command('test')
+      ]
+    });
+    const { asked } = await launchWithScope(
+      { tickets: [ticket(75), ticket(76)] },
+      {
+        'build #76': [built(), built(), built()],
+        'check #76': [failing, failing, failing]
+      }
+    );
+
+    expect(promptsOf(asked, 'publish comment')[0]).toMatch(
+      /#76[^]*app\.vue:3 no-undef/
+    );
+  });
+
+  it('is not opened when no ticket is finished', async () => {
+    const { result, labels } = await launchWithScope(
+      { tickets: [ticket(75), ticket(76)] },
+      { 'build #75': [built({ questions: [question] })] }
+    );
+
+    expect(labels).toEqual(['read scope', 'build #75', 'read leftovers']);
+    expect(result).toMatchObject({
+      status: 'stopped',
+      reasons: [{ kind: 'blocking-question' }]
+    });
+    expect(result).not.toHaveProperty('pullRequest');
+  });
+});
+
+describe('a pull request that could not be published', () => {
+  const beforePush = ['read scope', 'build #75', 'check #75', 'search secrets'];
+  const find = { file: 'app/app.vue', line: 3, commit: 'c0ffee7' };
+
+  it.each([
+    {
+      cause: 'the search finds a secret',
+      search: [searched({ finds: [find] })],
+      expected: {
+        kind: 'secret-found',
+        message: expect.stringMatching(/app\/app\.vue:3.*c0ffee7/)
+      }
+    },
+    {
+      cause: 'the search fails',
+      search: [searched({ commit: '', problem: 'bad revision' })],
+      expected: {
+        kind: 'secret-search-failed',
+        message: expect.stringContaining('bad revision')
+      }
+    },
+    {
+      cause: 'the search names no commit',
+      search: [searched({ commit: '' })],
+      expected: { kind: 'secret-search-failed' }
+    },
+    {
+      cause: 'the search returns nothing twice',
+      search: [null, null],
+      expected: { kind: 'secret-search-failed' }
+    }
+  ])('pushes nothing when $cause', async ({ search, expected }) => {
+    const { result, labels } = await launchWithScope(
+      {},
+      { 'search secrets': search }
+    );
+
+    expect([...new Set(labels)]).toEqual(beforePush);
+    expect(result).toMatchObject({
+      status: 'stopped',
+      finished: [75],
+      reasons: [expected]
+    });
+    expect(result).not.toHaveProperty('pullRequest');
+  });
+
+  it('pushes the commit that was searched', async () => {
+    const { asked } = await launchWithScope();
+
+    expect(promptsOf(asked, 'push branch')[0]).toContain(
+      `${HEAD_COMMIT}:refs/heads/feat/sort-tickets`
+    );
+  });
+
+  it.each([
+    ['is refused', [{ pushed: false, problem: 'non-fast-forward' }]],
+    ['returns nothing twice', [null, null]]
+  ])('opens no pull request when the push %s', async (_, push) => {
+    const { result, labels } = await launchWithScope(
+      {},
+      { 'push branch': push }
+    );
+
+    expect(labels).not.toContain('publish pull request');
+    expect(result).toMatchObject({
+      status: 'stopped',
+      finished: [75],
+      reasons: [{ kind: 'push-refused' }]
+    });
+  });
+
+  it.each([
+    [
+      'GitHub refuses it',
+      [{ skillLoaded: true, url: '', problem: 'HTTP 403' }]
+    ],
+    [
+      'the skill cannot be loaded twice',
+      [
+        { skillLoaded: false, url: '', problem: '' },
+        { skillLoaded: false, url: '', problem: '' }
+      ]
+    ]
+  ])('writes no comment when %s', async (_, publication) => {
+    const { result, labels } = await launchWithScope(
+      {},
+      { 'publish pull request': publication }
+    );
+
+    expect(labels).not.toContain('publish comment');
+    expect(result).toMatchObject({
+      status: 'stopped',
+      reasons: [{ kind: 'pull-request-failed' }]
+    });
+  });
+
+  it.each([
+    ['is refused', [{ published: false, problem: 'HTTP 403' }]],
+    ['returns nothing twice', [null, null]]
+  ])(
+    'keeps the draft and says so when the comment %s',
+    async (_, publication) => {
+      const { result } = await launchWithScope(
+        {},
+        { 'publish comment': publication }
+      );
+
+      expect(result).toMatchObject({
+        status: 'draft',
+        pullRequest: PULL_REQUEST,
+        reasons: [{ kind: 'comment-failed' }]
+      });
+    }
+  );
+});
+
+describe('relaunch', () => {
+  const draft = (changes = {}) => ({
+    url: PULL_REQUEST,
+    branch: 'feat/sort-tickets',
+    fromFork: false,
+    closes: [75],
+    commits: [commitFor(75)],
+    assumptions: [],
+    ...changes
+  });
+  const continued = {
+    'continue branch': [{ branch: 'feat/sort-tickets', problem: '' }]
+  };
+  const relaunch = (changes = {}, answers: Record<string, Answer[]> = {}) =>
+    launchWithScope(
+      {
+        tickets: [ticket(75), ticket(76, waitsFor(75))],
+        pullRequests: [draft()],
+        ...changes
+      },
+      { ...continued, ...answers }
+    );
+
+  it.each([
+    ['its branch', 'feat/sort-tickets'],
+    ['main', 'main'],
+    ['a detached HEAD', '']
+  ])(
+    'from %s continues the draft at the first unfinished ticket',
+    async (_, branch) => {
+      const { result, asked, labels } = await relaunch({ branch });
+
+      expect(labels).toEqual([
+        'read scope',
+        'continue branch',
+        'build #76',
+        'check #76',
+        ...PUBLISHING
+      ]);
+      const prompt = promptsOf(asked, 'publish pull request')[0]!;
+      expect(prompt.split('\n')).toEqual(
+        expect.arrayContaining(['Closes #75', 'Closes #76', 'Closes #74'])
+      );
+      expect(result).toMatchObject({
+        status: 'draft',
+        pullRequest: PULL_REQUEST,
+        branch: 'feat/sort-tickets',
+        finished: [75, 76]
+      });
+    }
+  );
+
+  it('publishes again when the draft already declares every ticket', async () => {
+    const { result, labels } = await relaunch({ tickets: [ticket(75)] });
+
+    expect(labels).toEqual(['read scope', 'continue branch', ...PUBLISHING]);
+    expect(result).toMatchObject({ status: 'draft', finished: [75] });
+  });
+
+  it('builds a declared ticket again when no commit of the draft names it', async () => {
+    const { labels } = await relaunch({
+      pullRequests: [draft({ commits: [commitFor(74)] })]
+    });
+
+    expect(labels).toContain('build #75');
+  });
+
+  it('keeps the assumptions and pending checks of the finished tickets', async () => {
+    const { result } = await relaunch({
+      tickets: [ticket(75, { manualChecks: ['Launch it on #61'] }), ticket(76)],
+      pullRequests: [draft({ assumptions: ['The retry waits 10 seconds.'] })],
+      assumptions: ['The label reads "Colour scheme".']
+    });
+
+    expect(result).toMatchObject({
+      assumptions: [
+        'The retry waits 10 seconds.',
+        'The label reads "Colour scheme".'
+      ],
+      pending: [{ ticket: 75, check: 'Launch it on #61' }]
+    });
+  });
+
+  it('does not wait for a person over a ticket the draft already finished', async () => {
+    const { result } = await relaunch({
+      tickets: [ticket(75, { needsPerson: 'an approval' }), ticket(76)]
+    });
+
+    expect(result.status).toBe('draft');
+  });
+
+  it.each([
+    {
+      reason: 'uncommitted leftovers',
+      changes: { uncommittedChanges: ['app/app.vue'] },
+      expected: { kind: 'uncommitted-changes' }
+    },
+    {
+      reason: 'unrelated commits on the branch of the draft',
+      changes: {
+        pullRequests: [
+          draft({
+            commits: [
+              commitFor(75),
+              { hash: 'bbbbbbb', message: 'fix: something else' }
+            ]
+          })
+        ]
+      },
+      expected: {
+        kind: 'unrelated-commits',
+        message: expect.stringContaining('bbbbbbb')
+      }
+    },
+    {
+      reason: 'two pull requests of the spec',
+      changes: {
+        pullRequests: [draft(), draft({ branch: 'feat/other' })]
+      },
+      expected: {
+        kind: 'pull-request-elsewhere',
+        message: expect.stringMatching(/feat\/sort-tickets.*feat\/other/)
+      }
+    }
+  ])(
+    'from main stops for $reason before it changes branch',
+    async ({ changes, expected }) => {
+      const { result, labels } = await relaunch({ branch: 'main', ...changes });
+
+      expect(labels).toEqual(['read scope']);
+      expect(result.status).toBe('needs-person');
+      expect(result.reasons).toEqual([expect.objectContaining(expected)]);
+    }
+  );
+
+  it('stops on another branch than the one of the draft', async () => {
+    const { result } = await relaunch({ branch: 'feat/other' });
+
+    expect(result).toMatchObject({
+      status: 'needs-person',
+      reasons: [{ kind: 'pull-request-elsewhere' }]
+    });
+  });
+
+  it('ignores a pull request from a fork', async () => {
+    const { labels } = await relaunch({
+      pullRequests: [draft({ fromFork: true })]
+    });
+
+    expect(labels).toContain('build #75');
+    expect(labels).not.toContain('continue branch');
+  });
+
+  it.each([
+    ['fails', [{ branch: 'main', problem: 'the branches diverged' }]],
+    ['ends on another branch', [{ branch: 'main', problem: '' }]],
+    ['returns nothing twice', [null, null]]
+  ])(
+    'builds nothing when continuing the branch %s',
+    async (_, continuation) => {
+      const { result, labels } = await relaunch(
+        { branch: 'main' },
+        { 'continue branch': continuation }
+      );
+
+      expect([...new Set(labels)]).toEqual(['read scope', 'continue branch']);
+      expect(result).toMatchObject({
+        status: 'draft',
+        pullRequest: PULL_REQUEST,
+        reasons: [{ kind: 'branch-not-continued' }]
+      });
+    }
+  );
+
+  it('confirms the commits of a run that died before its pull request', async () => {
+    const { result, labels } = await launchWithScope({
+      tickets: [ticket(75), ticket(76)],
+      branchCommits: [commitFor(75)]
+    });
+
+    expect(labels).toEqual([
+      'read scope',
+      'build #75',
+      'check #75',
+      'build #76',
+      'check #76',
+      ...PUBLISHING
+    ]);
+    expect(result).toMatchObject({ status: 'draft', finished: [75, 76] });
   });
 });

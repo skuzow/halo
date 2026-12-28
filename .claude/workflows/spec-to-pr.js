@@ -1,12 +1,13 @@
 export const meta = {
   name: 'spec-to-pr',
   description:
-    'Build the tickets of a spec one by one on a local branch, or return everything it needs from a person first',
-  phases: [{ title: 'Scope' }, { title: 'Tickets' }]
+    'Build the tickets of a spec one by one and publish them as a draft pull request, or return everything it needs from a person first',
+  phases: [{ title: 'Scope' }, { title: 'Tickets' }, { title: 'Pull request' }]
 };
 
 const AGENT_TRIES = 2;
 const TICKET_ATTEMPTS = 3;
+const COMMENT_MARKER = '<!-- spec-to-pr -->';
 const HUMAN_LABEL = 'ready-for-human';
 const CHECKS = ['typecheck', 'lint', 'format', 'test'];
 
@@ -61,10 +62,18 @@ const QUESTIONS = objects({
   options: { ...strings, minItems: 2 }
 });
 const UNCOMMITTED_CHANGES = { ...strings, description: 'Paths' };
+const COMMITS = objects({
+  hash: { type: 'string' },
+  message: { type: 'string', description: 'Subject and body' }
+});
+const PROBLEM = {
+  type: 'string',
+  description: 'Why it could not be done, or an empty string'
+};
 
-const PUBLISHED_ANSWERS = object({
+const PUBLISHED_COMMENT = object({
   published: { type: 'boolean' },
-  problem: { type: 'string', description: 'Why not, or an empty string' }
+  problem: PROBLEM
 });
 
 const SCOPE = object({
@@ -106,18 +115,27 @@ const SCOPE = object({
     description: 'The current branch, or an empty string when HEAD is detached'
   },
   uncommittedChanges: UNCOMMITTED_CHANGES,
-  branchCommits: objects({
-    hash: { type: 'string' },
-    message: { type: 'string', description: 'Subject and body' }
+  branchCommits: COMMITS,
+  pullRequests: objects({
+    url: { type: 'string' },
+    branch: { type: 'string' },
+    fromFork: { type: 'boolean' },
+    closes: {
+      type: 'array',
+      items: { type: 'integer' },
+      description: 'Issues its body declares with Closes'
+    },
+    commits: COMMITS,
+    assumptions: {
+      ...strings,
+      description: 'The ones listed in its report comment'
+    }
   })
 });
 
-const CREATED_BRANCH = object({
+const CURRENT_BRANCH = object({
   branch: { type: 'string', description: 'The current branch afterwards' },
-  problem: {
-    type: 'string',
-    description: 'Why it could not be created, or an empty string'
-  }
+  problem: PROBLEM
 });
 
 const LEFTOVERS = object({ uncommittedChanges: UNCOMMITTED_CHANGES });
@@ -152,7 +170,26 @@ const CHECK_RESULTS = object({
       description: 'The original error lines, or an empty string on success'
     }
   }),
-  uncommittedChanges: UNCOMMITTED_CHANGES
+  uncommittedChanges: UNCOMMITTED_CHANGES,
+  branchCommits: COMMITS
+});
+
+const SECRET_SEARCH = object({
+  commit: { type: 'string', description: 'The full hash of HEAD' },
+  finds: objects({
+    file: { type: 'string' },
+    line: { type: 'integer' },
+    commit: { type: 'string', description: 'The short hash that adds it' }
+  }),
+  problem: PROBLEM
+});
+
+const PUSH = object({ pushed: { type: 'boolean' }, problem: PROBLEM });
+
+const PULL_REQUEST = object({
+  skillLoaded: { type: 'boolean' },
+  url: { type: 'string' },
+  problem: PROBLEM
 });
 
 const GROUND_RULES =
@@ -236,10 +273,13 @@ const blockersOutside = (openTickets, specTickets) =>
       }))
   );
 
-const isFromSpec = ({ message }, specNumbers) =>
+const namesAny = ({ message }, numbers) =>
   [...message.matchAll(/#(\d+)/g)].some(([, number]) =>
-    specNumbers.includes(Number(number))
+    numbers.includes(Number(number))
   );
+
+const hasCommit = ({ number }, commits) =>
+  commits.some((commit) => namesAny(commit, [number]));
 
 const uncommittedReasons = (paths) =>
   paths.length
@@ -251,15 +291,13 @@ const uncommittedReasons = (paths) =>
       ]
     : [];
 
-const reasonsToStop = (scope) => {
+const reasonsToStop = (scope, remaining, ownPullRequests, draft) => {
   const { tickets, questions, uncommittedChanges, unread } = scope;
-  const openTickets = tickets.filter(({ open }) => open);
-  const cycle = openTickets.filter((ticket) =>
-    waitsForItself(ticket, openTickets)
-  );
+  const cycle = remaining.filter((ticket) => waitsForItself(ticket, remaining));
   const specNumbers = [spec, ...tickets.map(({ number }) => number)];
-  const unrelatedCommits = scope.branchCommits.filter(
-    (commit) => !isFromSpec(commit, specNumbers)
+  const commits = draft ? draft.commits : scope.branchCommits;
+  const unrelatedCommits = commits.filter(
+    (commit) => !namesAny(commit, specNumbers)
   );
 
   return [
@@ -275,8 +313,8 @@ const reasonsToStop = (scope) => {
       kind: 'no-testing-decisions',
       message: `#${spec} has no Testing Decisions that agree on its seams`
     },
-    ...ticketsForPerson(openTickets),
-    ...blockersOutside(openTickets, tickets),
+    ...ticketsForPerson(remaining),
+    ...blockersOutside(remaining, tickets),
     cycle.length && {
       kind: 'cycle',
       message: `These tickets wait for each other: ${cycle.map(referenceOf).join(', ')}`
@@ -286,6 +324,11 @@ const reasonsToStop = (scope) => {
       ...question
     })),
     ...uncommittedReasons(uncommittedChanges),
+    ownPullRequests.length &&
+      !draft && {
+        kind: 'pull-request-elsewhere',
+        message: `#${spec} has one pull request, on its own branch. Switch to the branch to continue, or close what is left over: ${ownPullRequests.map((own) => `${own.url} on ${own.branch}`).join(', ')}`
+      },
     unrelatedCommits.length && {
       kind: 'unrelated-commits',
       message: `The branch has commits that name neither the spec nor its tickets: ${unrelatedCommits.map(({ hash, message }) => `${hash} ${message.split('\n')[0]}`).join('; ')}`
@@ -313,7 +356,7 @@ An earlier agent may have left part of this ticket behind: look at "git status" 
 - Seams: the person agreed to the ones in the spec's Testing Decisions, so use them without asking. If the ticket needs another one, report it in neededSeams.
 - Dependencies: add only those that the spec, a ticket or an answer names, in a version older than pnpm's minimum release age and without excluding any package from that limit. If the ticket needs another one, report it in unnamedDependencies.
 - Doubts: nobody can reply while you work. Sort each one with "Blocking question or assumption" in .claude/skills/spec-scope/SKILL.md, and report it in questions or assumptions.
-- Commits: name ${reference} in every message, in the style of "git log" and without AI attribution. Let the hooks run. Only add new commits: keep the existing history as it is, and push nothing.
+- Commits: name ${reference} in every message, without a closing keyword such as Closes, in the style of "git log" and without AI attribution. Let the hooks run. Only add new commits: keep the existing history as it is, and push nothing.
 
 As soon as you have something for questions, unnamedDependencies or neededSeams, stop there and leave uncommitted changes where they are. Otherwise finish every acceptance criterion except the checks by hand, and commit everything.`,
     doubts.assumptions.length &&
@@ -357,14 +400,21 @@ const failuresIn = ({ commands, uncommittedChanges }) => [
     : [])
 ];
 
-const runChecks = async (subject) => {
-  const label = `check ${subject}`;
+const runChecks = async (ticket) => {
+  const label = `check ${referenceOf(ticket)}`;
   const results = await askWithSkill(
     'spec-checks',
     `Run these checks: ${CHECKS.map((name) => `pnpm ${name}`).join(', ')}.`,
     { label, phase: 'Tickets', schema: CHECK_RESULTS }
   );
-  return results ? failuresIn(results) : [noResultMessage(label)];
+  if (!results) return [noResultMessage(label)];
+
+  return [
+    ...failuresIn(results),
+    ...(hasCommit(ticket, results.branchCommits)
+      ? []
+      : [`No commit on the branch names ${referenceOf(ticket)}`])
+  ];
 };
 
 const attemptTicket = async (ticket, previousFailures) => {
@@ -380,7 +430,7 @@ const attemptTicket = async (ticket, previousFailures) => {
   const needs = needsIn(ticket, build);
   if (needs.length) return { needs, failures: [] };
 
-  return { needs, failures: await runChecks(referenceOf(ticket)) };
+  return { needs, failures: await runChecks(ticket) };
 };
 
 const buildTicket = async (ticket) => {
@@ -430,8 +480,162 @@ const createBranch = () =>
 Name it <type>/<description>, in lowercase words joined by hyphens, after what the spec's title delivers, like the other branches in "git branch -a", for example feat/export-mockup. The name never contains "spec-". If the name is taken, choose another.
 
 Start it from origin/main without tracking it, or from HEAD when HEAD has commits that origin/main lacks.`,
-    { label: 'create branch', phase: 'Tickets', schema: CREATED_BRANCH }
+    { label: 'create branch', phase: 'Tickets', schema: CURRENT_BRANCH }
   );
+
+const searchSecrets = () =>
+  ask(
+    `Search what the next push would publish for secrets: every line that the commits in origin/main..HEAD add, also the ones a later commit removes. Look for private keys, tokens, passwords, connection strings with credentials, and committed .env files. Names of variables, placeholders and values made up for a test are not secrets.
+
+Report each find as its file, line and commit. The value itself goes nowhere: not in your answer, a file or a command. Change nothing and push nothing.`,
+    { label: 'search secrets', phase: 'Pull request', schema: SECRET_SEARCH }
+  );
+
+const pushBranch = (commit) =>
+  ask(
+    `Run exactly "git push origin ${commit}:refs/heads/${branch}". Only that commit was searched for secrets. If the push is refused, by the remote or a hook, leave it at that and report the reason without any secret it quotes: no force, no pull, no other branch.`,
+    { label: 'push branch', phase: 'Pull request', schema: PUSH }
+  );
+
+const pullRequestPrompt = (closing, unfinished) => {
+  const references = [
+    ...closing.map((number) => `Closes #${number}`),
+    unfinished.length ? `Part of #${spec}` : `Closes #${spec}`
+  ];
+  const sections = [
+    `Publish the branch ${branch}, which is already pushed, as the one pull request of spec #${spec}. If the branch has an open pull request, rewrite its title and body, and turn it back into a draft if it is ready. Otherwise create it as a draft against main. Pass the body through a file outside the repository. Merge nothing, push nothing and leave the working tree as it is.
+
+- Title: what the spec delivers, in the style of the last merged pull requests.
+- Body: starts with the lines inside <references>, word for word, then the sections of the skill. These lines hold the only closing keywords of the body.
+- Summary: ends with "New \`why:\` comments to review (ADR-0006):" and the file and reason of each comment starting with "why:" that "git diff origin/main...HEAD" adds, if there are any.
+- Evidence: ${CHECKS.map((name) => `pnpm ${name}`).join(', ')} passed on the last commit of every ticket in <references>. Claim nothing else that you did not see yourself.
+- Leave out assumptions and checks to do by hand, which go in a comment, and any AI attribution.
+
+<references>
+${references.join('\n')}
+</references>`,
+    unfinished.length &&
+      `The run stopped before these tickets were finished, so say that the pull request is incomplete, and that the branch may hold part of the first one: ${unfinished.map((number) => `#${number}`).join(', ')}`
+  ];
+  return sections.filter(Boolean).join('\n\n');
+};
+
+const describeReason = ({ message, question, options, failures = [] }) => {
+  const text = message ?? `${question} (${options.join(' / ')})`;
+  return [
+    `- ${text}`,
+    ...failures.map((failure) => `\n\`\`\`\`text\n${failure}\n\`\`\`\`\n`)
+  ].join('\n');
+};
+
+const commentBody = (reasons) => {
+  const section = (title, items) =>
+    `### ${title}\n\n${items.length ? items.join('\n') : 'None.'}`;
+
+  return [
+    COMMENT_MARKER,
+    '## Report of /spec-to-pr',
+    reasons.length && section('Why it stopped', reasons.map(describeReason)),
+    section(
+      'Assumptions',
+      doubts.assumptions.map((assumption) => `- ${assumption}`)
+    ),
+    section(
+      'To check by hand',
+      doubts.pending.map(({ ticket, check }) => `- [ ] #${ticket}: ${check}`)
+    )
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+};
+
+const publishComment = (reasons) =>
+  ask(
+    `Publish the text inside <comment> as a comment on ${pullRequest}, word for word. If the signed-in account already has a comment there that contains ${COMMENT_MARKER}, replace the text of that comment instead of adding another. Pass the text through a file outside the repository, so the shell expands nothing in it.
+
+<comment>
+${commentBody(reasons)}
+</comment>`,
+    {
+      label: 'publish comment',
+      phase: 'Pull request',
+      schema: PUBLISHED_COMMENT
+    }
+  );
+
+const problemsInSearch = (search) => {
+  if (!search || search.problem || !/^[0-9a-f]{40,64}$/.test(search.commit))
+    return [
+      {
+        kind: 'secret-search-failed',
+        message: `The commits could not be searched for secrets, so nothing was pushed. ${search ? search.problem : noResultMessage('search secrets')}`
+      }
+    ];
+  return search.finds.map(({ file, line, commit }) => ({
+    kind: 'secret-found',
+    message: `Possible secret in ${file}:${line}, added by ${commit}. Nothing was pushed. Take it out of the commits too`
+  }));
+};
+
+const publish = async (closing, unfinished, reasons) => {
+  const search = await searchSecrets();
+  const problems = problemsInSearch(search);
+  if (problems.length) return problems;
+
+  const push = await pushBranch(search.commit);
+  if (!push?.pushed)
+    return [
+      {
+        kind: 'push-refused',
+        message: `${branch} could not be pushed: ${push ? push.problem : noResultMessage('push branch')}`
+      }
+    ];
+
+  const label = 'publish pull request';
+  const published = await askWithSkill(
+    'pr',
+    pullRequestPrompt(closing, unfinished),
+    { label, phase: 'Pull request', schema: PULL_REQUEST }
+  );
+  if (published?.url) pullRequest = published.url;
+  if (!published?.url || published.problem)
+    return [
+      {
+        kind: 'pull-request-failed',
+        message: `${branch} is pushed, but its pull request could not be published: ${published ? published.problem : noResultMessage(label)}`
+      }
+    ];
+
+  const comment = await publishComment(reasons);
+  if (!comment?.published)
+    return [
+      {
+        kind: 'comment-failed',
+        message: `The comment of the pull request could not be published: ${comment ? comment.problem : noResultMessage('publish comment')}`
+      }
+    ];
+  return [];
+};
+
+const isUnnamed = (name) => ['main', ''].includes(name);
+
+const draftToContinue = (branch, ownPullRequests) =>
+  isUnnamed(branch) && ownPullRequests.length === 1
+    ? ownPullRequests[0]
+    : ownPullRequests.find((own) => own.branch === branch);
+
+const continueBranch = async (name) => {
+  const label = 'continue branch';
+  const continuation = await ask(
+    `Bring the current directory to the branch ${name}, so that work can continue on it: run "git fetch origin", switch to ${name} with "git switch" if it is not the current branch, and fast-forward it to origin/${name} when it is behind. Commits it has and origin lacks stay. If the branches diverged, or it is in use in another worktree, stop there and report that as the problem. Rewrite and discard nothing, and push nothing.`,
+    { label, phase: 'Tickets', schema: CURRENT_BRANCH }
+  );
+  if (!continuation) return noResultMessage(label);
+  if (continuation.problem) return continuation.problem;
+  return continuation.branch === name
+    ? ''
+    : `The current branch is "${continuation.branch}"`;
+};
 
 phase('Scope');
 
@@ -443,7 +647,7 @@ if (answers) {
 <answers>
 ${answers}
 </answers>`,
-    { label, phase: 'Scope', schema: PUBLISHED_ANSWERS }
+    { label, phase: 'Scope', schema: PUBLISHED_COMMENT }
   );
   if (!publication) return noResultFrom(label);
   if (!publication.published)
@@ -461,30 +665,64 @@ if (!scope) return noResultFrom('read scope');
 
 const openTickets = scope.tickets.filter(({ open }) => open);
 const numbersOf = (tickets) => tickets.map(({ number }) => number);
+const ownPullRequests = scope.pullRequests.filter(({ fromFork }) => !fromFork);
+const draft = draftToContinue(scope.branch, ownPullRequests);
+const isDeclared = (ticket) =>
+  draft?.closes.includes(ticket.number) && hasCommit(ticket, draft.commits);
+const remaining = openTickets.filter((ticket) => !isDeclared(ticket));
 const doubts = {
-  assumptions: [...scope.assumptions],
+  assumptions: [
+    ...new Set([...(draft?.assumptions ?? []), ...scope.assumptions])
+  ],
   pending: openTickets.flatMap(({ number, manualChecks }) =>
     manualChecks.map((check) => ({ ticket: number, check }))
   )
 };
 
-const reasons = reasonsToStop(scope);
-if (reasons.length)
+const scopeReasons = reasonsToStop(scope, remaining, ownPullRequests, draft);
+if (scopeReasons.length)
   return {
     status: 'needs-person',
     spec,
-    reasons,
+    reasons: scopeReasons,
     next: nextLaunch(scope.questions),
     ...doubts
   };
 
-const queue = sortTickets(openTickets);
-const finished = numbersOf(scope.tickets.filter(({ open }) => !open));
+const queue = sortTickets(remaining);
+const finished = numbersOf(
+  scope.tickets.filter((ticket) => !remaining.includes(ticket))
+);
 let { branch } = scope;
+let pullRequest = draft?.url;
+
+const ended = (reasons, details = {}) => ({
+  status: pullRequest ? 'draft' : 'stopped',
+  spec,
+  ...(pullRequest && { pullRequest }),
+  ...details,
+  reasons,
+  next: reasons.length
+    ? nextLaunch(reasons.filter(({ kind }) => kind === 'blocking-question'))
+    : 'Every ticket is finished. Review the branch and wait for CI before you mark the pull request ready.',
+  branch,
+  finished,
+  ...doubts
+});
 
 phase('Tickets');
 
-if (queue.length && ['main', ''].includes(branch)) {
+if (draft) {
+  const problem = await continueBranch(draft.branch);
+  if (problem)
+    return ended([
+      {
+        kind: 'branch-not-continued',
+        message: `The work could not continue on ${draft.branch}: ${problem}`
+      }
+    ]);
+  branch = draft.branch;
+} else if (queue.length && isUnnamed(branch)) {
   const creation = await createBranch();
   if (!creation) return noResultFrom('create branch');
   if (creation.problem)
@@ -496,22 +734,35 @@ if (queue.length && ['main', ''].includes(branch)) {
   branch = creation.branch;
 }
 
+let stop;
 for (const ticket of queue) {
   const needs = await buildTicket(ticket);
-  if (needs.length)
-    return {
-      status: 'stopped',
-      spec,
-      ticket: ticket.number,
-      reasons: [...needs, ...(await readLeftovers())],
-      next: nextLaunch(
-        needs.filter(({ kind }) => kind === 'blocking-question')
-      ),
-      branch,
-      finished,
-      ...doubts
-    };
+  if (needs.length) {
+    stop = { ticket: ticket.number, needs };
+    break;
+  }
   finished.push(ticket.number);
 }
 
-return { status: 'built', spec, branch, finished, ...doubts };
+const reasons = stop ? [...stop.needs, ...(await readLeftovers())] : [];
+const isFinished = ({ number }) => finished.includes(number);
+const closing = numbersOf(openTickets.filter(isFinished));
+const unfinished = numbersOf(queue.filter((ticket) => !isFinished(ticket)));
+
+if (!stop && !closing.length)
+  return {
+    ...ended([
+      {
+        kind: 'nothing-to-publish',
+        message: `Every ticket of #${spec} was already closed, so there is nothing to publish`
+      }
+    ]),
+    next: `Close #${spec} if nothing is missing from it`
+  };
+
+phase('Pull request');
+
+if (closing.length)
+  reasons.push(...(await publish(closing, unfinished, reasons)));
+
+return ended(reasons, stop && { ticket: stop.ticket });
