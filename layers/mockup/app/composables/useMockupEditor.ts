@@ -11,7 +11,10 @@ import {
 } from '#layers/mockup/shared/domain/history';
 import { defaultLook } from '#layers/mockup/shared/domain/look';
 import type { ScreenshotReading } from '#layers/mockup/shared/domain/screenshot';
-import { readScreenshot } from '#layers/mockup/shared/domain/screenshot';
+import {
+  checkPixels,
+  readScreenshot
+} from '#layers/mockup/shared/domain/screenshot';
 import type {
   EditorRefusal,
   HandedOffSource
@@ -98,6 +101,7 @@ export const useMockupEditor = () => {
 
   const replace = async (file: File) => {
     const attempt = ++latestReplace;
+    const isStale = () => !isMounted || attempt !== latestReplace;
     const screenshot = readScreenshot(file);
 
     if (screenshot.kind !== 'upload') {
@@ -105,15 +109,23 @@ export const useMockupEditor = () => {
       return;
     }
 
-    const reading = await readShot(file);
-    const isStale = !isMounted || attempt !== latestReplace;
+    const checked = await checkPixels(screenshot);
 
-    if (reading.kind === 'unreadable') {
-      if (!isStale) replaceRefusal.value = 'unreadable';
+    if (isStale()) return;
+
+    if (checked.kind !== 'upload') {
+      replaceRefusal.value = checked.kind;
       return;
     }
 
-    if (isStale || !history.value) {
+    const reading = await readShot(file);
+
+    if (reading.kind === 'unreadable') {
+      if (!isStale()) replaceRefusal.value = 'unreadable';
+      return;
+    }
+
+    if (isStale() || !history.value) {
       release(reading);
       return;
     }

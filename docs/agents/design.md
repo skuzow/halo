@@ -4,7 +4,7 @@ The Halo design system artifact https://claude.ai/artifact/LmVyaCMWSoSiznWrdCkca
 
 ## Read it
 
-The artifact is private to the person who runs Halo and opens only with their login. They open the link while signed in, and an agent in their session reads it through its artifact tool. If you can't open it, stop and ask them: don't guess the design from the code.
+The artifact is private to the person who runs Halo and opens only with their login. They open the link while signed in, and an agent in their session reads it through its artifact tool. If you can't open it, stop and ask them: don't guess the design from the code. In an unattended run, where nobody can answer, go on and report the comparison with the design as not verified.
 
 1. Read `project/README.md` first. It holds the direction, the tokens' meaning, the type, the icons and how they map onto shadcn-vue.
 2. Read the guideline and preview of the component in hand: `project/components/<Component>/README.md` and `project/components/<Component>/preview.html`.

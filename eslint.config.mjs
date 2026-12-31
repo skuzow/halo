@@ -7,6 +7,7 @@ import { layerBoundaries } from './eslint/layer-boundaries.mjs';
 
 export default withNuxt(
   eslintConfigPrettier,
+  { name: 'halo/workflow-scripts', ignores: ['.claude/workflows/*.js'] },
   ...layerBoundaries,
   ...comments
 ).onResolved(keepJavaScriptConfigsOffCss);

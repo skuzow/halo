@@ -1,5 +1,4 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime';
-import { flushPromises } from '@vue/test-utils';
 import {
   afterEach,
   beforeAll,
@@ -20,16 +19,18 @@ import {
 } from './testing/captureEndpoint';
 import {
   createForm,
-  dispatchTransfer,
-  fileTransfer,
   formStatus,
   generateButton,
   imageFile,
   submitAddress,
+  transferFile,
   uploadFile
 } from './testing/createForm';
 import { currentPath, reachPath } from './testing/navigation';
+import { settle } from './testing/settle';
 import { shotReading } from './testing/shot';
+import { slowFile } from './testing/slowFile';
+import { TOO_MANY_PIXELS } from '#layers/mockup/app/testing/screenshotHeader';
 import { readShot } from '#layers/mockup/app/utils/readShot';
 
 vi.mock(import('#layers/mockup/app/utils/readShot'), () => ({
@@ -59,11 +60,6 @@ const requestSignals = () =>
     .mock.calls.filter(([url]) => url === '/api/capture')
     .map(([, request]) => request?.signal?.aborted);
 
-const settle = async () => {
-  await new Promise((resolve) => setImmediate(resolve));
-  await flushPromises();
-};
-
 const startCapture = async (late = pngAnswer, address = 'vuejs.org') => {
   const finish = captureFinishesLater(late);
   const asked = askedCaptures().length;
@@ -74,6 +70,12 @@ const startCapture = async (late = pngAnswer, address = 'vuejs.org') => {
     finish();
     await settle();
   };
+};
+
+const startCaptureOfTypedAddress = async () => {
+  captureFinishesLater(pngAnswer);
+  await createForm().trigger('submit');
+  await askedFor(1);
 };
 
 const passRetryDelay = async () => {
@@ -89,11 +91,6 @@ const pickSample = () =>
     .findAll('button')
     .find((button) => button.text() === 'skuz.link')!
     .trigger('click');
-
-const transferFile = (type: 'paste' | 'drop') => async (file: File) => {
-  dispatchTransfer(document.body, type, fileTransfer([file]));
-  await flushPromises();
-};
 
 const GIVING_AN_IMAGE = [
   ['uploading', uploadFile],
@@ -406,5 +403,135 @@ describe('changing your mind while a finished Capture opens the editor', () => {
 
     expect(currentPath()).toBe('/privacy');
     expect(readShot).not.toHaveBeenCalled();
+  });
+});
+
+describe('changing your mind while Halo reads the size of a screenshot', () => {
+  const SLOW_FILES = [
+    ['a valid one', undefined],
+    ['one with too many pixels', TOO_MANY_PIXELS]
+  ] as const;
+
+  it.each(SLOW_FILES)(
+    'opens the editor with a newer screenshot and drops %s',
+    async (_name, size) => {
+      await mountCreatePage();
+      const older = slowFile(size);
+      const newer = slowFile();
+      await uploadFile(older.file);
+      await uploadFile(newer.file);
+
+      await older.finishReading();
+      expect(currentPath()).toBe('/');
+      expect(formStatus().text()).toBe('');
+      await newer.finishReading();
+
+      await expectEditorWith(newer.file);
+    }
+  );
+
+  it.each(SLOW_FILES)(
+    'keeps the refusal of a newer file and drops %s',
+    async (_name, size) => {
+      await mountCreatePage();
+      const navigations = watchNavigations();
+      const older = slowFile(size);
+      await uploadFile(older.file);
+      await uploadFile(imageFile({ type: 'image/gif' }));
+
+      await older.finishReading();
+
+      expect(formStatus().text()).toBe(
+        "That file isn't a PNG, JPG or WebP. Try another screenshot."
+      );
+      expect(navigations).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(SLOW_FILES)(
+    'drops %s when the address is edited',
+    async (_name, size) => {
+      await mountCreatePage();
+      const navigations = watchNavigations();
+      const { file, finishReading } = slowFile(size);
+      await uploadFile(file);
+
+      await editAddress();
+      await finishReading();
+
+      expectIdleForm();
+      expect(navigations).not.toHaveBeenCalled();
+    }
+  );
+
+  it('drops the screenshot when the address is submitted', async () => {
+    await mountCreatePage();
+    await editAddress();
+    const { file, finishReading } = slowFile();
+    await uploadFile(file);
+
+    await startCaptureOfTypedAddress();
+    await finishReading();
+
+    expect(currentPath()).toBe('/');
+    expect(formStatus().text()).toBe(CAPTURING);
+    expect(requestSignals()).toEqual([false]);
+  });
+
+  it.each(SLOW_FILES)(
+    'drops %s when the person leaves the page',
+    async (_name, size) => {
+      await mountCreatePage();
+      const navigations = watchNavigations();
+      const { file, finishReading } = slowFile(size);
+      await uploadFile(file);
+
+      await useRouter().push('/privacy');
+      await finishReading();
+
+      expect(navigations).toHaveBeenCalledExactlyOnceWith('/privacy');
+      expect(currentPath()).toBe('/privacy');
+    }
+  );
+
+  it('drops the screenshot when the page goes away without a navigation', async () => {
+    await mountCreatePage();
+    const navigations = watchNavigations();
+    const { file, finishReading } = slowFile();
+    await uploadFile(file);
+
+    mounted?.unmount();
+    mounted = undefined;
+    await finishReading();
+
+    expect(navigations).not.toHaveBeenCalled();
+  });
+
+  it('opens the editor with the screenshot when a Capture finishes meanwhile', async () => {
+    await mountCreatePage();
+    const finishCapture = await startCapture();
+    const { file, finishReading } = slowFile();
+    await uploadFile(file);
+
+    await finishCapture();
+    await finishReading();
+
+    await expectEditorWith(file);
+  });
+
+  it('opens the editor with the Capture that finished meanwhile when the screenshot has too many pixels', async () => {
+    await mountCreatePage();
+    const finishCapture = await startCapture();
+    const { file, finishReading } = slowFile(TOO_MANY_PIXELS);
+    await uploadFile(file);
+
+    await finishCapture();
+    expect(currentPath()).toBe('/');
+    await finishReading();
+
+    await reachPath('/editor');
+    await settle();
+    expect(readShot).toHaveBeenCalledOnce();
+    expect(readShot).not.toHaveBeenCalledWith(file);
   });
 });

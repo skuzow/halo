@@ -1,5 +1,6 @@
 import { ESLint } from 'eslint';
-import { describe, expect, it } from 'vitest';
+import { getFileInfo } from 'prettier';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 const eslint = new ESLint();
 
@@ -21,6 +22,12 @@ const rootImportRejected = [
     message: expect.stringContaining('Layers cannot import the root app')
   }
 ];
+
+const ESLINT_START_TIMEOUT = 60_000;
+
+beforeAll(async () => {
+  await lint(LAYER_FILE, '');
+}, ESLINT_START_TIMEOUT);
 
 describe('layer boundaries', () => {
   it.each([
@@ -338,5 +345,30 @@ describe('Vue style blocks', () => {
         message: expect.stringContaining('Tailwind')
       }
     ]);
+  });
+});
+
+describe('workflow scripts', () => {
+  it('leaves out a workflow script, whose top-level return ESLint cannot parse', async () => {
+    expect(await eslint.isPathIgnored('.claude/workflows/fixture.js')).toBe(
+      true
+    );
+  });
+
+  it('lints the test of a workflow script', async () => {
+    const messages = await lint(
+      '.claude/workflows/fixture.test.ts',
+      '// the answer\nexport const answer = 42;\n'
+    );
+
+    expect(messages).toEqual([commentBanned]);
+  });
+
+  it('keeps a workflow script under Prettier', async () => {
+    const { ignored } = await getFileInfo('.claude/workflows/fixture.js', {
+      ignorePath: '.prettierignore'
+    });
+
+    expect(ignored).toBe(false);
   });
 });

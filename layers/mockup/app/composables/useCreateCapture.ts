@@ -10,6 +10,7 @@ import type {
 } from '#layers/mockup/app/utils/handOffSource';
 import { requestCapture } from '#layers/capture/app/utils/requestCapture';
 import { tidyWebAddress } from '#layers/capture/shared/domain/webAddress';
+import { checkPixels } from '#layers/mockup/shared/domain/screenshot';
 import {
   dropHandedOffSource,
   handOffSource,
@@ -34,14 +35,26 @@ export const useCreateCapture = () => {
   const status = ref<Status>();
   let finishedCapture: FinishedCapture | undefined;
 
-  const refuse = (kind: Problem) => {
+  let pixelCheck: Promise<ScreenshotReading> | undefined;
+
+  const showProblem = (kind: Problem) => {
     status.value = { tone: 'error', key: `create.${kind}` };
   };
 
-  const editorRefusal = takeEditorRefusal();
-  if (editorRefusal) refuse(editorRefusal);
+  const dropPixelCheck = () => {
+    pixelCheck = undefined;
+  };
 
-  const dropCapture = () => {
+  const refuse = (kind: Refusal['kind']) => {
+    dropPixelCheck();
+    showProblem(kind);
+  };
+
+  const editorRefusal = takeEditorRefusal();
+  if (editorRefusal) showProblem(editorRefusal);
+
+  const dropPendingSource = () => {
+    dropPixelCheck();
     runningCapture.value?.abort();
     runningCapture.value = undefined;
     status.value = undefined;
@@ -50,16 +63,25 @@ export const useCreateCapture = () => {
 
   const isEditor = (path: string) => path === localePath('/editor');
 
-  const stopRefusingEmptyEditor = router.beforeResolve(
-    (to) => !isEditor(to.path) || hasHandedOffSource()
-  );
+  const waitForPixelCheck = async () => {
+    while (pixelCheck) await pixelCheck;
+  };
+
+  const stopGuardingEditor = router.beforeResolve(async (to) => {
+    if (!isEditor(to.path)) return true;
+
+    await waitForPixelCheck();
+
+    return hasHandedOffSource();
+  });
 
   onBeforeRouteLeave((to) => {
-    if (!isEditor(to.path)) dropCapture();
+    if (!isEditor(to.path)) dropPendingSource();
   });
 
   onBeforeUnmount(() => {
-    stopRefusingEmptyEditor();
+    stopGuardingEditor();
+    dropPixelCheck();
     runningCapture.value?.abort();
   });
 
@@ -72,6 +94,7 @@ export const useCreateCapture = () => {
   };
 
   const capture = async (url: string, typed: string) => {
+    dropPixelCheck();
     const running = new AbortController();
     runningCapture.value = running;
     status.value = { tone: 'info', key: 'create.capturing' };
@@ -93,16 +116,36 @@ export const useCreateCapture = () => {
       };
       await openEditor(finishedCapture);
     } else {
-      refuse(answer.kind);
+      showProblem(answer.kind);
     }
 
     if (runningCapture.value === running) runningCapture.value = undefined;
   };
 
   const openUpload = async (upload: Upload) => {
-    dropCapture();
-    await openEditor(upload);
+    const check = checkPixels(upload);
+    pixelCheck = check;
+    const checked = await check;
+
+    if (pixelCheck !== check) return;
+
+    dropPixelCheck();
+
+    if (checked.kind !== 'upload') {
+      showProblem(checked.kind);
+      return;
+    }
+
+    dropPendingSource();
+    await openEditor(checked);
   };
 
-  return { status, isCapturing, refuse, capture, dropCapture, openUpload };
+  return {
+    status,
+    isCapturing,
+    refuse,
+    capture,
+    dropPendingSource,
+    openUpload
+  };
 };
