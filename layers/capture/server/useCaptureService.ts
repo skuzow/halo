@@ -8,6 +8,8 @@ export const useCaptureService = (event: H3Event) => {
 
   return new CaptureService(
     new VisitorLimiter(env.CAPTURE_LIMIT as RateLimit),
-    new BrowserRunCamera(env.BROWSER as BrowserRun)
+    new BrowserRunCamera(env.BROWSER as BrowserRun, (work) =>
+      event.waitUntil(work)
+    )
   );
 };

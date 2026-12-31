@@ -4,6 +4,15 @@ import { createTestHarness } from 'wrangler';
 import type { BrowserAnswer } from './browserStandIn';
 import type { BrowserSession } from './devToolsConversation';
 
+type Visitor = {
+  postAndLeaveAfter: (
+    stay: number,
+    path: string,
+    body: string,
+    headers: Record<string, string>
+  ) => Promise<string>;
+};
+
 type Browser = {
   answerWith: (answer: BrowserAnswer) => Promise<void>;
   sessions: () => Promise<BrowserSession[]>;
@@ -12,6 +21,10 @@ type Browser = {
 const BROWSER_WORKER = 'browser-stand-in';
 
 const METHODLESS_WORKER = 'methodless';
+
+const LEAVING_VISITOR = 'leaving-visitor';
+
+const HALO_WORKER = 'halo';
 
 export const startServer = async ({
   brokenBindings = []
@@ -42,6 +55,14 @@ export const startServer = async ({
           main: fileURLToPath(new URL('methodlessWorker.ts', import.meta.url)),
           compatibility_date: compatibilityDate
         }
+      },
+      {
+        config: {
+          name: LEAVING_VISITOR,
+          main: fileURLToPath(new URL('leavingVisitor.ts', import.meta.url)),
+          compatibility_date: compatibilityDate,
+          services: [{ binding: 'HALO', service: HALO_WORKER }]
+        }
       }
     ]
   });
@@ -51,6 +72,10 @@ export const startServer = async ({
   const browser = (await harness
     .getWorker(BROWSER_WORKER)
     .getExport()) as unknown as Browser;
+
+  const visitor = (await harness
+    .getWorker(LEAVING_VISITOR)
+    .getExport()) as unknown as Visitor;
 
   const halo = (await harness.getWorker().getExport()) as unknown as Fetcher;
 
@@ -69,6 +94,8 @@ export const startServer = async ({
         headers: { 'content-type': 'application/json' },
         body
       }),
+    // why: the harness's own proxy keeps a request going after its client disconnects, so the visitor who leaves is a Worker that calls Halo directly
+    postAndLeaveAfter: visitor.postAndLeaveAfter.bind(visitor),
     logs: () => harness.getLogs().map(({ message }) => message),
     clearLogs: () => harness.clearLogs(),
     close: () => harness.close()

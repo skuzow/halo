@@ -1,6 +1,12 @@
 import { PNG_SIGNATURE } from './pngSignature';
 
-export type PageBehaviour = 'opens' | 'cannotOpen' | 'breaks' | 'neverSettles';
+export type PageBehaviour =
+  | 'opens'
+  | 'cannotOpen'
+  | 'breaks'
+  | 'neverSettles'
+  | 'cannotShoot'
+  | 'neverShoots';
 
 export type Viewport = {
   width: number;
@@ -207,16 +213,23 @@ export const converse = (
         beyondViewport: params.captureBeyondViewport,
         afterSettling: settled
       });
+
+      if (behaviour === 'neverShoots') return;
+
+      if (behaviour === 'cannotShoot') {
+        send({
+          id,
+          error: { code: -32000, message: 'Unable to capture screenshot' },
+          sessionId
+        });
+        return;
+      }
+
       send({
         id,
         result: { data: btoa(String.fromCharCode(...PNG_SIGNATURE)) },
         sessionId
       });
-    },
-    'Browser.close': ({ id }) => {
-      session.closed = true;
-      send({ id, result: {} });
-      socket.close();
     }
   };
 

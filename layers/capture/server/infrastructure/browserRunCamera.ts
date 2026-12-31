@@ -1,10 +1,15 @@
 import type { Browser } from '@cloudflare/puppeteer';
-import { launch } from '@cloudflare/puppeteer';
+import { acquire, connect } from '@cloudflare/puppeteer';
 import type { ColourScheme } from '#layers/capture/shared/domain/colourScheme';
 
 const DESKTOP_AT_2X = { width: 1440, height: 900, deviceScaleFactor: 2 };
 
 const NAVIGATION_LIMIT = 15_000;
+
+const SESSION_LIMIT = 25_000;
+
+const sessionPath = (sessionId: string) =>
+  `https://browser-run/v1/devtools/browser/${sessionId}`;
 
 const BROWSER_RUN_LIMIT = 'code: 429';
 
@@ -32,16 +37,48 @@ const takeScreenshot = async (
   return page.screenshot({ type: 'png' });
 };
 
-export class BrowserRunCamera {
-  constructor(private readonly browserRun: Pick<BrowserRun, 'fetch'>) {}
+const unopenedAt = (timeLimit: AbortSignal) =>
+  new Promise<CameraAnswer>((resolve) => {
+    timeLimit.addEventListener('abort', () => resolve({ kind: 'unopened' }));
+  });
 
-  async shoot(url: string, colourScheme: ColourScheme): Promise<CameraAnswer> {
+export class BrowserRunCamera {
+  private readonly endpoint: Pick<BrowserRun, 'fetch'>;
+
+  constructor(
+    browserRun: Pick<BrowserRun, 'fetch'>,
+    private readonly keepAlive: (work: Promise<unknown>) => void
+  ) {
+    this.endpoint = {
+      fetch: (input, init) => browserRun.fetch(input, init)
+    };
+  }
+
+  shoot(url: string, colourScheme: ColourScheme): Promise<CameraAnswer> {
+    const timeLimit = AbortSignal.timeout(SESSION_LIMIT);
+    const acquiring = acquire(this.endpoint);
+    const answering = Promise.race([
+      this.shootIn(acquiring, url, colourScheme, timeLimit),
+      unopenedAt(timeLimit)
+    ]);
+
+    this.keepAlive(answering.then(() => this.close(acquiring)));
+
+    return answering;
+  }
+
+  private async shootIn(
+    acquiring: ReturnType<typeof acquire>,
+    url: string,
+    colourScheme: ColourScheme,
+    timeLimit: AbortSignal
+  ): Promise<CameraAnswer> {
     let browser: Browser;
 
     try {
-      browser = await launch({
-        fetch: (input, init) => this.browserRun.fetch(input, init)
-      });
+      const { sessionId } = await acquiring;
+      timeLimit.throwIfAborted();
+      browser = await connect(this.endpoint, sessionId);
     } catch (error) {
       return { kind: isBrowserRunLimit(error) ? 'busy' : 'unopened' };
     }
@@ -53,8 +90,15 @@ export class BrowserRunCamera {
       };
     } catch {
       return { kind: 'unopened' };
-    } finally {
-      await browser.close();
+    }
+  }
+
+  private async close(acquiring: ReturnType<typeof acquire>) {
+    try {
+      const { sessionId } = await acquiring;
+      await this.endpoint.fetch(sessionPath(sessionId), { method: 'DELETE' });
+    } catch {
+      return;
     }
   }
 }

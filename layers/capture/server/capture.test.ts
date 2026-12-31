@@ -59,6 +59,10 @@ const LIMIT_TEST_TIMEOUT = 15_000;
 
 const NAVIGATION_TEST_TIMEOUT = 25_000;
 
+const CAPTURE_LIMIT = 25_000;
+
+const CAPTURE_LIMIT_TEST_TIMEOUT = 45_000;
+
 const currentMinute = () => Math.floor(Date.now() / MINUTE);
 
 // why: Miniflare starts counting again at every full minute, so requests on both sides of one do not add up
@@ -84,6 +88,13 @@ const fourTimes = async (request: () => Promise<number>) => [
 const captureFourTimes = (ip: string) =>
   fourTimes(async () => (await capture('vuejs.org', ip)).status);
 
+const expectOnlySession = (expected: object, timeout = 1_000) =>
+  vi.waitFor(
+    async () =>
+      expect(await server.browser.sessions()).toMatchObject([expected]),
+    { timeout }
+  );
+
 describe('capture route', () => {
   beforeAll(async () => {
     server = await startServer();
@@ -107,12 +118,10 @@ describe('capture route', () => {
       expect([...new Uint8Array(await response.arrayBuffer())]).toEqual(
         PNG_SIGNATURE
       );
-      expect(await server.browser.sessions()).toMatchObject([
-        {
-          visits: [{ address: 'https://vuejs.org/guide', colourScheme }],
-          closed: true
-        }
-      ]);
+      await expectOnlySession({
+        visits: [{ address: 'https://vuejs.org/guide', colourScheme }],
+        closed: true
+      });
     }
   );
 
@@ -138,12 +147,13 @@ describe('capture route', () => {
     await captureIn('dark');
     await captureIn('dark');
 
+    await vi.waitFor(async () =>
+      expect(await server.browser.sessions()).toMatchObject([
+        { visits: [{}], closed: true },
+        { visits: [{}], closed: true }
+      ])
+    );
     const sessions = await server.browser.sessions();
-
-    expect(sessions).toMatchObject([
-      { visits: [{}], closed: true },
-      { visits: [{}], closed: true }
-    ]);
     expect(sessions.map(({ options }) => options)).toEqual([{}, {}]);
   });
 
@@ -179,9 +189,7 @@ describe('capture route', () => {
       expect(response.status).toBe(502);
       expect(waited).toBeGreaterThan(14_000);
       expect(waited).toBeLessThan(18_000);
-      expect(await server.browser.sessions()).toMatchObject([
-        { screenshots: [], closed: true }
-      ]);
+      await expectOnlySession({ screenshots: [], closed: true });
     },
     NAVIGATION_TEST_TIMEOUT
   );
@@ -236,8 +244,11 @@ describe('capture route', () => {
     expect(response.status).toBe(200);
   });
 
-  it('answers busy when the browser is rate limited', async () => {
-    await server.browser.answerWith('rateLimited');
+  it.each([
+    ['new-session limit', 'rateLimited'],
+    ['used-up day', 'usedUp']
+  ] as const)('answers busy at the %s', async (_name, limit) => {
+    await server.browser.answerWith(limit);
 
     const response = await capture('vuejs.org');
 
@@ -246,22 +257,49 @@ describe('capture route', () => {
     expect(await response.json()).toEqual({ kind: 'busy' });
   });
 
-  it.each(['cannotOpen', 'breaks'] as const)(
-    'answers unopened when the browser answers %s',
+  it.each(['cannotConnect', 'cannotOpen', 'cannotShoot', 'breaks'] as const)(
+    'answers unopened and closes the session when the browser answers %s',
     async (answer) => {
       await server.browser.answerWith(answer);
 
-      const response = await capture('vuejs.org');
+      const response = await captureIn('dark');
 
       expect(response.status).toBe(502);
       expect(await response.json()).toEqual({ kind: 'unopened' });
+      await expectOnlySession({ closed: true });
     }
   );
 
+  it('never falls back to light when a dark Capture fails', async () => {
+    await server.browser.answerWith('cannotOpen');
+
+    await captureIn('dark');
+
+    await expectOnlySession({ visits: [{ colourScheme: 'dark' }] });
+  });
+
+  it('closes the session when the person leaves mid-Capture', async () => {
+    await server.browser.answerWith('opensSlowly');
+
+    const outcome = await server.postAndLeaveAfter(
+      1_000,
+      '/api/capture',
+      ADDRESS_AS_JSON,
+      { 'cf-connecting-ip': newVisitor() }
+    );
+
+    expect(outcome).toBe('left');
+    expect(await server.browser.sessions()).toEqual([]);
+    await expectOnlySession({ closed: true }, 3_000);
+  });
+
   it.each([
     ['cannotOpen', 'secret-page.example/plans', 'unopened'],
+    ['cannotConnect', 'secret-page.example/plans', 'unopened'],
+    ['cannotShoot', 'secret-page.example/plans', 'unopened'],
     ['breaks', 'secret-page.example/plans', 'unopened'],
     ['rateLimited', 'secret-page.example/plans', 'busy'],
+    ['usedUp', 'secret-page.example/plans', 'busy'],
     ['opens', 'https://me:pw@secret-page.example', 'invalid']
   ] as const)(
     'logs a Capture that failed with %s by kind only',
@@ -373,6 +411,50 @@ describe('capture route', () => {
       );
     },
     LIMIT_TEST_TIMEOUT
+  );
+});
+
+describe('capture route at the 25-second limit', () => {
+  it.concurrent.each([
+    ['a browser that opens late', 'opensTooLate', { visits: [], closed: true }],
+    [
+      'a screenshot that never comes',
+      'neverShoots',
+      { visits: [{}], screenshots: [{}], closed: true }
+    ]
+  ] as const)(
+    'gives up on %s, closes its session and logs the kind only',
+    async (_name, answer, session) => {
+      const slowServer = await startServer();
+
+      try {
+        await slowServer.browser.answerWith(answer);
+        const start = Date.now();
+
+        const response = await slowServer.post(
+          '/api/capture',
+          JSON.stringify({ address: 'secret-page.example/plans' }),
+          { 'cf-connecting-ip': newVisitor() }
+        );
+        const waited = Date.now() - start;
+
+        expect(response.status).toBe(502);
+        expect(await response.json()).toEqual({ kind: 'unopened' });
+        expect(waited).toBeGreaterThan(CAPTURE_LIMIT - 1_000);
+        expect(waited).toBeLessThan(CAPTURE_LIMIT + 1_500);
+        await vi.waitFor(
+          async () =>
+            expect(await slowServer.browser.sessions()).toMatchObject([
+              session
+            ]),
+          { timeout: 5_000 }
+        );
+        expect(slowServer.logs()).toEqual(['Capture failed: unopened']);
+      } finally {
+        await slowServer.close();
+      }
+    },
+    CAPTURE_LIMIT_TEST_TIMEOUT
   );
 });
 
