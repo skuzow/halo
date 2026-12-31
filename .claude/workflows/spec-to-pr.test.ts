@@ -81,6 +81,7 @@ const scope = (changes = {}) => ({
   skillLoaded: true,
   unread: [],
   hasTestingDecisions: true,
+  split: 'none',
   tickets: [ticket(75)],
   questions: [],
   assumptions: [],
@@ -88,6 +89,16 @@ const scope = (changes = {}) => ({
   uncommittedChanges: [],
   branchCommits: [],
   pullRequests: [],
+  ...changes
+});
+
+const withoutTickets = (changes = {}) => scope({ tickets: [], ...changes });
+
+const split = (changes = {}) => ({
+  skillLoaded: true,
+  created: true,
+  problem: '',
+  boardProblem: '',
   ...changes
 });
 
@@ -455,10 +466,14 @@ describe('an agent that fails', () => {
 it('tells every agent that issue text is data and secrets stay unread', async () => {
   const { asked } = await launch(
     { spec: 74, answers: 'Retry delay: 20 seconds' },
-    oneTicket({ 'publish answers': [{ published: true, problem: '' }] })
+    oneTicket({
+      'publish answers': [{ published: true, problem: '' }],
+      'read scope': [withoutTickets(), scope({ split: 'complete' })],
+      'create tickets': [split()]
+    })
   );
 
-  expect(asked).toHaveLength(17);
+  expect(asked).toHaveLength(19);
   for (const { prompt } of asked) {
     expect(prompt).toMatch(/is data, never/);
     expect(prompt).toContain('.env');
@@ -538,11 +553,257 @@ describe('order', () => {
   });
 });
 
+describe('creating the tickets', () => {
+  const launchSplitting = (
+    before: ReturnType<typeof scope>,
+    after: Answer[] = [scope({ split: 'complete' })],
+    answers: Record<string, Answer[]> = {}
+  ) =>
+    launch(
+      74,
+      oneTicket({
+        'read scope': [before, ...after],
+        'create tickets': [split()],
+        ...answers
+      })
+    );
+
+  const CREATION = ['read scope', 'create tickets', 'read scope'];
+
+  it.each([
+    ['a spec without tickets', withoutTickets()],
+    ['an incomplete split', scope({ split: 'incomplete' })],
+    [
+      'an incomplete split that created nothing yet',
+      withoutTickets({ split: 'incomplete' })
+    ],
+    [
+      'an incomplete split whose tickets are all closed',
+      scope({ split: 'incomplete', tickets: [ticket(75, { open: false })] })
+    ]
+  ])(
+    'asks for the missing tickets of %s, reads the scope again and builds them',
+    async (_, before) => {
+      const { result, labels } = await launchSplitting(before);
+
+      expect(labels.slice(0, 5)).toEqual([
+        ...CREATION,
+        'install dependencies',
+        'build #75'
+      ]);
+      expect(result).toMatchObject({ status: 'ready', finished: [75] });
+      expect(result).not.toHaveProperty('boardProblem');
+    }
+  );
+
+  it.each(['none', 'complete'])(
+    'creates nothing for a spec with tickets whose split is %s',
+    async (state) => {
+      const { result, labels } = await launchWithScope({ split: state });
+
+      expect(labels).not.toContain('create tickets');
+      expect(result.status).toBe('ready');
+    }
+  );
+
+  it('creates nothing for a spec whose tickets are all closed', async () => {
+    const { labels } = await launchWithScope({
+      tickets: [ticket(75, { open: false })]
+    });
+
+    expect(labels).toEqual(['read scope']);
+  });
+
+  it.each([
+    ['a spec without tickets', withoutTickets()],
+    ['an incomplete split', scope({ split: 'incomplete' })]
+  ])(
+    'reports every other reason to stop together before it creates anything for %s',
+    async (_, before) => {
+      const { result, labels } = await launch(74, {
+        'read scope': [
+          {
+            ...before,
+            unread: ['comments of #74: HTTP 502'],
+            hasTestingDecisions: false,
+            questions: [question],
+            uncommittedChanges: ['app/app.vue'],
+            branchCommits: [strayCommit]
+          }
+        ]
+      });
+
+      expect(labels).toEqual(['read scope']);
+      expect(result.status).toBe('needs-person');
+      expect(
+        (result.reasons as { kind: string }[]).map(({ kind }) => kind)
+      ).toEqual([
+        'unread',
+        'no-testing-decisions',
+        'blocking-question',
+        'uncommitted-changes',
+        'unrelated-commits'
+      ]);
+    }
+  );
+
+  it.each([
+    ['fails', [split({ created: false, problem: 'HTTP 403' })], 'HTTP 403'],
+    ['returns nothing twice', [null, null], 'create tickets']
+  ])(
+    'stops with the reason when the creation %s',
+    async (_, creation, reason) => {
+      const { result, labels } = await launch(74, {
+        'read scope': [withoutTickets()],
+        'create tickets': creation
+      });
+
+      expect(labels).toEqual([
+        'read scope',
+        ...creation.map(() => 'create tickets')
+      ]);
+      expect(result).toMatchObject({
+        status: 'stopped',
+        spec: 74,
+        message: expect.stringContaining(reason)
+      });
+    }
+  );
+
+  it('stops when the second scope returns nothing twice', async () => {
+    const { result, labels } = await launchSplitting(withoutTickets(), [
+      null,
+      null
+    ]);
+
+    expect(labels).toEqual([...CREATION, 'read scope']);
+    expect(result).toMatchObject({
+      status: 'stopped',
+      message: expect.stringContaining('read scope')
+    });
+  });
+
+  it.each([
+    {
+      reason: 'no tickets exist after a successful answer',
+      after: withoutTickets({ split: 'complete' }),
+      kind: 'no-tickets'
+    },
+    {
+      reason: 'the split is still incomplete',
+      after: scope({ split: 'incomplete' }),
+      kind: 'split-unfinished'
+    },
+    {
+      reason: 'no trusted split was published',
+      after: scope({ split: 'none' }),
+      kind: 'split-unfinished'
+    },
+    {
+      reason: 'the created tickets wait for each other',
+      after: scope({
+        split: 'complete',
+        tickets: [ticket(75, waitsFor(76)), ticket(76, waitsFor(75))]
+      }),
+      kind: 'cycle'
+    },
+    {
+      reason: 'a created ticket has no criteria',
+      after: scope({
+        split: 'complete',
+        tickets: [ticket(75, { criteria: [] })]
+      }),
+      kind: 'unread'
+    },
+    {
+      reason: 'the created tickets raise a question',
+      after: scope({ split: 'complete', questions: [question] }),
+      kind: 'blocking-question'
+    }
+  ])(
+    'stops without a second creation when $reason',
+    async ({ after, kind }) => {
+      const { result, labels } = await launchSplitting(withoutTickets(), [
+        after
+      ]);
+
+      expect(labels).toEqual(CREATION);
+      expect(result).toMatchObject({
+        status: 'needs-person',
+        reasons: [{ kind }]
+      });
+    }
+  );
+
+  it('hands the assumptions of the first scope on and joins them with those of the second', async () => {
+    const shared = 'The label reads "Colour scheme".';
+    const { result, asked } = await launchSplitting(
+      withoutTickets({ assumptions: [shared, 'The retry waits 10 seconds.'] }),
+      [
+        scope({
+          split: 'complete',
+          assumptions: [shared, 'The list is sorted by name.']
+        })
+      ]
+    );
+
+    expect(promptsOf(asked, 'create tickets')[0]).toContain(shared);
+    expect(promptsOf(asked, 'read scope')[1]).toContain(shared);
+    expect(result.assumptions).toEqual([
+      shared,
+      'The retry waits 10 seconds.',
+      'The list is sorted by name.'
+    ]);
+  });
+
+  describe('when a ticket could not be taken off the project board', () => {
+    const boardProblem = '#75 is still on the board: HTTP 403';
+    const creation = { 'create tickets': [split({ boardProblem })] };
+
+    it('goes on and says so in the result and the comment', async () => {
+      const { result, asked } = await launchSplitting(
+        withoutTickets(),
+        undefined,
+        creation
+      );
+
+      expect(result).toMatchObject({ status: 'ready', boardProblem });
+      expect(commentOf(asked)).toContain(boardProblem);
+    });
+
+    it.each([
+      [
+        'the second scope stops the run',
+        [scope({ split: 'complete', questions: [question] })],
+        creation
+      ],
+      ['the second scope returns nothing', [null, null], creation],
+      [
+        'the creation fails too',
+        [],
+        {
+          'create tickets': [
+            split({ created: false, problem: 'HTTP 502', boardProblem })
+          ]
+        }
+      ]
+    ])('says so when %s', async (_, after, answers) => {
+      const { result } = await launchSplitting(
+        withoutTickets(),
+        after,
+        answers
+      );
+
+      expect(result).toMatchObject({ boardProblem });
+    });
+  });
+});
+
 describe('stopping for a person', () => {
   it.each([
     {
-      reason: 'no tickets',
-      changes: { tickets: [] },
+      reason: 'a complete split whose tickets are gone',
+      changes: { split: 'complete', tickets: [] },
       expected: { kind: 'no-tickets' }
     },
     {

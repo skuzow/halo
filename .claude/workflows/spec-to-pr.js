@@ -1,7 +1,7 @@
 export const meta = {
   name: 'spec-to-pr',
   description:
-    "Build the tickets of a spec one by one, review the whole branch and publish it as one pull request, ready to merge once GitHub's checks pass or a draft that says why not, or return everything it needs from a person first",
+    "Build the tickets of a spec one by one, creating them first when it has none, review the whole branch and publish it as one pull request, ready to merge once GitHub's checks pass or a draft that says why not, or return everything it needs from a person first",
   phases: [
     { title: 'Scope' },
     { title: 'Tickets' },
@@ -83,7 +83,13 @@ if (!input)
   };
 const { spec, answers } = input;
 
-const stopped = (message) => ({ status: 'stopped', spec, message });
+const warnings = {};
+const stopped = (message) => ({
+  status: 'stopped',
+  spec,
+  message,
+  ...warnings
+});
 
 const strings = { type: 'array', items: { type: 'string' } };
 const object = (properties) => ({
@@ -123,6 +129,11 @@ const SCOPE = object({
   hasTestingDecisions: {
     type: 'boolean',
     description: 'True when the spec agrees on its testing seams'
+  },
+  split: {
+    type: 'string',
+    enum: ['none', 'incomplete', 'complete'],
+    description: 'What the marker of the trusted split comment says'
   },
   tickets: objects({
     number: { type: 'integer' },
@@ -181,6 +192,20 @@ const SCOPE = object({
       description: 'The ones listed in its report comment'
     }
   })
+});
+
+const CREATED_TICKETS = object({
+  skillLoaded: { type: 'boolean' },
+  created: {
+    type: 'boolean',
+    description: 'True when every ticket exists and the split says complete'
+  },
+  problem: PROBLEM,
+  boardProblem: {
+    type: 'string',
+    description:
+      'Why a ticket could not be taken off the project board, or an empty string'
+  }
 });
 
 const CURRENT_BRANCH = object({
@@ -452,7 +477,7 @@ const namesAny = ({ message }, numbers) =>
 const hasCommit = ({ number }, commits) =>
   commits.some((commit) => namesAny(commit, [number]));
 
-const ticketsWithoutCriteria = () =>
+const ticketsWithoutCriteria = (openTickets) =>
   openTickets
     .filter(
       ({ criteria, manualChecks }) => !criteria.length && !manualChecks.length
@@ -482,7 +507,33 @@ const listCommits = (commits) =>
     .map(({ hash, message }) => `${hash} ${message.split('\n')[0]}`)
     .join('; ');
 
-const reasonsToStop = (scope, remaining, ownPullRequests, draft) => {
+const needsTickets = ({ split, tickets }) =>
+  split === 'incomplete' || (split === 'none' && !tickets.length);
+
+const absentTickets = ({ split, tickets }) =>
+  tickets.length
+    ? []
+    : [
+        {
+          kind: 'no-tickets',
+          message:
+            split === 'complete'
+              ? `#${spec} has no tickets, and its split is already complete, so no more are created. Add them with /to-tickets`
+              : `#${spec} has no tickets`
+        }
+      ];
+
+const unfinishedSplit = ({ split, tickets }) =>
+  tickets.length && split !== 'complete'
+    ? [
+        {
+          kind: 'split-unfinished',
+          message: `#${spec} has no trusted split marked as complete, so some of its tickets may be missing`
+        }
+      ]
+    : [];
+
+const reasonsToStop = ({ openTickets, remaining, ownPullRequests, draft }) => {
   const { tickets, questions, uncommittedChanges, unread } = scope;
   const cycle = remaining.filter((ticket) => waitsForItself(ticket, remaining));
   const unrelated = unrelatedCommits(
@@ -494,15 +545,11 @@ const reasonsToStop = (scope, remaining, ownPullRequests, draft) => {
       kind: 'unread',
       message: `Could not be read: ${unread.join('; ')}`
     },
-    !tickets.length && {
-      kind: 'no-tickets',
-      message: `#${spec} has no tickets`
-    },
     !scope.hasTestingDecisions && {
       kind: 'no-testing-decisions',
       message: `#${spec} has no Testing Decisions that agree on its seams`
     },
-    ...ticketsWithoutCriteria(),
+    ...ticketsWithoutCriteria(openTickets),
     ...ticketsForPerson(remaining),
     ...blockersOutside(remaining, tickets),
     cycle.length && {
@@ -1319,6 +1366,7 @@ const commentBody = (reasons) => {
       'Assumptions',
       doubts.assumptions.map((assumption) => `- ${assumption}`)
     ),
+    warnings.boardProblem && section('Project board', [warnings.boardProblem]),
     section(
       'To check by hand',
       doubts.pending.map(({ ticket, check }) => `- [ ] #${ticket}: ${check}`)
@@ -1700,6 +1748,55 @@ const continueBranch = async (name) => {
     : `The current branch is "${continuation.branch}"`;
 };
 
+const numbersOf = (tickets) => tickets.map(({ number }) => number);
+
+const planFrom = ({ tickets, pullRequests, branch }) => {
+  const openTickets = tickets.filter(({ open }) => open);
+  const ownPullRequests = pullRequests.filter(({ fromFork }) => !fromFork);
+  const draft = draftToContinue(branch, ownPullRequests);
+  const isDeclared = (ticket) =>
+    draft?.closes.includes(ticket.number) && hasCommit(ticket, draft.commits);
+  return {
+    openTickets,
+    ownPullRequests,
+    draft,
+    remaining: openTickets.filter((ticket) => !isDeclared(ticket))
+  };
+};
+
+const recordDoubts = (openTickets, draft) => {
+  doubts.assumptions = [
+    ...new Set([
+      ...(draft?.assumptions ?? []),
+      ...doubts.assumptions,
+      ...scope.assumptions
+    ])
+  ];
+  doubts.pending = openTickets.flatMap(({ number, manualChecks }) =>
+    manualChecks.map((check) => ({ ticket: number, check }))
+  );
+};
+
+const createTickets = async () => {
+  const label = 'create tickets';
+  const creation = await askWithSkill(
+    'spec-tickets',
+    [
+      `Create the missing tickets of spec #${spec}. Change no file and no branch.`,
+      settledAssumptions()
+    ]
+      .filter(Boolean)
+      .join('\n\n'),
+    { label, phase: 'Scope', schema: CREATED_TICKETS }
+  );
+  if (creation?.boardProblem) warnings.boardProblem = creation.boardProblem;
+  return creation?.created
+    ? null
+    : stopped(
+        `The tickets of #${spec} could not be created: ${problemOf(creation, label)} Launch the same command again to create the missing ones.`
+      );
+};
+
 phase('Scope');
 
 if (answers) {
@@ -1719,40 +1816,59 @@ ${answers}
     );
 }
 
-const scopeLabel = 'read scope';
-const scope = await askWithSkill(
-  'spec-scope',
-  `Read the scope of spec #${spec}. Change no file, branch or issue.`,
-  { label: scopeLabel, phase: 'Scope', schema: SCOPE }
-);
-if (!scope) return noResultFrom(scopeLabel);
+const doubts = { assumptions: [], pending: [] };
+let scope;
+let plan;
 
-const openTickets = scope.tickets.filter(({ open }) => open);
-const numbersOf = (tickets) => tickets.map(({ number }) => number);
-const ownPullRequests = scope.pullRequests.filter(({ fromFork }) => !fromFork);
-const draft = draftToContinue(scope.branch, ownPullRequests);
-const isDeclared = (ticket) =>
-  draft?.closes.includes(ticket.number) && hasCommit(ticket, draft.commits);
-const remaining = openTickets.filter((ticket) => !isDeclared(ticket));
-const doubts = {
-  assumptions: [
-    ...new Set([...(draft?.assumptions ?? []), ...scope.assumptions])
-  ],
-  pending: openTickets.flatMap(({ number, manualChecks }) =>
-    manualChecks.map((check) => ({ ticket: number, check }))
-  )
+const readScope = async () => {
+  const label = 'read scope';
+  scope = await askWithSkill(
+    'spec-scope',
+    [
+      `Read the scope of spec #${spec}. Change no file, branch or issue.`,
+      settledAssumptions()
+    ]
+      .filter(Boolean)
+      .join('\n\n'),
+    { label, phase: 'Scope', schema: SCOPE }
+  );
+  if (!scope) return noResultFrom(label);
+
+  plan = planFrom(scope);
+  recordDoubts(plan.openTickets, plan.draft);
+  return null;
 };
 
-const scopeReasons = reasonsToStop(scope, remaining, ownPullRequests, draft);
+const scopeStop = await readScope();
+if (scopeStop) return scopeStop;
+
+const willCreateTickets = needsTickets(scope);
+let scopeReasons = [
+  ...(willCreateTickets ? [] : absentTickets(scope)),
+  ...reasonsToStop(plan)
+];
+
+if (willCreateTickets && !scopeReasons.length) {
+  const creationStop = (await createTickets()) ?? (await readScope());
+  if (creationStop) return creationStop;
+  scopeReasons = [
+    ...absentTickets(scope),
+    ...unfinishedSplit(scope),
+    ...reasonsToStop(plan)
+  ];
+}
+
 if (scopeReasons.length)
   return {
     status: 'needs-person',
     spec,
     reasons: scopeReasons,
     next: nextLaunch(scope.questions),
+    ...warnings,
     ...doubts
   };
 
+const { openTickets, remaining, draft } = plan;
 const queue = sortTickets(remaining);
 const finished = numbersOf(
   scope.tickets.filter((ticket) => !remaining.includes(ticket))
@@ -1783,6 +1899,7 @@ const ended = (reasons, details = {}) => ({
   finished,
   ...(review.scores && { scores: review.scores }),
   notVerified: notVerified(),
+  ...warnings,
   ...doubts
 });
 
