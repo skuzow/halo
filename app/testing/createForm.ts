@@ -5,6 +5,14 @@ export const createForm = (label = 'Create a mockup') =>
 
 export const formStatus = (label?: string) => createForm(label).find('output');
 
+export const statusMessage = (label?: string) =>
+  createForm(label).find('[data-slot="status-message"]');
+
+export const statusTone = () => statusMessage().attributes('data-tone');
+
+export const isFieldInvalid = () =>
+  createForm().find('input[type="url"]').attributes('aria-invalid') === 'true';
+
 export const submitAddress = async (typed: string, formLabel?: string) => {
   await createForm(formLabel).find('input[type="url"]').setValue(typed);
   await createForm(formLabel).trigger('submit');

@@ -23,6 +23,8 @@ import {
   generateButton,
   imageFile,
   isFieldCapturing,
+  isFieldInvalid,
+  statusTone,
   submitAddress,
   transferFile,
   uploadFile
@@ -31,7 +33,11 @@ import { currentPath, reachPath } from './testing/navigation';
 import { settle } from './testing/settle';
 import { shotReading } from './testing/shot';
 import { slowFile } from './testing/slowFile';
-import { TOO_MANY_PIXELS } from '#layers/mockup/app/testing/screenshotHeader';
+import {
+  TOO_MANY_PIXELS,
+  headerFile,
+  pngHeader
+} from '#layers/mockup/app/testing/screenshotHeader';
 import { readShot } from '#layers/mockup/app/utils/readShot';
 
 vi.mock(import('#layers/mockup/app/utils/readShot'), () => ({
@@ -279,13 +285,18 @@ describe('giving an image while a Capture runs', () => {
   it.each([
     [
       'of the wrong type',
-      { type: 'image/gif' },
+      imageFile({ type: 'image/gif' }),
       "That file isn't a PNG, JPG or WebP. Try another screenshot."
     ],
     [
       'that is too large',
-      { size: 10 * 1024 * 1024 + 1 },
+      imageFile({ size: 10 * 1024 * 1024 + 1 }),
       'That image is over 10 MB. Try a smaller screenshot.'
+    ],
+    [
+      'with too many pixels',
+      headerFile(pngHeader(TOO_MANY_PIXELS)),
+      'That image has too many pixels. Try a smaller screenshot.'
     ]
   ])(
     'refuses one %s and keeps the Capture running',
@@ -293,9 +304,13 @@ describe('giving an image while a Capture runs', () => {
       await mountCreatePage();
       const finish = await startCapture();
 
-      await uploadFile(imageFile(image));
+      const pill = statusTone();
+      await uploadFile(image);
 
-      expect(formStatus().text()).toBe(message);
+      await vi.waitFor(() => expect(formStatus().text()).toBe(message));
+      expect(pill).toBe('info');
+      expect(statusTone()).toBe('error');
+      expect(isFieldInvalid()).toBe(false);
       expect(generateButton().attributes('aria-disabled')).toBe('true');
       expect(isFieldCapturing()).toBe(true);
       expect(requestSignals()).toEqual([false]);

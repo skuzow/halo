@@ -20,10 +20,22 @@ import {
 
 export type Refusal = Exclude<WebAddressReading | ScreenshotReading, Source>;
 
-type Problem = Refusal['kind'] | CaptureFailure | EditorRefusal;
+type AddressProblem =
+  Exclude<WebAddressReading, Source>['kind'] | CaptureFailure;
 
-type Status =
-  | { tone: 'error'; key: `create.${Problem}` }
+type ImageProblem = Exclude<ScreenshotReading, Source>['kind'] | EditorRefusal;
+
+type Problem = AddressProblem | ImageProblem;
+
+const IMAGE_PROBLEMS = {
+  wrongType: true,
+  tooLarge: true,
+  tooManyPixels: true,
+  unreadable: true
+} satisfies Record<ImageProblem, true>;
+
+export type Status =
+  | { tone: 'error'; key: `create.${Problem}`; about: 'address' | 'image' }
   | { tone: 'info'; key: 'create.capturing' | 'create.retrying' };
 
 export const useCreateCapture = () => {
@@ -33,12 +45,19 @@ export const useCreateCapture = () => {
   const runningCapture = shallowRef<AbortController>();
   const isCapturing = computed(() => runningCapture.value !== undefined);
   const status = ref<Status>();
+  const isAddressRefused = computed(
+    () => status.value?.tone === 'error' && status.value.about === 'address'
+  );
   let finishedCapture: FinishedCapture | undefined;
 
   let pixelCheck: Promise<ScreenshotReading> | undefined;
 
   const showProblem = (kind: Problem) => {
-    status.value = { tone: 'error', key: `create.${kind}` };
+    status.value = {
+      tone: 'error',
+      key: `create.${kind}`,
+      about: kind in IMAGE_PROBLEMS ? 'image' : 'address'
+    };
   };
 
   const dropPixelCheck = () => {
@@ -157,6 +176,7 @@ export const useCreateCapture = () => {
 
   return {
     status,
+    isAddressRefused,
     isCapturing,
     refuse,
     capture,

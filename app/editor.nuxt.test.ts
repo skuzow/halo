@@ -14,6 +14,8 @@ import {
   dispatchTransfer,
   fileTransfer,
   formStatus,
+  isFieldInvalid,
+  statusTone,
   generateButton,
   imageFile,
   submitAddress,
@@ -593,7 +595,8 @@ describe('editor', () => {
       )
     );
     expect(currentPath()).toBe('/');
-    expect(formStatus().classes()).toContain('text-destructive');
+    expect(statusTone()).toBe('error');
+    expect(isFieldInvalid()).toBe(false);
     expect(paintMockup).not.toHaveBeenCalled();
   });
 

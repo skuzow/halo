@@ -20,6 +20,9 @@ import {
   generateButton,
   imageFile,
   isFieldCapturing,
+  isFieldInvalid,
+  statusMessage,
+  statusTone,
   submitAddress as submit,
   transferFile,
   uploadFile
@@ -117,7 +120,7 @@ describe('create form', () => {
     expect(generateButton().find('.animate-spin').exists()).toBe(true);
     expect(generateButton().text()).toBe('Generate');
     expect(formStatus().text()).toBe('Opening that page for a screenshot…');
-    expect(formStatus().classes()).not.toContain('text-destructive');
+    expect(statusTone()).not.toBe('error');
     expect(field().attributes('aria-describedby')).toBeUndefined();
     expect(askedCaptures()).toHaveLength(1);
   });
@@ -175,7 +178,11 @@ describe('create form', () => {
       await submit('vuejs.org/guide');
 
       await vi.waitFor(() => expect(formStatus().text()).toBe(message));
-      expect(formStatus().classes()).toContain('text-destructive');
+      expect(statusTone()).toBe('error');
+      expect(isFieldInvalid()).toBe(true);
+      expect(field().attributes('aria-describedby')).toBe(
+        formStatus().attributes('id')
+      );
       expect(field().element.value).toBe('vuejs.org/guide');
       expect(generateButton().attributes('aria-disabled')).toBeUndefined();
       expect(isFieldCapturing()).toBe(false);
@@ -192,7 +199,7 @@ describe('create form', () => {
     await flushPromises();
 
     expect(formStatus().attributes('aria-live')).toBe('polite');
-    expect(formStatus().classes()).not.toContain('text-destructive');
+    expect(statusTone()).not.toBe('error');
     expect(generateButton().attributes('aria-disabled')).toBe('true');
     expect(generateButton().find('.animate-spin').exists()).toBe(true);
     expect(isFieldCapturing()).toBe(true);
@@ -236,7 +243,11 @@ describe('create form', () => {
       await flushPromises();
 
       expect(formStatus().text()).toBe(message);
-      expect(formStatus().classes()).toContain('text-destructive');
+      expect(statusTone()).toBe('error');
+      expect(isFieldInvalid()).toBe(true);
+      expect(field().attributes('aria-describedby')).toBe(
+        formStatus().attributes('id')
+      );
       expect(field().element.value).toBe('vuejs.org/guide');
       expect(generateButton().attributes('aria-disabled')).toBeUndefined();
       expect(isFieldCapturing()).toBe(false);
@@ -285,7 +296,8 @@ describe('create form', () => {
     expect(formStatus().text()).toBe(
       "That isn't a web address. Try one like vuejs.org."
     );
-    expect(formStatus().classes()).toContain('text-destructive');
+    expect(statusTone()).toBe('error');
+    expect(isFieldInvalid()).toBe(true);
     expect(formStatus().attributes('id')).toBeTruthy();
     expect(field().attributes('aria-describedby')).toBe(
       formStatus().attributes('id')
@@ -306,10 +318,83 @@ describe('create form', () => {
       expect(formStatus().text()).toBe(
         'Paste a link or add a screenshot first.'
       );
-      expect(formStatus().classes()).toContain('text-destructive');
+      expect(statusTone()).toBe('error');
+      expect(isFieldInvalid()).toBe(true);
+      expect(field().attributes('aria-describedby')).toBe(
+        formStatus().attributes('id')
+      );
       expect(document.activeElement).toBe(field().element);
     }
   );
+
+  it('shows progress as a raised pill and an error as a plain red line, each with its own silent icon', async () => {
+    captureFinishesLater();
+    await mountCreatePage();
+    await submit('vuejs.org');
+    const pill = statusMessage();
+    const pillClasses = pill.classes();
+    const pillIcons = pill.findAll('svg').map((icon) => icon.attributes());
+
+    await submit('vuejs');
+
+    const line = statusMessage();
+    const lineIcons = line.findAll('svg').map((icon) => icon.attributes());
+    expect(pillClasses).toContain('shadow-raised');
+    expect(pillClasses).not.toContain('text-destructive');
+    expect(pillIcons).toHaveLength(1);
+    expect(pillIcons[0]!.class).toContain('lucide-globe');
+    expect(pillIcons[0]!['aria-hidden']).toBe('true');
+    expect(line.classes()).toContain('text-destructive');
+    expect(line.classes()).not.toContain('shadow-raised');
+    expect(lineIcons).toHaveLength(1);
+    expect(lineIcons[0]!.class).toContain('lucide-circle-alert');
+    expect(lineIcons[0]!['aria-hidden']).toBe('true');
+  });
+
+  it('puts a message in the place of the help, which returns when the message clears', async () => {
+    await mountCreatePage();
+    const idle = help().classes();
+
+    await submit('vuejs');
+    const underMessage = help().classes();
+    await field().setValue('vuejs.');
+
+    expect(idle).not.toContain('invisible');
+    expect(underMessage).toContain('invisible');
+    expect(help().classes()).not.toContain('invisible');
+    expect(statusMessage().find('svg').exists()).toBe(false);
+    expect(statusTone()).toBeUndefined();
+  });
+
+  it('announces every message in one polite region that holds only the sentence', async () => {
+    await mountCreatePage();
+    const region = formStatus();
+    const idle = region.element.innerHTML;
+    captureFailsAs('unopened', 502);
+
+    await submit('vuejs.org');
+    const progress = region.element.innerHTML;
+    await vi.waitFor(() => expect(statusTone()).toBe('error'));
+
+    expect(region.attributes('aria-live')).toBe('polite');
+    expect(formStatus().element).toBe(region.element);
+    expect(idle).toBe('');
+    expect(progress).toBe('Opening that page for a screenshot…');
+    expect(region.element.innerHTML).toBe(
+      "Couldn't open that page. Check the link, or upload a screenshot."
+    );
+  });
+
+  it('stops marking the field when an unusable image replaces an address error', async () => {
+    await mountCreatePage();
+    await submit('vuejs');
+    const underAddressError = isFieldInvalid();
+
+    await uploadFile(imageFile({ type: 'image/gif' }));
+
+    expect(underAddressError).toBe(true);
+    expect(isFieldInvalid()).toBe(false);
+  });
 
   it('clears the message once the field is edited', async () => {
     await mountCreatePage();
@@ -435,7 +520,7 @@ describe('create form', () => {
       file
     });
     expect(formStatus().text()).toBe('');
-    expect(formStatus().classes()).not.toContain('text-destructive');
+    expect(statusTone()).not.toBe('error');
   });
 
   it.each([
@@ -453,7 +538,9 @@ describe('create form', () => {
     expect(formStatus().text()).toBe(
       "That file isn't a PNG, JPG or WebP. Try another screenshot."
     );
-    expect(formStatus().classes()).toContain('text-destructive');
+    expect(statusTone()).toBe('error');
+    expect(isFieldInvalid()).toBe(false);
+    expect(field().attributes('aria-describedby')).toBeUndefined();
   });
 
   it.each(['image/png', 'image/jpeg', 'image/webp'])(
@@ -467,7 +554,9 @@ describe('create form', () => {
       expect(formStatus().text()).toBe(
         'That image is over 10 MB. Try a smaller screenshot.'
       );
-      expect(formStatus().classes()).toContain('text-destructive');
+      expect(statusTone()).toBe('error');
+      expect(isFieldInvalid()).toBe(false);
+      expect(field().attributes('aria-describedby')).toBeUndefined();
     }
   );
 
@@ -489,7 +578,9 @@ describe('create form', () => {
           'That image has too many pixels. Try a smaller screenshot.'
         )
       );
-      expect(formStatus().classes()).toContain('text-destructive');
+      expect(statusTone()).toBe('error');
+      expect(isFieldInvalid()).toBe(false);
+      expect(field().attributes('aria-describedby')).toBeUndefined();
       expect(handOffSource).not.toHaveBeenCalled();
       expect(decode).not.toHaveBeenCalled();
     }

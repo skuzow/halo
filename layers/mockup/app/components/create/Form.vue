@@ -23,8 +23,15 @@ const isRefusal = (reading: Source | Refusal): reading is Refusal =>
 const SAMPLES = ['skuz.link', 'vuejs.org', 'shadcn-vue.com'];
 
 const { t } = useI18n();
-const { status, isCapturing, refuse, capture, dropPendingSource, openUpload } =
-  useCreateCapture();
+const {
+  status,
+  isAddressRefused,
+  isCapturing,
+  refuse,
+  capture,
+  dropPendingSource,
+  openUpload
+} = useCreateCapture();
 
 const address = ref('');
 const field = useTemplateRef<ComponentPublicInstance>('field');
@@ -145,10 +152,8 @@ const pick = (event: Event) => {
         autocomplete="url"
         :aria-label="t('create.field')"
         :placeholder="t('create.placeholder')"
-        :aria-invalid="status?.tone === 'error' || undefined"
-        :aria-describedby="
-          status?.tone === 'error' ? 'create-status' : undefined
-        "
+        :aria-invalid="isAddressRefused || undefined"
+        :aria-describedby="isAddressRefused ? 'create-status' : undefined"
       />
       <UiButton
         type="button"
@@ -186,25 +191,13 @@ const pick = (event: Event) => {
       tabindex="-1"
       @change="pick"
     />
-    <i18n-t
-      keypath="create.help"
-      tag="p"
-      class="text-prose text-center text-[13px]/5"
-    >
-      <template #shortcut>
-        <UiKbd>{{ pasteShortcut }}</UiKbd>
-      </template>
-    </i18n-t>
-    <output
-      id="create-status"
-      aria-live="polite"
-      :class="[
-        'min-h-5 text-center text-sm/5',
-        status?.tone === 'error' ? 'text-destructive' : 'text-prose'
-      ]"
-    >
-      {{ status ? t(status.key) : '' }}
-    </output>
+    <CreateStatusLine id="create-status" :status="status">
+      <i18n-t keypath="create.help" tag="span">
+        <template #shortcut>
+          <UiKbd>{{ pasteShortcut }}</UiKbd>
+        </template>
+      </i18n-t>
+    </CreateStatusLine>
     <div class="flex flex-wrap items-center justify-center gap-2">
       <span class="text-prose text-sm/5">{{ t('create.samples') }}</span>
       <UiButton
