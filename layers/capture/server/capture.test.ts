@@ -141,9 +141,10 @@ describe('capture route', () => {
     const sessions = await server.browser.sessions();
 
     expect(sessions).toMatchObject([
-      { options: {}, visits: [{}], closed: true },
-      { options: {}, visits: [{}], closed: true }
+      { visits: [{}], closed: true },
+      { visits: [{}], closed: true }
     ]);
+    expect(sessions.map(({ options }) => options)).toEqual([{}, {}]);
   });
 
   it('takes a light Capture when the request names no colour scheme', async () => {
