@@ -39,10 +39,10 @@ const openSource = (source: HandedOffSource) => {
   if (source.kind === 'upload')
     return { named: nameUpload(source.file), screenshot: source.file };
 
-  const { address, screenshot } = source;
+  const { address, colourScheme, screenshot } = source;
   const named: NamedSource = { kind: 'capture', name: address };
 
-  return { named, address, screenshot };
+  return { named, address, frame: colourScheme, screenshot };
 };
 
 export const useMockupEditor = () => {
@@ -82,7 +82,7 @@ export const useMockupEditor = () => {
 
     shot.value = reading;
     history.value = reset(
-      defaultLook(pickAccent(reading.palette), opened.address)
+      defaultLook(pickAccent(reading.palette), opened.address, opened.frame)
     );
   });
 

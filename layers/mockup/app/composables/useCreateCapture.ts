@@ -124,6 +124,7 @@ export const useCreateCapture = () => {
       finishedCapture = {
         kind: 'capture',
         address: tidyWebAddress(url, typed),
+        colourScheme,
         screenshot: answer.screenshot
       };
       await openEditor(finishedCapture);

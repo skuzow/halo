@@ -10,6 +10,7 @@ import {
   resetCaptures
 } from './testing/captureEndpoint';
 import {
+  colourSchemeOption,
   createForm,
   dispatchTransfer,
   fileTransfer,
@@ -47,6 +48,10 @@ vi.mock(import('#layers/mockup/app/utils/paintMockup'), () => ({
   paintStyleThumbnail: vi.fn(),
   stopPainting: vi.fn()
 }));
+
+const LIGHT_PAGE = ['#1c1c1e', '#8ab8c7', '#dbe9ee', '#ffffff'];
+
+const DARK_PAGE = ['#050506', '#101418', '#1b2a30', '#2a7d94'];
 
 const GREY_PALETTE = ['#101010', '#808080', '#a0a0a0', '#f0f0f0'];
 
@@ -91,6 +96,19 @@ const openCapture = async (address: string, route = '/') => {
   await reachPath(route === '/' ? '/editor' : `${route}/editor`);
   await flushPromises();
 };
+
+const openCaptureIn = async (colourScheme: 'Light' | 'Dark') => {
+  await mountApp();
+  await colourSchemeOption(colourScheme).trigger('click');
+  await submitAddress('vuejs.org');
+  await reachPath('/editor');
+  await flushPromises();
+};
+
+const pressedFrames = () =>
+  group('Frame')
+    .findAll('button[aria-pressed="true"]')
+    .map((button) => button.text());
 
 const announcement = () =>
   document.querySelector('.nuxt-route-announcer [aria-live]')?.textContent;
@@ -518,6 +536,78 @@ describe('editor', () => {
     expect(lastPainting()?.look.address).toBe('vuejs.org/guide');
     expect(headerButton('Undo').element.disabled).toBe(true);
   });
+
+  it.each([
+    ['Light', 'light', 'dark', LIGHT_PAGE],
+    ['Dark', 'dark', 'light', DARK_PAGE],
+    ['Light', 'light', 'dark', DARK_PAGE],
+    ['Dark', 'dark', 'light', LIGHT_PAGE]
+  ] as const)(
+    'starts a %s Capture in the %s Frame with Halo in %s and a page of %j',
+    async (colourScheme, frame, haloTheme, palette) => {
+      useColorMode().preference = haloTheme;
+      readsAs(shotReading([...palette]));
+
+      await openCaptureIn(colourScheme);
+
+      expect(lastPainting()?.look.frame).toBe(frame);
+      expect(pressedFrames()).toEqual([colourScheme]);
+    }
+  );
+
+  it.each([
+    ['Light', 'light'],
+    ['Dark', 'dark']
+  ] as const)(
+    'never undoes past the starting Frame of a %s Capture',
+    async (colourScheme, frame) => {
+      await openCaptureIn(colourScheme);
+      const undoWhenOpened = headerButton('Undo').element.disabled;
+
+      await choose('Frame', 'Plain');
+      const changed = lastPainting()?.look.frame;
+      await click('Undo');
+      await shortcut('metaKey');
+
+      expect(undoWhenOpened).toBe(true);
+      expect(changed).toBe('plain');
+      expect(lastPainting()?.look.frame).toBe(frame);
+      expect(headerButton('Undo').element.disabled).toBe(true);
+    }
+  );
+
+  it.each(['Light', 'Dark'] as const)(
+    'starts an upload in the Dark Frame with %s chosen',
+    async (colourScheme) => {
+      await mountApp();
+      await colourSchemeOption(colourScheme).trigger('click');
+
+      await uploadFile(imageFile());
+      await reachPath('/editor');
+      await flushPromises();
+
+      expect(lastPainting()?.look.frame).toBe('dark');
+    }
+  );
+
+  it.each([
+    ['Light', 'light'],
+    ['Dark', 'dark']
+  ] as const)(
+    'keeps the starting Frame of a %s Capture when the image is replaced',
+    async (colourScheme, frame) => {
+      await openCaptureIn(colourScheme);
+      const replacement = shotReading(GREY_PALETTE);
+      readsAs(replacement);
+
+      await replaceImage(imageFile({ name: 'pricing.png' }));
+
+      expect(lastPainting()).toMatchObject({
+        shot: replacement,
+        look: { frame }
+      });
+    }
+  );
 
   it('styles, undoes and exports a Capture like an upload', async () => {
     const edge = stubExportEdge();
