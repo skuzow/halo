@@ -895,10 +895,7 @@ const runChecks = async (target, stage, named = []) => {
         ]
       : [])
   ];
-  if (!failures.length) {
-    checkedCommit = results.commit;
-    checkedCommits = results.branchCommits;
-  }
+  if (!failures.length) lastPassed = results;
   return {
     failures,
     commit: results.commit,
@@ -1448,10 +1445,13 @@ const describeFixesReview = () => {
   ];
 };
 
+const LIST_UNCOMMITTED =
+  'git -c core.quotePath=false status --porcelain --untracked-files=all --no-renames';
+
 const readLeftovers = async (stage) => {
   const label = 'read leftovers';
   const leftovers = await ask(
-    'List the paths in "git status --porcelain --untracked-files=all". Change nothing.',
+    `List the paths in "${LIST_UNCOMMITTED}", without the quotes that git adds. Change nothing.`,
     { label, phase: stage, schema: LEFTOVERS }
   );
   if (!leftovers)
@@ -1513,7 +1513,7 @@ ${listed(paths)}
 
 The commit is of type docs, in the style of "git log", without AI attribution. Its message names #${spec} and no other issue, without a closing keyword such as Closes. Let the hooks run, and give the command a timeout of 600000 ms. When an earlier try already committed all of them, make no other commit.
 
-If the commit fails, report its error as the problem, with [redacted] in place of a secret, and leave the files where they are. Correct nothing in them, skip no hook, keep the existing history as it is and push nothing. At the end, list the paths that "git -c core.quotePath=false status --porcelain --untracked-files=all --no-renames" still shows in uncommittedChanges, without the quotes that git adds.`,
+If the commit fails, report its error as the problem, with [redacted] in place of a secret, and leave the files where they are. Correct nothing in them, skip no hook, keep the existing history as it is and push nothing. At the end, list the paths that "${LIST_UNCOMMITTED}" still shows in uncommittedChanges, without the quotes that git adds.`,
     { label, phase: 'Tickets', schema: DOCUMENTS_COMMIT }
   );
   const causes = [
@@ -1779,7 +1779,9 @@ const publish = async (isStopped) => {
   if (changeReasons.length) return changeReasons;
 
   const unrelated = unrelatedCommits(search.branchCommits);
-  const commit = unrelated.length ? checkedCommit : search.commit;
+  const { commit, branchCommits: commitsToPush } = unrelated.length
+    ? lastPassed
+    : search;
   const commitReasons = unrelated.length
     ? [
         {
@@ -1795,9 +1797,7 @@ const publish = async (isStopped) => {
 
   pushedCommit = commit;
   pushedCommits = branchCommits;
-  pushedWithoutNumber = commitsWithoutNumber(
-    unrelated.length ? checkedCommits : search.branchCommits
-  );
+  pushedWithoutNumber = commitsWithoutNumber(commitsToPush);
 
   const label = 'publish pull request';
   const published = await askWithSkill('pr', pullRequestPrompt(isIncomplete), {
@@ -2229,8 +2229,7 @@ let { branch } = scope;
 let pullRequest = draft?.url;
 let branchCommits = [];
 let seenCommits = {};
-let checkedCommit;
-let checkedCommits = [];
+let lastPassed = { branchCommits: [] };
 let approvedCommits;
 let approvedCommit;
 let fixesReview;

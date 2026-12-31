@@ -128,6 +128,10 @@ const commitFor = (number: number, files = ['app/app.vue']) => ({
 
 const pushed = (commit: object) => ({ ...commit, pushed: true });
 
+const continued = {
+  'continue branch': [{ branch: 'feat/sort-tickets', problem: '' }]
+};
+
 const strayCommit = {
   hash: 'bbbbbbb',
   message: 'test: cover the retry',
@@ -179,6 +183,19 @@ const verified = (criteria: string[], changes = {}) => ({
 const HEAD_COMMIT = '54ecd00f0c1d2e3a4b5c6d7e8f9a0b1c2d3e4f5a';
 const PUSHED_COMMIT = '09035eaf0c1d2e3a4b5c6d7e8f9a0b1c2d3e4f5a';
 const PULL_REQUEST = 'https://github.com/skuzow/halo/pull/90';
+const draft = (changes = {}) => ({
+  url: PULL_REQUEST,
+  branch: 'feat/sort-tickets',
+  fromFork: false,
+  isDraft: true,
+  head: PUSHED_COMMIT,
+  closes: [75],
+  commits: [pushed(commitFor(75))],
+  documents: [],
+  assumptions: [],
+  ...changes
+});
+
 const FINAL_PASS = ['check branch', 'verify branch'];
 const REVIEW = ['review Standards', 'review Spec', 'review Bugs'];
 const REVIEW_OF_FIXES = [
@@ -2530,22 +2547,10 @@ describe('verification in the report', () => {
     const { result: run } = await launchWithScope(
       {
         tickets: [ticket(75), ticket(76)],
-        pullRequests: [
-          {
-            url: PULL_REQUEST,
-            branch: 'feat/sort-tickets',
-            fromFork: false,
-            isDraft: true,
-            head: PUSHED_COMMIT,
-            closes: [75],
-            commits: [pushed(commitFor(75))],
-            documents: [],
-            assumptions: []
-          }
-        ]
+        pullRequests: [draft()]
       },
       {
-        'continue branch': [{ branch: 'feat/sort-tickets', problem: '' }],
+        ...continued,
         'build #76': [built({ neededSeams: ['the storage adapter'] })]
       }
     );
@@ -3026,21 +3031,6 @@ describe('a pull request that could not be published', () => {
 });
 
 describe('relaunch', () => {
-  const draft = (changes = {}) => ({
-    url: PULL_REQUEST,
-    branch: 'feat/sort-tickets',
-    fromFork: false,
-    isDraft: true,
-    head: PUSHED_COMMIT,
-    closes: [75],
-    commits: [pushed(commitFor(75))],
-    documents: [],
-    assumptions: [],
-    ...changes
-  });
-  const continued = {
-    'continue branch': [{ branch: 'feat/sort-tickets', problem: '' }]
-  };
   const relaunch = (changes = {}, answers: Record<string, Answer[]> = {}) =>
     launchWithScope(
       {
@@ -3319,20 +3309,6 @@ describe('a commit that names neither the spec nor its tickets', () => {
     message: 'docs: name the terms of the export\n\nWith a body',
     files
   });
-  const draftWith = (commits: object[]) => ({
-    url: PULL_REQUEST,
-    branch: 'feat/sort-tickets',
-    fromFork: false,
-    isDraft: true,
-    head: PUSHED_COMMIT,
-    closes: [],
-    commits,
-    documents: [],
-    assumptions: []
-  });
-  const continued = {
-    'continue branch': [{ branch: 'feat/sort-tickets', problem: '' }]
-  };
   const throughTheRun = (commit: object): Record<string, Answer[]> => ({
     'check #75': [checked({ branchCommits: [commitFor(75), commit] })],
     'check branch': [checked({ branchCommits: [commitFor(75), commit] })],
@@ -3395,7 +3371,7 @@ describe('a commit that names neither the spec nor its tickets', () => {
   it('is accepted on the branch of a draft when it only touches documents', async () => {
     const commit = commitWith(['GLOSSARY.md']);
     const { result } = await launchWithScope(
-      { pullRequests: [draftWith([pushed(commit)])] },
+      { pullRequests: [draft({ commits: [pushed(commit)] })] },
       { ...continued, ...throughTheRun(commit) }
     );
 
@@ -3419,7 +3395,7 @@ describe('a commit that names neither the spec nor its tickets', () => {
 
     it.each([
       ['the current branch', { branchCommits: [commit] }],
-      ['a draft', { pullRequests: [draftWith([pushed(commit)])] }]
+      ['a draft', { pullRequests: [draft({ commits: [pushed(commit)] })] }]
     ])('stops the run at the start on %s', async (__, changes) => {
       const { result, labels } = await launchWithScope(changes);
 
@@ -3544,7 +3520,7 @@ describe('a commit that names neither the spec nor its tickets', () => {
       const { asked, labels } = await launchWithScope(
         {
           pullRequests: [
-            draftWith([{ ...later, pushed: false }, pushed(accepted)])
+            draft({ commits: [{ ...later, pushed: false }, pushed(accepted)] })
           ]
         },
         {
@@ -4116,13 +4092,7 @@ describe('fixing the checks on GitHub', () => {
       const { result, asked, labels } = await launchWithScope(
         {
           pullRequests: [
-            {
-              url: PULL_REQUEST,
-              branch: 'feat/sort-tickets',
-              fromFork: false,
-              isDraft: true,
-              head: PUSHED_COMMIT,
-              closes: [75],
+            draft({
               commits: [
                 pushed({
                   hash: 'fix0001',
@@ -4130,15 +4100,11 @@ describe('fixing the checks on GitHub', () => {
                   files: ['app/app.vue']
                 }),
                 pushed(commitFor(75))
-              ],
-              documents: [],
-              assumptions: []
-            }
+              ]
+            })
           ]
         },
-        {
-          'continue branch': [{ branch: 'feat/sort-tickets', problem: '' }]
-        }
+        continued
       );
 
       expect(labels).toEqual([
@@ -4435,22 +4401,10 @@ describe('relaunch over a pull request that is already ready', () => {
     launchWithScope(
       {
         branch: 'main',
-        pullRequests: [
-          {
-            url: PULL_REQUEST,
-            branch: 'feat/sort-tickets',
-            fromFork: false,
-            isDraft: false,
-            head: PUSHED_COMMIT,
-            closes: [75],
-            commits: [pushed(commitFor(75))],
-            documents: [],
-            assumptions: []
-          }
-        ]
+        pullRequests: [draft({ isDraft: false })]
       },
       {
-        'continue branch': [{ branch: 'feat/sort-tickets', problem: '' }],
+        ...continued,
         ...answers
       }
     );
@@ -4508,20 +4462,8 @@ describe('the documents of a design', () => {
     uncommittedChanges: documents.map(({ path }) => path),
     uncommittedDocuments: documents
   });
-  const draftWith = (...documents: ReturnType<typeof documentChange>[]) => ({
-    url: PULL_REQUEST,
-    branch: 'feat/sort-tickets',
-    fromFork: false,
-    isDraft: true,
-    head: PUSHED_COMMIT,
-    closes: [],
-    commits: [pushed(commitFor(74))],
-    documents,
-    assumptions: []
-  });
-  const continued = {
-    'continue branch': [{ branch: 'feat/sort-tickets', problem: '' }]
-  };
+  const draftWith = (...documents: ReturnType<typeof documentChange>[]) =>
+    draft({ closes: [], commits: [pushed(commitFor(74))], documents });
   const committed = (changes = {}) => ({
     uncommittedChanges: [],
     problem: '',
@@ -4834,13 +4776,7 @@ describe('the documents of a design', () => {
       const { labels } = await launchWithScope(
         {
           ...uncommitted(...DOCUMENTS),
-          pullRequests: [
-            {
-              ...draftWith(),
-              closes: [75],
-              commits: [pushed(commitFor(75))]
-            }
-          ]
+          pullRequests: [draft()]
         },
         { ...continued, 'commit documents': [committed()] }
       );
