@@ -105,7 +105,7 @@ const split = (changes = {}) => ({
   ...changes
 });
 
-const built = (changes = {}) => ({
+const implemented = (changes = {}) => ({
   skillLoaded: true,
   questions: [],
   unnamedDependencies: [],
@@ -122,7 +122,7 @@ const command = (name: string, exitCode = 0, errors = '') => ({
 
 const commitFor = (number: number, files = ['app/app.vue']) => ({
   hash: `c0ffee${number}`,
-  message: `feat: build a ticket (#${number})\n\nPart of #74`,
+  message: `feat: implement a ticket (#${number})\n\nPart of #74`,
   files
 });
 
@@ -315,7 +315,7 @@ const responded = (id: string, outcome = 'fixed', evidence = '') => ({
 });
 
 const fixing = (...responses: ReturnType<typeof responded>[]) =>
-  built({ responses });
+  implemented({ responses });
 
 const found = (blockers: number, improvements: number) =>
   reviewed({
@@ -339,7 +339,7 @@ const launchWithScope = (
 ) => {
   const answer = scope(changes);
   const passing = answer.tickets.flatMap(({ number }) => [
-    [`build #${number}`, [built()]],
+    [`implement #${number}`, [implemented()]],
     [`check #${number}`, [checked({ branchCommits: [commitFor(number)] })]],
     [`verify #${number}`, [verified([`#${number}.1`])]]
   ]);
@@ -367,7 +367,7 @@ const times = <T>(count: number, value: T) =>
 const oneTicket = (answers: Record<string, Answer[]> = {}) => ({
   'read scope': [scope()],
   'install dependencies': [installed()],
-  'build #75': [built()],
+  'implement #75': [implemented()],
   'check #75': [checked()],
   'verify #75': [verified(['#75.1'])],
   ...finalPass([75]),
@@ -471,7 +471,7 @@ describe('an agent that fails', () => {
       'read scope',
       'read scope',
       'install dependencies',
-      'build #75'
+      'implement #75'
     ]);
     expect(result.status).toBe('ready');
   });
@@ -493,10 +493,12 @@ describe('an agent that fails', () => {
     });
   });
 
-  it('still leaves the finished tickets in a draft when a builder throws every time', async () => {
+  it('still leaves the finished tickets in a draft when an implementer throws every time', async () => {
     const { result, labels } = await launchWithScope(
       { tickets: [ticket(75), ticket(76)] },
-      { 'build #76': Array.from({ length: 6 }, () => new Error('API error')) }
+      {
+        'implement #76': Array.from({ length: 6 }, () => new Error('API error'))
+      }
     );
 
     expect(labels.slice(-4)).toEqual(PUBLISHING);
@@ -552,14 +554,14 @@ describe('order', () => {
       tickets: [ticket(100), ticket(9), ticket(80)],
       order: [9, 80, 100]
     }
-  ])('builds $graph', async ({ tickets, order }) => {
+  ])('implements $graph', async ({ tickets, order }) => {
     const { result, labels } = await launchWithScope({ tickets });
 
     expect(labels).toEqual([
       'read scope',
       'install dependencies',
       ...order.flatMap((number) => [
-        `build #${number}`,
+        `implement #${number}`,
         `check #${number}`,
         `verify #${number}`
       ]),
@@ -579,7 +581,7 @@ describe('order', () => {
       ]
     });
 
-    expect(labels).not.toContain('build #75');
+    expect(labels).not.toContain('implement #75');
     expect(result).toMatchObject({ status: 'ready', finished: [75, 76, 77] });
   });
 
@@ -627,14 +629,14 @@ describe('creating the tickets', () => {
       scope({ split: 'incomplete', tickets: [ticket(75, { open: false })] })
     ]
   ])(
-    'asks for the missing tickets of %s, reads the scope again and builds them',
+    'asks for the missing tickets of %s, reads the scope again and implements them',
     async (_, before) => {
       const { result, labels } = await launchSplitting(before);
 
       expect(labels.slice(0, 5)).toEqual([
         ...CREATION,
         'install dependencies',
-        'build #75'
+        'implement #75'
       ]);
       expect(result).toMatchObject({ status: 'ready', finished: [75] });
       expect(result).not.toHaveProperty('boardProblem');
@@ -1043,10 +1045,10 @@ describe('going on without a person', () => {
         ]
       }
     }
-  ])('builds past $situation', async ({ changes }) => {
+  ])('implements past $situation', async ({ changes }) => {
     const { result, labels } = await launchWithScope(changes);
 
-    expect(labels).toContain('build #75');
+    expect(labels).toContain('implement #75');
     expect(result.status).toBe('ready');
   });
 
@@ -1087,7 +1089,7 @@ describe('attempts', () => {
     const { result, asked, labels } = await launchWithScope(
       {},
       {
-        'build #75': [built(), built()],
+        'implement #75': [implemented(), implemented()],
         'check #75': [failingLint('app.vue:3 no-undef'), checked()]
       }
     );
@@ -1095,16 +1097,16 @@ describe('attempts', () => {
     expect(labels).toEqual([
       'read scope',
       'install dependencies',
-      'build #75',
+      'implement #75',
       'check #75',
-      'build #75',
+      'implement #75',
       'check #75',
       'verify #75',
       ...FINAL_PASS,
       ...REVIEW,
       ...APPROVED
     ]);
-    const [first, second] = promptsOf(asked, 'build #75');
+    const [first, second] = promptsOf(asked, 'implement #75');
     expect(first).not.toContain('app.vue:3 no-undef');
     expect(second).toContain('app.vue:3 no-undef');
     expect(result).toMatchObject({ status: 'ready', finished: [75] });
@@ -1114,7 +1116,7 @@ describe('attempts', () => {
     const { result, asked } = await launchWithScope(
       {},
       {
-        'build #75': [built(), built(), built()],
+        'implement #75': [implemented(), implemented(), implemented()],
         'check #75': [
           failingLint('first error'),
           failingLint('second error'),
@@ -1123,7 +1125,7 @@ describe('attempts', () => {
       }
     );
 
-    const [, , third] = promptsOf(asked, 'build #75');
+    const [, , third] = promptsOf(asked, 'implement #75');
     expect(third).toContain('second error');
     expect(third).not.toContain('first error');
     expect(result).toMatchObject({ status: 'ready', finished: [75] });
@@ -1133,7 +1135,7 @@ describe('attempts', () => {
     const { result, labels } = await launchWithScope(
       { tickets: [ticket(75), ticket(76), ticket(77)] },
       {
-        'build #76': [built(), built(), built()],
+        'implement #76': [implemented(), implemented(), implemented()],
         'check #76': [
           failingLint('first error'),
           failingLint('second error'),
@@ -1142,8 +1144,8 @@ describe('attempts', () => {
       }
     );
 
-    expect(labels.filter((label) => label === 'build #76')).toHaveLength(3);
-    expect(labels).not.toContain('build #77');
+    expect(labels.filter((label) => label === 'implement #76')).toHaveLength(3);
+    expect(labels).not.toContain('implement #77');
     expect(result).toMatchObject({
       status: 'draft',
       spec: 74,
@@ -1216,10 +1218,13 @@ describe('attempts', () => {
   ])('fails an attempt for $failure', async ({ check, expected }) => {
     const { result, asked } = await launchWithScope(
       {},
-      { 'build #75': [built(), built()], 'check #75': [check, checked()] }
+      {
+        'implement #75': [implemented(), implemented()],
+        'check #75': [check, checked()]
+      }
     );
 
-    const [, second] = promptsOf(asked, 'build #75');
+    const [, second] = promptsOf(asked, 'implement #75');
     expect(second).toContain(expected);
     expect(result.status).toBe('ready');
   });
@@ -1233,17 +1238,17 @@ describe('attempts', () => {
       const { result, labels } = await launchWithScope(
         {},
         {
-          'build #75': [built(), built()],
+          'implement #75': [implemented(), implemented()],
           'check #75': [failure, failure, checked()]
         }
       );
 
       expect(labels.slice(1)).toEqual([
         'install dependencies',
-        'build #75',
+        'implement #75',
         'check #75',
         'check #75',
-        'build #75',
+        'implement #75',
         'check #75',
         'verify #75',
         ...FINAL_PASS,
@@ -1254,17 +1259,17 @@ describe('attempts', () => {
     }
   );
 
-  it('fails an attempt without running the checks when the building agent returns nothing twice', async () => {
+  it('fails an attempt without running the checks when the implementing agent returns nothing twice', async () => {
     const { result, labels } = await launchWithScope(
       {},
-      { 'build #75': [null, null, built()] }
+      { 'implement #75': [null, null, implemented()] }
     );
 
     expect(labels.slice(1)).toEqual([
       'install dependencies',
-      'build #75',
-      'build #75',
-      'build #75',
+      'implement #75',
+      'implement #75',
+      'implement #75',
       'check #75',
       'verify #75',
       ...FINAL_PASS,
@@ -1319,21 +1324,21 @@ describe('trying a ticket in the app', () => {
     const { result, asked, labels } = await launchWithScope(
       {},
       {
-        'build #75': [built(), built()],
+        'implement #75': [implemented(), implemented()],
         'check #75': [checked(), checked()],
         'verify #75': [verification, verified(['#75.1'])]
       }
     );
 
     expect(labels.slice(2, 8)).toEqual([
-      'build #75',
+      'implement #75',
       'check #75',
       'verify #75',
-      'build #75',
+      'implement #75',
       'check #75',
       'verify #75'
     ]);
-    expect(promptsOf(asked, 'build #75')[1]).toMatch(expected);
+    expect(promptsOf(asked, 'implement #75')[1]).toMatch(expected);
     expect(result).toMatchObject({ status: 'ready', finished: [75] });
   });
 
@@ -1341,13 +1346,13 @@ describe('trying a ticket in the app', () => {
     const { result, labels } = await launchWithScope(
       { tickets: [ticket(75), ticket(76)] },
       {
-        'build #75': [built(), built(), built()],
+        'implement #75': [implemented(), implemented(), implemented()],
         'check #75': [checked(), checked(), checked()],
         'verify #75': [failed, failed, failed]
       }
     );
 
-    expect(labels).not.toContain('build #76');
+    expect(labels).not.toContain('implement #76');
     expect(result).toMatchObject({
       status: 'stopped',
       reasons: [{ kind: 'ticket-failed' }]
@@ -1358,13 +1363,13 @@ describe('trying a ticket in the app', () => {
     const { result, labels } = await launchWithScope(
       {},
       {
-        'build #75': [built(), built()],
+        'implement #75': [implemented(), implemented()],
         'check #75': [checked(), checked()],
         'verify #75': [null, null, verified(['#75.1'])]
       }
     );
 
-    expect(labels.filter((label) => label === 'build #75')).toHaveLength(2);
+    expect(labels.filter((label) => label === 'implement #75')).toHaveLength(2);
     expect(result.status).toBe('ready');
   });
 
@@ -1372,7 +1377,7 @@ describe('trying a ticket in the app', () => {
     const { labels } = await launchWithScope(
       {},
       {
-        'build #75': [built(), built()],
+        'implement #75': [implemented(), implemented()],
         'check #75': [checked({ commands: [] }), checked()]
       }
     );
@@ -1421,13 +1426,13 @@ describe('stopping inside a ticket', () => {
   it.each([
     {
       need: 'a blocking question',
-      build: built({ questions: [question] }),
+      implement: implemented({ questions: [question] }),
       expected: { kind: 'blocking-question', ...question },
       next: '/spec-to-pr {"spec":74,"answers":"Retry delay: ..."}'
     },
     {
       need: 'a dependency nobody named',
-      build: built({
+      implement: implemented({
         unnamedDependencies: [{ package: 'zod', reason: 'parses the form' }]
       }),
       expected: {
@@ -1438,7 +1443,7 @@ describe('stopping inside a ticket', () => {
     },
     {
       need: 'a seam the spec does not agree on',
-      build: built({ neededSeams: ['the storage adapter'] }),
+      implement: implemented({ neededSeams: ['the storage adapter'] }),
       expected: {
         kind: 'needed-seam',
         message: expect.stringMatching(/#76.*the storage adapter/)
@@ -1447,19 +1452,19 @@ describe('stopping inside a ticket', () => {
     }
   ])(
     'stops at once for $need, without checks or later tickets',
-    async ({ build, expected, next }) => {
+    async ({ implement, expected, next }) => {
       const { result, labels } = await launchWithScope(
         { tickets: [ticket(75), ticket(76), ticket(77)] },
-        { 'build #76': [build] }
+        { 'implement #76': [implement] }
       );
 
       expect(labels).toEqual([
         'read scope',
         'install dependencies',
-        'build #75',
+        'implement #75',
         'check #75',
         'verify #75',
-        'build #76',
+        'implement #76',
         'read leftovers',
         ...PUBLISHING
       ]);
@@ -1477,8 +1482,8 @@ describe('stopping inside a ticket', () => {
     const { result } = await launchWithScope(
       {},
       {
-        'build #75': [
-          built({
+        'implement #75': [
+          implemented({
             questions: [question],
             unnamedDependencies: [{ package: 'zod', reason: 'parses' }],
             neededSeams: ['the storage adapter']
@@ -1494,7 +1499,10 @@ describe('stopping inside a ticket', () => {
     const { result } = await launchWithScope(
       {},
       {
-        'build #75': [built(), built({ questions: [question] })],
+        'implement #75': [
+          implemented(),
+          implemented({ questions: [question] })
+        ],
         'check #75': [checked({ uncommittedChanges: ['app/app.vue'] })]
       }
     );
@@ -1509,7 +1517,7 @@ describe('stopping inside a ticket', () => {
     const { result } = await launchWithScope(
       {},
       {
-        'build #75': [built({ questions: [question] })],
+        'implement #75': [implemented({ questions: [question] })],
         'read leftovers': [{ uncommittedChanges: ['app/app.vue'] }]
       }
     );
@@ -1527,7 +1535,7 @@ describe('stopping inside a ticket', () => {
     const { result } = await launchWithScope(
       {},
       {
-        'build #75': [built({ questions: [question] })],
+        'implement #75': [implemented({ questions: [question] })],
         'read leftovers': [null, null]
       }
     );
@@ -1539,18 +1547,22 @@ describe('stopping inside a ticket', () => {
   });
 });
 
-describe('assumptions made while building', () => {
+describe('assumptions made while implementing', () => {
   it('reach the later tickets and the result', async () => {
     const { result, asked } = await launchWithScope(
       {
         assumptions: ['The label reads "Colour scheme".'],
         tickets: [ticket(75), ticket(76)]
       },
-      { 'build #75': [built({ assumptions: ['The retry waits 10 seconds.'] })] }
+      {
+        'implement #75': [
+          implemented({ assumptions: ['The retry waits 10 seconds.'] })
+        ]
+      }
     );
 
-    expect(promptsOf(asked, 'build #75')[0]).toContain('Colour scheme');
-    expect(promptsOf(asked, 'build #76')[0]).toContain(
+    expect(promptsOf(asked, 'implement #75')[0]).toContain('Colour scheme');
+    expect(promptsOf(asked, 'implement #76')[0]).toContain(
       'The retry waits 10 seconds.'
     );
     expect(result.assumptions).toEqual([
@@ -1605,7 +1617,9 @@ describe('final pass over the branch', () => {
     const { result, asked, labels } = await launchWithScope(bothTickets, {
       'check branch': [checked(), checked()],
       'verify branch': [failing('Saw a 500'), passing()],
-      'fix branch': [built({ assumptions: ['The retry waits 10 seconds.'] })]
+      'fix branch': [
+        implemented({ assumptions: ['The retry waits 10 seconds.'] })
+      ]
     });
 
     expect(fromFinalPass(labels)).toEqual([
@@ -1632,7 +1646,7 @@ describe('final pass over the branch', () => {
         }),
         checked()
       ],
-      'fix branch': [built()]
+      'fix branch': [implemented()]
     });
 
     expect(promptsOf(asked, 'fix branch')[0]).toContain('bbbbbbb');
@@ -1648,7 +1662,7 @@ describe('final pass over the branch', () => {
         checked()
       ],
       'verify branch': [failing('second'), failing('third'), passing()],
-      'fix branch': [built(), built(), built()]
+      'fix branch': [implemented(), implemented(), implemented()]
     });
 
     const fixes = promptsOf(asked, 'fix branch');
@@ -1668,7 +1682,7 @@ describe('final pass over the branch', () => {
         failing('third'),
         failing('Still a 500')
       ],
-      'fix branch': [built(), built(), built()]
+      'fix branch': [implemented(), implemented(), implemented()]
     });
 
     expect(labels.filter((label) => label === 'fix branch')).toHaveLength(3);
@@ -1691,7 +1705,7 @@ describe('final pass over the branch', () => {
     const { result, asked, labels } = await launchWithScope(bothTickets, {
       'check branch': [checked(), checked()],
       'verify branch': [failing('Saw a 500'), passing()],
-      'fix branch': [null, null, built()]
+      'fix branch': [null, null, implemented()]
     });
 
     expect(fromFinalPass(labels)).toEqual([
@@ -1710,7 +1724,7 @@ describe('final pass over the branch', () => {
   it('stops for a question that appears in a fix, with the leftovers', async () => {
     const { result, labels } = await launchWithScope(bothTickets, {
       'verify branch': [failing('Saw a 500')],
-      'fix branch': [built({ questions: [question] })],
+      'fix branch': [implemented({ questions: [question] })],
       'read leftovers': [{ uncommittedChanges: ['app/app.vue'] }]
     });
 
@@ -1728,7 +1742,7 @@ describe('final pass over the branch', () => {
 
   it('does not run when the run stopped at a ticket', async () => {
     const { labels } = await launchWithScope(bothTickets, {
-      'build #76': [built({ neededSeams: ['the storage adapter'] })]
+      'implement #76': [implemented({ neededSeams: ['the storage adapter'] })]
     });
 
     expect(labels).not.toContain('check branch');
@@ -1759,7 +1773,9 @@ describe('review of the whole branch', () => {
   it('does not run when the run stopped at a ticket', async () => {
     const { result, labels } = await launchWithScope(
       { tickets: [ticket(75), ticket(76)] },
-      { 'build #76': [built({ neededSeams: ['the storage adapter'] })] }
+      {
+        'implement #76': [implemented({ neededSeams: ['the storage adapter'] })]
+      }
     );
 
     expect(labels).not.toContain('review Standards');
@@ -2273,7 +2289,7 @@ describe('review of the whole branch', () => {
       {},
       {
         'review Spec': [found(1, 0)],
-        'fix findings': [built({ responses: [], questions: [question] })]
+        'fix findings': [implemented({ responses: [], questions: [question] })]
       }
     );
 
@@ -2419,7 +2435,7 @@ describe('review in the report', () => {
       {
         'review Spec': [found(0, 1)],
         'fix findings': [
-          built({ responses: [], neededSeams: ['the storage adapter'] })
+          implemented({ responses: [], neededSeams: ['the storage adapter'] })
         ]
       }
     );
@@ -2430,7 +2446,9 @@ describe('review in the report', () => {
   it('says that no review ran when the run stopped at a ticket', async () => {
     const { asked } = await launchWithScope(
       { tickets: [ticket(75), ticket(76)] },
-      { 'build #76': [built({ neededSeams: ['the storage adapter'] })] }
+      {
+        'implement #76': [implemented({ neededSeams: ['the storage adapter'] })]
+      }
     );
 
     expect(commentOf(asked)).toMatch(/### Review\n\nDid not run/);
@@ -2475,7 +2493,7 @@ describe('verification in the report', () => {
       { 'verify #75': [verification], 'verify branch': [verification] }
     );
 
-    expect(labels.filter((label) => label === 'build #75')).toHaveLength(1);
+    expect(labels.filter((label) => label === 'implement #75')).toHaveLength(1);
     expect(labels).not.toContain('fix branch');
     expect(commentOf(asked)).toMatch(
       /Not verified[^]*#75\.1.*It needs a real account[^]*The artifact is private/
@@ -2525,7 +2543,7 @@ describe('verification in the report', () => {
       {
         'check branch': [checked(), broken, broken, broken],
         'verify branch': [failing],
-        'fix branch': [built(), built(), built()]
+        'fix branch': [implemented(), implemented(), implemented()]
       }
     );
 
@@ -2540,7 +2558,7 @@ describe('verification in the report', () => {
         'verify #75': [
           verified([], { results: [result('#75.1', 'passed', 'Opened it')] })
         ],
-        'build #76': [built({ neededSeams: ['the storage adapter'] })]
+        'implement #76': [implemented({ neededSeams: ['the storage adapter'] })]
       }
     );
 
@@ -2556,7 +2574,7 @@ describe('verification in the report', () => {
       },
       {
         ...continued,
-        'build #76': [built({ neededSeams: ['the storage adapter'] })]
+        'implement #76': [implemented({ neededSeams: ['the storage adapter'] })]
       }
     );
 
@@ -2587,7 +2605,7 @@ describe('branch', () => {
       'read scope',
       'create branch',
       'install dependencies',
-      'build #75'
+      'implement #75'
     ]);
     expect(result).toMatchObject({
       status: 'ready',
@@ -2759,7 +2777,7 @@ describe('pull request', () => {
   it('closes only the finished tickets when the run stopped, and says why', async () => {
     const { result, asked } = await launchWithScope(
       { tickets: [ticket(75), ticket(76), ticket(77)] },
-      { 'build #76': [built({ questions: [question] })] }
+      { 'implement #76': [implemented({ questions: [question] })] }
     );
 
     const closing = linesOf(
@@ -2781,7 +2799,7 @@ describe('pull request', () => {
     const { asked } = await launchWithScope(
       { tickets: [ticket(75), ticket(76)] },
       {
-        'build #76': [built(), built(), built()],
+        'implement #76': [implemented(), implemented(), implemented()],
         'check #76': [failing, failing, failing]
       }
     );
@@ -2794,13 +2812,13 @@ describe('pull request', () => {
   it('is not opened when no ticket is finished', async () => {
     const { result, labels } = await launchWithScope(
       { tickets: [ticket(75), ticket(76)] },
-      { 'build #75': [built({ questions: [question] })] }
+      { 'implement #75': [implemented({ questions: [question] })] }
     );
 
     expect(labels).toEqual([
       'read scope',
       'install dependencies',
-      'build #75',
+      'implement #75',
       'read leftovers'
     ]);
     expect(result).toMatchObject({
@@ -2815,7 +2833,7 @@ describe('a pull request that could not be published', () => {
   const beforePush = [
     'read scope',
     'install dependencies',
-    'build #75',
+    'implement #75',
     'check #75',
     'verify #75',
     ...FINAL_PASS,
@@ -2911,7 +2929,7 @@ describe('a pull request that could not be published', () => {
       { tickets: [ticket(75), ticket(76)] },
       {
         'check #75': [checked(moved)],
-        'build #76': [built({ neededSeams: ['the storage adapter'] })]
+        'implement #76': [implemented({ neededSeams: ['the storage adapter'] })]
       }
     );
 
@@ -2926,7 +2944,9 @@ describe('a pull request that could not be published', () => {
       { tickets: [ticket(75), ticket(76)] },
       {
         'check #75': [checked({ commit: PUSHED_COMMIT })],
-        'build #76': [built({ neededSeams: ['the storage adapter'] })],
+        'implement #76': [
+          implemented({ neededSeams: ['the storage adapter'] })
+        ],
         'search secrets': [
           searched({ branchCommits: [commitFor(75), strayCommit] })
         ],
@@ -3059,7 +3079,7 @@ describe('relaunch', () => {
         'read scope',
         'continue branch',
         'install dependencies',
-        'build #76',
+        'implement #76',
         'check #76',
         'verify #76',
         ...FINAL_PASS,
@@ -3082,14 +3102,16 @@ describe('relaunch', () => {
   it('updates the comment when it stops with nothing finished to publish', async () => {
     const { result, asked, labels } = await relaunch(
       { pullRequests: [draft({ closes: [] })] },
-      { 'build #75': [built({ neededSeams: ['the storage adapter'] })] }
+      {
+        'implement #75': [implemented({ neededSeams: ['the storage adapter'] })]
+      }
     );
 
     expect(labels).toEqual([
       'read scope',
       'continue branch',
       'install dependencies',
-      'build #75',
+      'implement #75',
       'read leftovers',
       'publish comment'
     ]);
@@ -3103,7 +3125,9 @@ describe('relaunch', () => {
     {
       cause: 'nothing passed before a commit that would block the next launch',
       answers: {
-        'build #76': [built({ neededSeams: ['the storage adapter'] })],
+        'implement #76': [
+          implemented({ neededSeams: ['the storage adapter'] })
+        ],
         'search secrets': [searched({ branchCommits: [strayCommit] })]
       },
       reason: 'bbbbbbb'
@@ -3154,12 +3178,12 @@ describe('relaunch', () => {
     expect(result).toMatchObject({ status: 'ready', finished: [75] });
   });
 
-  it('builds a declared ticket again when no commit of the draft names it', async () => {
+  it('implements a declared ticket again when no commit of the draft names it', async () => {
     const { labels } = await relaunch({
       pullRequests: [draft({ commits: [pushed(commitFor(74))] })]
     });
 
-    expect(labels).toContain('build #75');
+    expect(labels).toContain('implement #75');
   });
 
   it('keeps the assumptions and pending checks of the finished tickets', async () => {
@@ -3241,7 +3265,7 @@ describe('relaunch', () => {
       pullRequests: [draft({ fromFork: true })]
     });
 
-    expect(labels).toContain('build #75');
+    expect(labels).toContain('implement #75');
     expect(labels).not.toContain('continue branch');
   });
 
@@ -3250,7 +3274,7 @@ describe('relaunch', () => {
     ['ends on another branch', [switched('main')]],
     ['returns nothing twice', [null, null]]
   ])(
-    'builds nothing when continuing the branch %s',
+    'implements nothing when continuing the branch %s',
     async (_, continuation) => {
       const { result, labels } = await relaunch(
         { branch: 'main' },
@@ -3294,10 +3318,10 @@ describe('relaunch', () => {
     expect(labels).toEqual([
       'read scope',
       'install dependencies',
-      'build #75',
+      'implement #75',
       'check #75',
       'verify #75',
-      'build #76',
+      'implement #76',
       'check #76',
       'verify #76',
       ...FINAL_PASS,
@@ -3345,7 +3369,7 @@ describe('a commit that names neither the spec nor its tickets', () => {
       expect(labels).toEqual([
         'read scope',
         'install dependencies',
-        'build #75',
+        'implement #75',
         'check #75',
         'verify #75',
         ...FINAL_PASS,
@@ -3421,14 +3445,14 @@ describe('a commit that names neither the spec nor its tickets', () => {
       const { result, asked } = await launchWithScope(
         {},
         {
-          'build #75': [built(), built()],
+          'implement #75': [implemented(), implemented()],
           'check #75': [failing, checked()],
           'check branch': [failing, checked()],
-          'fix branch': [built()]
+          'fix branch': [implemented()]
         }
       );
 
-      expect(promptsOf(asked, 'build #75')[1]).toContain('d0c5000');
+      expect(promptsOf(asked, 'implement #75')[1]).toContain('d0c5000');
       expect(promptsOf(asked, 'fix branch')[0]).toContain('d0c5000');
       expect(result.status).toBe('ready');
     });
@@ -3438,7 +3462,9 @@ describe('a commit that names neither the spec nor its tickets', () => {
         { tickets: [ticket(75), ticket(76)] },
         {
           'check #75': [checked({ commit: PUSHED_COMMIT })],
-          'build #76': [built({ neededSeams: ['the storage adapter'] })],
+          'implement #76': [
+            implemented({ neededSeams: ['the storage adapter'] })
+          ],
           'search secrets': [
             searched({ branchCommits: [commitFor(75), commit] })
           ]
@@ -3465,7 +3491,7 @@ describe('a commit that names neither the spec nor its tickets', () => {
     const { asked } = await launchWithScope(
       {},
       {
-        'build #75': [built(), built()],
+        'implement #75': [implemented(), implemented()],
         'check #75': [
           checked({ branchCommits: [commitWith(['GLOSSARY.md'])] }),
           checked()
@@ -3473,7 +3499,7 @@ describe('a commit that names neither the spec nor its tickets', () => {
       }
     );
 
-    const second = promptsOf(asked, 'build #75')[1];
+    const second = promptsOf(asked, 'implement #75')[1];
     expect(second).toContain('No commit on the branch names #75');
     expect(second).not.toContain('d0c5000');
   });
@@ -3486,7 +3512,7 @@ describe('a commit that names neither the spec nor its tickets', () => {
       comment.split(`${HEADING}\n\n`)[1]?.split('\n\n')[0];
     const LINE = '- d0c5000 docs: name the terms of the export';
     const stopAt76 = {
-      'build #76': [built({ neededSeams: ['the storage adapter'] })]
+      'implement #76': [implemented({ neededSeams: ['the storage adapter'] })]
     };
     const bothTickets = { tickets: [ticket(75), ticket(76)] };
 
@@ -3530,7 +3556,9 @@ describe('a commit that names neither the spec nor its tickets', () => {
         },
         {
           ...continued,
-          'build #75': [built({ neededSeams: ['the storage adapter'] })]
+          'implement #75': [
+            implemented({ neededSeams: ['the storage adapter'] })
+          ]
         }
       );
 
@@ -3564,7 +3592,9 @@ describe('checks on GitHub', () => {
   it('does not wait for them after an earlier stop', async () => {
     const { result, labels } = await launchWithScope(
       { tickets: [ticket(75), ticket(76)] },
-      { 'build #76': [built({ neededSeams: ['the storage adapter'] })] }
+      {
+        'implement #76': [implemented({ neededSeams: ['the storage adapter'] })]
+      }
     );
 
     expect(labels.slice(-4)).toEqual(PUBLISHING);
@@ -3870,7 +3900,7 @@ describe('fixing the checks on GitHub', () => {
             }
           ])
         ],
-        'fix checks': [built()]
+        'fix checks': [implemented()]
       }
     );
 
@@ -3904,7 +3934,7 @@ describe('fixing the checks on GitHub', () => {
           ...pushes(2),
           'wait for checks': [watchedOn(0, { test: failed }), watchedOn(1)],
           'read errors': [errorsOf('Expected 3, received 4')],
-          'fix checks': [built()],
+          'fix checks': [implemented()],
           ...answers
         }
       );
@@ -4140,7 +4170,7 @@ describe('fixing the checks on GitHub', () => {
             watchedOn(1)
           ],
           'read errors': [errorsOf('Too slow')],
-          'fix checks': [built()]
+          'fix checks': [implemented()]
         }
       );
 
@@ -4155,7 +4185,7 @@ describe('fixing the checks on GitHub', () => {
         ...pushes(2),
         'wait for checks': [watchedOn(0, { test: failed }), watchedOn(1)],
         'read errors': [errorsOf('Expected 3, received 4')],
-        'fix checks': [built()]
+        'fix checks': [implemented()]
       }
     );
 
@@ -4181,7 +4211,7 @@ describe('fixing the checks on GitHub', () => {
         'read errors': ['first', 'second', 'third', 'fourth'].map((name) =>
           errorsOf(`The ${name} error`)
         ),
-        'fix checks': times(3, built())
+        'fix checks': times(3, implemented())
       }
     );
 
@@ -4228,7 +4258,7 @@ describe('fixing the checks on GitHub', () => {
         'verify branch': [verified(['#75.1']), broken, broken, broken],
         'wait for checks': [watchedOn(0, { test: failed })],
         'read errors': [errorsOf('Expected 3, received 4')],
-        'fix checks': times(3, built())
+        'fix checks': times(3, implemented())
       }
     );
 
@@ -4266,7 +4296,7 @@ describe('fixing the checks on GitHub', () => {
         ],
         'wait for checks': [watchedOn(0, { test: failed }), watchedOn(1)],
         'read errors': [errorsOf('Expected 3, received 4')],
-        'fix checks': times(2, built())
+        'fix checks': times(2, implemented())
       }
     );
 
@@ -4288,7 +4318,7 @@ describe('fixing the checks on GitHub', () => {
             watchedOn(1)
           ],
           'read errors': errors,
-          'fix checks': [built()]
+          'fix checks': [implemented()]
         }
       );
 
@@ -4305,7 +4335,7 @@ describe('fixing the checks on GitHub', () => {
       {
         'wait for checks': [watchedOn(0, { test: failed })],
         'read errors': [errorsOf('Expected 3, received 4')],
-        'fix checks': [built({ neededSeams: ['the storage adapter'] })],
+        'fix checks': [implemented({ neededSeams: ['the storage adapter'] })],
         'read leftovers': [{ uncommittedChanges: ['app/app.vue'] }]
       }
     );
@@ -4339,7 +4369,7 @@ describe('fixing the checks on GitHub', () => {
           ...answers,
           'wait for checks': [watchedOn(0, { test: failed })],
           'read errors': [errorsOf('Expected 3, received 4')],
-          'fix checks': [built()]
+          'fix checks': [implemented()]
         }
       );
 
@@ -4367,7 +4397,7 @@ describe('fixing the checks on GitHub', () => {
         ],
         'wait for checks': [watchedOn(0, { test: failed })],
         'read errors': [errorsOf('Expected 3, received 4')],
-        'fix checks': [built()]
+        'fix checks': [implemented()]
       }
     );
 
@@ -4389,7 +4419,7 @@ describe('fixing the checks on GitHub', () => {
           { ...watchedOn(1, { lint: running }), readAt: 1798490900 }
         ],
         'read errors': [errorsOf('Expected 3, received 4')],
-        'fix checks': [built()]
+        'fix checks': [implemented()]
       }
     );
 
@@ -4736,7 +4766,7 @@ describe('the documents of a design', () => {
           ...branching,
           'install dependencies',
           'commit documents',
-          'build #75'
+          'implement #75'
         ]);
         expect(
           labels.filter((label) => label === 'commit documents')
@@ -4941,17 +4971,17 @@ describe('the documents of a design', () => {
       );
     });
 
-    it('are still a failure while a ticket is built', async () => {
+    it('are still a failure while a ticket is implemented', async () => {
       const { asked } = await launchWithScope(uncommitted(...DOCUMENTS), {
         'commit documents': [committed()],
-        'build #75': [built(), built()],
+        'implement #75': [implemented(), implemented()],
         'check #75': [
           checked({ uncommittedChanges: ['GLOSSARY.md'] }),
           checked()
         ]
       });
 
-      expect(promptsOf(asked, 'build #75')[1]).toContain(
+      expect(promptsOf(asked, 'implement #75')[1]).toContain(
         'Uncommitted changes: GLOSSARY.md'
       );
     });
@@ -4963,7 +4993,7 @@ describe('the documents of a design', () => {
           checked({ uncommittedChanges: ['GLOSSARY.md'] }),
           checked()
         ],
-        'fix branch': [built()]
+        'fix branch': [implemented()]
       });
 
       expect(promptsOf(asked, 'fix branch')[0]).toContain(
