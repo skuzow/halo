@@ -13,6 +13,7 @@ import {
   createForm,
   dispatchTransfer,
   fileTransfer,
+  sampleButtons,
   formStatus,
   generateButton,
   imageFile,
@@ -441,14 +442,14 @@ describe('editor', () => {
 
   it('opens a Capture of a Sample', async () => {
     await mountApp();
-    await createForm()
-      .findAll('button[type="button"]:not([aria-label])')[0]!
-      .trigger('click');
+    await sampleButtons()[0]!.trigger('click');
 
     await createForm().trigger('submit');
 
     await reachPath('/editor');
-    expect(askedCaptures()).toEqual([{ address: 'https://skuz.link/' }]);
+    expect(askedCaptures()).toEqual([
+      expect.objectContaining({ address: 'https://skuz.link/' })
+    ]);
     expect(header().find('strong').text()).toBe('skuz.link');
   });
 
@@ -491,7 +492,7 @@ describe('editor', () => {
     await download();
 
     expect(askedCaptures()).toEqual([
-      { address: 'https://xn--espaa-rta.es/gu%C3%ADa' }
+      expect.objectContaining({ address: 'https://xn--espaa-rta.es/gu%C3%ADa' })
     ]);
     expect(addressField().element.value).toBe('españa.es/guía');
     expect(header().find('strong').text()).toBe('españa.es/guía');
@@ -548,8 +549,8 @@ describe('editor', () => {
 
     await reachPath('/editor');
     expect(askedCaptures()).toEqual([
-      { address: 'https://vuejs.org/' },
-      { address: 'https://vuejs.org/' }
+      expect.objectContaining({ address: 'https://vuejs.org/' }),
+      expect.objectContaining({ address: 'https://vuejs.org/' })
     ]);
     expect(header().find('strong').text()).toBe('vuejs.org');
   });

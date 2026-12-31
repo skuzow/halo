@@ -18,6 +18,8 @@ import {
   resetCaptures
 } from './testing/captureEndpoint';
 import {
+  chosenColourSchemes,
+  colourSchemeOption,
   createForm,
   formStatus,
   generateButton,
@@ -91,6 +93,22 @@ const pickSample = () =>
     .findAll('button')
     .find((button) => button.text() === 'skuz.link')!
     .trigger('click');
+
+const pickDark = () => colourSchemeOption('Dark').trigger('click');
+
+const switchToDarkTheme = async () => {
+  useColorMode().preference = 'dark';
+  await settle();
+  expect(chosenColourSchemes()).toEqual(['Dark']);
+};
+
+const CHANGING_THE_COLOUR_SCHEME = [
+  ['picking another Colour scheme', pickDark],
+  ['switching the theme', switchToDarkTheme]
+] as const;
+
+const typedAddress = () =>
+  createForm().find<HTMLInputElement>('input[type="url"]').element.value;
 
 const GIVING_AN_IMAGE = [
   ['uploading', uploadFile],
@@ -167,6 +185,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
+  useColorMode().preference = 'light';
   vi.spyOn(globalThis, 'fetch');
   vi.mocked(readShot).mockResolvedValue(shotReading());
 });
@@ -179,6 +198,7 @@ afterEach(() => {
   mounted?.unmount();
   mounted = undefined;
   document.body.innerHTML = '';
+  useColorMode().preference = 'system';
 });
 
 describe('editing the address while a Capture runs', () => {
@@ -235,6 +255,66 @@ describe('editing the address while a Capture runs', () => {
 
     expectIdleForm();
     expect(askedCaptures()).toHaveLength(1);
+  });
+});
+
+describe('changing the Colour scheme while a Capture runs', () => {
+  it.each(CHANGING_THE_COLOUR_SCHEME)(
+    'drops the Capture and keeps the address on %s',
+    async (_name, change) => {
+      await mountCreatePage();
+      const finish = await startCapture();
+      const navigations = watchNavigations();
+
+      await change();
+      expectIdleForm();
+      await finish();
+
+      expect(requestSignals()).toEqual([true]);
+      expectIdleForm();
+      expect(typedAddress()).toBe('vuejs.org');
+      expect(navigations).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(CHANGING_THE_COLOUR_SCHEME)(
+    'cancels a pending retry on %s',
+    async (_name, change) => {
+      await mountCreatePage();
+      await startBusyRetry();
+
+      await change();
+      expectIdleForm();
+      await passRetryDelay();
+
+      expectIdleForm();
+      expect(typedAddress()).toBe('vuejs.org');
+      expect(askedCaptures()).toHaveLength(1);
+    }
+  );
+
+  it('keeps the Capture running when the selected one is pressed', async () => {
+    await mountCreatePage();
+    await startCapture();
+
+    await colourSchemeOption('Light').trigger('click');
+
+    expect(requestSignals()).toEqual([false]);
+    expect(formStatus().text()).toBe(CAPTURING);
+  });
+
+  it('keeps the Capture running when the theme switches after a pick', async () => {
+    await mountCreatePage();
+    await pickDark();
+    await startCapture();
+
+    for (const theme of ['dark', 'light']) {
+      useColorMode().preference = theme;
+      await settle();
+    }
+
+    expect(requestSignals()).toEqual([false]);
+    expect(formStatus().text()).toBe(CAPTURING);
   });
 });
 
@@ -373,6 +453,20 @@ describe('changing your mind while a finished Capture opens the editor', () => {
     expectIdleForm();
   });
 
+  it.each(CHANGING_THE_COLOUR_SCHEME)(
+    'stays on the Create page on %s',
+    async (_name, change) => {
+      const navigation = await openSlowly();
+
+      await change();
+      expectIdleForm();
+      await navigation.release();
+
+      expectIdleForm();
+      expect(typedAddress()).toBe('vuejs.org');
+    }
+  );
+
   it('keeps a newer Capture running', async () => {
     const navigation = await openSlowly();
 
@@ -463,6 +557,17 @@ describe('changing your mind while Halo reads the size of a screenshot', () => {
       expect(navigations).not.toHaveBeenCalled();
     }
   );
+
+  it('still opens the editor with the screenshot when the Colour scheme changes', async () => {
+    await mountCreatePage();
+    const { file, finishReading } = slowFile();
+    await uploadFile(file);
+
+    await pickDark();
+    await finishReading();
+
+    await expectEditorWith(file);
+  });
 
   it('drops the screenshot when the address is submitted', async () => {
     await mountCreatePage();
