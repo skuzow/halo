@@ -1,4 +1,5 @@
 import type { Palette } from '#layers/mockup/shared/domain/palette';
+import { decodeImage } from '#layers/mockup/app/utils/decodeImage';
 import { readPalette } from '#layers/mockup/shared/domain/palette';
 
 export type Shot = {
@@ -26,16 +27,8 @@ const samplePixels = (image: ImageBitmap) => {
   return context.getImageData(0, 0, SAMPLE_SIZE, SAMPLE_SIZE).data;
 };
 
-const decode = async (screenshot: Blob) => {
-  try {
-    return await createImageBitmap(screenshot);
-  } catch {
-    return undefined;
-  }
-};
-
 export const readShot = async (screenshot: Blob): Promise<ShotReading> => {
-  const image = await decode(screenshot);
+  const image = await decodeImage(screenshot);
 
   if (!image) return { kind: 'unreadable' };
 

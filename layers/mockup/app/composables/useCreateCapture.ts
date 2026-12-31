@@ -11,6 +11,7 @@ import type {
 import { requestCapture } from '#layers/capture/app/utils/requestCapture';
 import { tidyWebAddress } from '#layers/capture/shared/domain/webAddress';
 import { checkPixels } from '#layers/mockup/shared/domain/screenshot';
+import { decodeImage } from '#layers/mockup/app/utils/decodeImage';
 import {
   dropHandedOffSource,
   handOffSource,
@@ -38,6 +39,22 @@ export type Status =
   | { tone: 'error'; key: `create.${Problem}`; about: 'address' | 'image' }
   | { tone: 'info'; key: 'create.capturing' | 'create.retrying' };
 
+type UploadReading = ScreenshotReading | { kind: EditorRefusal };
+
+const checkUpload = async (upload: Upload): Promise<UploadReading> => {
+  const checked = await checkPixels(upload);
+
+  if (checked.kind !== 'upload') return checked;
+
+  const image = await decodeImage(checked.file);
+
+  if (!image) return { kind: 'unreadable' };
+
+  image.close();
+
+  return checked;
+};
+
 export const useCreateCapture = () => {
   const localePath = useLocalePath();
   const router = useRouter();
@@ -50,7 +67,7 @@ export const useCreateCapture = () => {
   );
   let finishedCapture: FinishedCapture | undefined;
 
-  let pixelCheck: Promise<ScreenshotReading> | undefined;
+  let uploadCheck: Promise<UploadReading> | undefined;
 
   const showProblem = (kind: Problem) => {
     status.value = {
@@ -60,12 +77,12 @@ export const useCreateCapture = () => {
     };
   };
 
-  const dropPixelCheck = () => {
-    pixelCheck = undefined;
+  const dropUploadCheck = () => {
+    uploadCheck = undefined;
   };
 
   const refuse = (kind: Refusal['kind']) => {
-    dropPixelCheck();
+    dropUploadCheck();
     showProblem(kind);
   };
 
@@ -73,7 +90,7 @@ export const useCreateCapture = () => {
   if (editorRefusal) showProblem(editorRefusal);
 
   const dropPendingSource = () => {
-    dropPixelCheck();
+    dropUploadCheck();
     runningCapture.value?.abort();
     runningCapture.value = undefined;
     status.value = undefined;
@@ -82,14 +99,14 @@ export const useCreateCapture = () => {
 
   const isEditor = (path: string) => path === localePath('/editor');
 
-  const waitForPixelCheck = async () => {
-    while (pixelCheck) await pixelCheck;
+  const waitForUploadCheck = async () => {
+    while (uploadCheck) await uploadCheck;
   };
 
   const stopGuardingEditor = router.beforeResolve(async (to) => {
     if (!isEditor(to.path)) return true;
 
-    await waitForPixelCheck();
+    await waitForUploadCheck();
 
     return hasHandedOffSource();
   });
@@ -100,7 +117,7 @@ export const useCreateCapture = () => {
 
   onBeforeUnmount(() => {
     stopGuardingEditor();
-    dropPixelCheck();
+    dropUploadCheck();
     runningCapture.value?.abort();
   });
 
@@ -125,7 +142,7 @@ export const useCreateCapture = () => {
   };
 
   const capture = async (url: string, typed: string) => {
-    dropPixelCheck();
+    dropUploadCheck();
     const running = new AbortController();
     runningCapture.value = running;
     status.value = { tone: 'info', key: 'create.capturing' };
@@ -157,13 +174,13 @@ export const useCreateCapture = () => {
   };
 
   const openUpload = async (upload: Upload) => {
-    const check = checkPixels(upload);
-    pixelCheck = check;
+    const check = checkUpload(upload);
+    uploadCheck = check;
     const checked = await check;
 
-    if (pixelCheck !== check) return;
+    if (uploadCheck !== check) return;
 
-    dropPixelCheck();
+    dropUploadCheck();
 
     if (checked.kind !== 'upload') {
       showProblem(checked.kind);

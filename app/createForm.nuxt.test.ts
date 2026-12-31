@@ -1,5 +1,5 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import App from './app.vue';
@@ -27,6 +27,7 @@ import {
   transferFile,
   uploadFile
 } from './testing/createForm';
+import { imagesDecode, imagesFailToDecode } from './testing/imageDecoding';
 import {
   TOO_MANY_PIXELS,
   headerFile,
@@ -64,6 +65,8 @@ const help = () =>
   createForm()
     .findAll('p')
     .find((paragraph) => paragraph.find('kbd').exists())!;
+
+beforeEach(imagesDecode);
 
 afterEach(() => {
   vi.useRealTimers();
@@ -585,6 +588,23 @@ describe('create form', () => {
       expect(decode).not.toHaveBeenCalled();
     }
   );
+
+  it('refuses an unreadable screenshot without leaving the page or marking the field', async () => {
+    imagesFailToDecode();
+    await mountCreatePage();
+
+    await uploadFile(imageFile());
+
+    await vi.waitFor(() =>
+      expect(formStatus().text()).toBe(
+        "Couldn't read that image. Try another screenshot."
+      )
+    );
+    expect(statusTone()).toBe('error');
+    expect(isFieldInvalid()).toBe(false);
+    expect(field().attributes('aria-describedby')).toBeUndefined();
+    expect(handOffSource).not.toHaveBeenCalled();
+  });
 
   it('explains a screenshot with too many pixels in Spanish on /es', async () => {
     await mountCreatePage('/es');

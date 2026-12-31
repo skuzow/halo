@@ -10,8 +10,11 @@ export const statusMessage = (label?: string) =>
 
 export const statusTone = () => statusMessage().attributes('data-tone');
 
+export const addressInput = () =>
+  createForm().find<HTMLInputElement>('input[type="url"]');
+
 export const isFieldInvalid = () =>
-  createForm().find('input[type="url"]').attributes('aria-invalid') === 'true';
+  addressInput().attributes('aria-invalid') === 'true';
 
 export const submitAddress = async (typed: string, formLabel?: string) => {
   await createForm(formLabel).find('input[type="url"]').setValue(typed);

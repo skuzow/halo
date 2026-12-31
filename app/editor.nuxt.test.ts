@@ -2,6 +2,7 @@ import { mountSuspended } from '@nuxt/test-utils/runtime';
 import { DOMWrapper, flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './app.vue';
+import { imagesDecode } from './testing/imageDecoding';
 import { startBusyRetry } from './testing/busyRetry';
 import {
   askedCaptures,
@@ -386,6 +387,7 @@ const pickSwatch = async (hex: string) => {
 
 beforeEach(() => {
   readsAs(shotReading());
+  imagesDecode();
   vi.mocked(paintMockup).mockResolvedValue(true);
   vi.spyOn(
     HTMLCanvasElement.prototype,

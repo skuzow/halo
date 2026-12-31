@@ -18,6 +18,7 @@ import {
   resetCaptures
 } from './testing/captureEndpoint';
 import {
+  addressInput,
   createForm,
   formStatus,
   generateButton,
@@ -29,6 +30,11 @@ import {
   transferFile,
   uploadFile
 } from './testing/createForm';
+import {
+  imagesDecode,
+  imagesFailToDecode,
+  imagesFailToDecodeLater
+} from './testing/imageDecoding';
 import { currentPath, reachPath } from './testing/navigation';
 import { settle } from './testing/settle';
 import { shotReading } from './testing/shot';
@@ -51,6 +57,7 @@ vi.mock(import('#layers/mockup/app/utils/paintMockup'), () => ({
 }));
 
 const CAPTURING = 'Opening that page for a screenshot…';
+const UNREADABLE = "Couldn't read that image. Try another screenshot.";
 
 let mounted: Awaited<ReturnType<typeof mountSuspended>> | undefined;
 
@@ -180,11 +187,13 @@ beforeAll(async () => {
 
 beforeEach(() => {
   vi.spyOn(globalThis, 'fetch');
+  imagesDecode();
   vi.mocked(readShot).mockResolvedValue(shotReading());
 });
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.clearAllMocks();
   resetCaptures();
@@ -320,6 +329,66 @@ describe('giving an image while a Capture runs', () => {
       await reachPath('/editor');
     }
   );
+
+  it.each(GIVING_AN_IMAGE)(
+    'refuses an unreadable one on %s and keeps the Capture running',
+    async (_name, give) => {
+      imagesFailToDecode();
+      await mountCreatePage();
+      const finish = await startCapture();
+      const navigations = watchNavigations();
+
+      await give(imageFile());
+
+      await vi.waitFor(() => expect(formStatus().text()).toBe(UNREADABLE));
+      expect(statusTone()).toBe('error');
+      expect(isFieldInvalid()).toBe(false);
+      expect(isFieldCapturing()).toBe(true);
+      expect(addressInput().element.value).toBe('vuejs.org');
+      expect(requestSignals()).toEqual([false]);
+      expect(navigations).not.toHaveBeenCalled();
+
+      await finish();
+
+      await reachPath('/editor');
+    }
+  );
+
+  it('brings the pill back when Halo turns out busy after an unreadable one', async () => {
+    imagesFailToDecode();
+    await mountCreatePage();
+    const finish = await startCapture(busyAnswer);
+    await uploadFile(imageFile());
+    await vi.waitFor(() => expect(formStatus().text()).toBe(UNREADABLE));
+
+    await finish();
+
+    await vi.waitFor(() =>
+      expect(formStatus().text()).toBe(
+        'Halo is busy. Trying again in a few seconds…'
+      )
+    );
+    expect(statusTone()).toBe('info');
+    expect(isFieldCapturing()).toBe(true);
+  });
+
+  it('opens the editor with the Capture that finished before the image turned out unreadable', async () => {
+    const decoding = imagesFailToDecodeLater();
+    await mountCreatePage();
+    const finish = await startCapture();
+    const file = imageFile();
+    await uploadFile(file);
+    await decoding.started();
+
+    await finish();
+    expect(currentPath()).toBe('/');
+    decoding.fail();
+
+    await reachPath('/editor');
+    await settle();
+    expect(readShot).toHaveBeenCalledOnce();
+    expect(readShot).not.toHaveBeenCalledWith(file);
+  });
 });
 
 describe('leaving the Create page while a Capture runs', () => {
