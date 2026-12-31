@@ -176,6 +176,11 @@ const PUSHED_COMMIT = '09035eaf0c1d2e3a4b5c6d7e8f9a0b1c2d3e4f5a';
 const PULL_REQUEST = 'https://github.com/skuzow/halo/pull/90';
 const FINAL_PASS = ['check branch', 'verify branch'];
 const REVIEW = ['review Standards', 'review Spec', 'review Bugs'];
+const REVIEW_OF_FIXES = [
+  'review fixes Standards',
+  'review fixes Spec',
+  'review fixes Bugs'
+];
 const PUBLISHING = [
   'search secrets',
   'push branch',
@@ -3581,13 +3586,16 @@ describe('fixing the checks on GitHub', () => {
       url: PULL_REQUEST,
       problem: ''
     }),
+    'review fixes Standards': [reviewed({ commit: commits[count - 1] })],
+    'review fixes Spec': [reviewed({ commit: commits[count - 1] })],
+    'review fixes Bugs': [reviewedForBugs({ commit: commits[count - 1] })],
     'mark ready': [{ isDraft: false, head: commits[count - 1], problem: '' }]
   });
   const fromWait = (labels: string[]) =>
     labels.slice(labels.indexOf('wait for checks'));
   const FIX = ['read errors', 'fix checks', ...FINAL_PASS];
 
-  it('gives a failure to a fresh agent, checks and pushes its fix, and never reviews again', async () => {
+  it('gives a failure to a fresh agent, checks and pushes its fix, and has only its commits reviewed', async () => {
     const { result, asked, labels } = await launchWithScope(
       {},
       {
@@ -3613,7 +3621,18 @@ describe('fixing the checks on GitHub', () => {
       }
     );
 
-    expect(fromWait(labels)).toEqual(['wait for checks', ...FIX, ...APPROVED]);
+    expect(fromWait(labels)).toEqual([
+      'wait for checks',
+      ...FIX,
+      ...PUBLISHING,
+      'wait for checks',
+      ...REVIEW_OF_FIXES,
+      ...MARKING
+    ]);
+    for (const label of REVIEW_OF_FIXES)
+      expect(promptsOf(asked, label)[0]).toContain(
+        `git diff ${commits[0]}...${commits[1]}`
+      );
     const [errors] = promptsOf(asked, 'read errors');
     expect(errors).toContain('SonarQube Cloud');
     const [fix] = promptsOf(asked, 'fix checks');
@@ -3622,6 +3641,243 @@ describe('fixing the checks on GitHub', () => {
     expect(promptsOf(asked, 'push branch')[1]).toContain(commits[1]);
     expect(promptsOf(asked, 'wait for checks')[1]).toContain(commits[1]);
     expect(result).toMatchObject({ status: 'ready', reasons: [] });
+  });
+
+  describe('with a review of the commits it added', () => {
+    const fixedOnce = (answers: Record<string, Answer[]> = {}) =>
+      launchWithScope(
+        {},
+        {
+          ...pushes(2),
+          'wait for checks': [watchedOn(0, { test: failed }), watchedOn(1)],
+          'read errors': [errorsOf('Expected 3, received 4')],
+          'fix checks': [built()],
+          ...answers
+        }
+      );
+    const onFix = (changes = {}) =>
+      reviewed({ commit: commits[1], ...changes });
+    const bugsOnFix = (changes = {}) =>
+      reviewedForBugs({ commit: commits[1], ...changes });
+    const passOf = (comment: string) =>
+      comment
+        .split('### ')
+        .find((part) => part.startsWith('Review of those commits'));
+    const fullScores = { standards: 10, spec: 10, bugs: 10 };
+
+    it.each([
+      ['Standards', onFix({ findings: [finding('blocker', 'Hides it')] })],
+      ['Spec', onFix({ findings: [finding('blocker', 'Hides it')] })],
+      [
+        'Bugs',
+        bugsOnFix({ findings: [bug('blocker', { problem: 'Hides it' })] })
+      ]
+    ])(
+      'keeps the draft for a blocker of %s, and fixes nothing more',
+      async (axis, answer) => {
+        const { result, asked, labels } = await fixedOnce({
+          [`review fixes ${axis}`]: [answer]
+        });
+
+        expect(labels.slice(-4)).toEqual([
+          ...REVIEW_OF_FIXES,
+          'publish comment'
+        ]);
+        expect(result).toMatchObject({
+          status: 'draft',
+          scores: fullScores,
+          reasons: [
+            {
+              kind: 'fixes-not-approved',
+              message: expect.stringMatching(
+                new RegExp(`${axis} app/app\\.vue:3: Hides it`)
+              )
+            }
+          ],
+          next: expect.stringContaining('/spec-to-pr 74')
+        });
+        const comment = promptsOf(asked, 'publish comment').at(-1)!;
+        expect(comment).toMatch(/Why it is a draft[^]*Hides it[^]*### Review/);
+        expect(passOf(comment)).toMatch(
+          new RegExp(`${axis} \\(blocker\\).*Hides it`)
+        );
+      }
+    );
+
+    it.each([
+      ['Standards', 'returns nothing twice', [null, null], 'review fixes'],
+      [
+        'Spec',
+        'could not read the range',
+        [onFix({ problem: 'HTTP 403' })],
+        'HTTP 403'
+      ],
+      [
+        'Bugs',
+        'read another commit',
+        [bugsOnFix({ commit: 'f5e23c5' })],
+        'f5e23c5'
+      ]
+    ])(
+      'keeps the draft when the %s reviewer %s',
+      async (axis, _, answers, expected) => {
+        const { result, asked, labels } = await fixedOnce({
+          [`review fixes ${axis}`]: answers
+        });
+
+        expect(labels).not.toContain('mark ready');
+        expect(result).toMatchObject({
+          status: 'draft',
+          scores: fullScores,
+          reasons: [
+            {
+              kind: 'review-missing',
+              message: expect.stringMatching(
+                new RegExp(`${axis}[^]*${expected}`)
+              )
+            }
+          ]
+        });
+        expect(passOf(promptsOf(asked, 'publish comment').at(-1)!)).toContain(
+          `${axis}: missing`
+        );
+      }
+    );
+
+    it('asks a reviewer that returned nothing again', async () => {
+      const { result } = await fixedOnce({
+        'review fixes Spec': [null, onFix()]
+      });
+
+      expect(result).toMatchObject({ status: 'ready', scores: fullScores });
+    });
+
+    it('reports a blocker and a missing answer together', async () => {
+      const { result } = await fixedOnce({
+        'review fixes Standards': [onFix({ findings: [finding('blocker')] })],
+        'review fixes Bugs': [null, null]
+      });
+
+      expect(result).toMatchObject({
+        status: 'draft',
+        reasons: [{ kind: 'fixes-not-approved' }, { kind: 'review-missing' }]
+      });
+    });
+
+    it('marks it ready with improvements only, and lists them apart', async () => {
+      const { result, asked, labels } = await fixedOnce({
+        'review fixes Standards': [
+          onFix({ findings: [finding('improvement', 'A long name')] })
+        ],
+        'review fixes Bugs': [
+          bugsOnFix({
+            findings: [bug('improvement', { problem: 'Flickers once' })],
+            bugsOnMain: [
+              {
+                location: 'app/old.vue:9',
+                trigger: 'Paste an empty address',
+                problem: 'It hangs',
+                proof: 'deduced'
+              }
+            ]
+          })
+        ]
+      });
+
+      expect(labels.slice(-5)).toEqual([...REVIEW_OF_FIXES, ...MARKING]);
+      expect(result).toMatchObject({
+        status: 'ready',
+        reasons: [],
+        scores: fullScores,
+        next: expect.stringContaining('with improvements still open')
+      });
+      const comment = promptsOf(asked, 'publish comment').at(-1)!;
+      expect(passOf(comment)).toMatch(
+        /Standards \(improvement\).*A long name[^]*Bugs \(improvement\).*Flickers once/
+      );
+      expect(comment).toMatch(/Findings still open\n\nNone\./);
+      expect(comment).toMatch(/already on main[^]*app\/old\.vue:9: It hangs/);
+    });
+
+    it('says that they were not reviewed while GitHub has not passed', async () => {
+      const { asked, labels } = await fixedOnce({
+        'wait for checks': [
+          watchedOn(0, { test: failed }),
+          watchedOn(1, { test: { conclusion: 'cancelled' } })
+        ]
+      });
+
+      expect(labels).not.toContain('review fixes Bugs');
+      const comments = promptsOf(asked, 'publish comment');
+      expect(passOf(comments[0]!)).toBeUndefined();
+      expect(passOf(comments.at(-1)!)).toContain('Did not run');
+    });
+
+    it('hands over what the approved review already lists', async () => {
+      const { asked } = await fixedOnce({
+        'check branch': [checked(), checked(), checked({ commit: commits[1] })],
+        'verify branch': [
+          verified(['#75.1']),
+          verified(['#75.1']),
+          verified(['#75.1'], { commit: commits[1] })
+        ],
+        'review Spec': [
+          reviewed({ findings: [finding('improvement', 'A vague label')] }),
+          reviewed({ judgements: [judged('Spec-1', 'rejected', 'Asked for')] })
+        ],
+        'review Standards': times(2, reviewed()),
+        'review Bugs': times(2, reviewedForBugs()),
+        'fix findings': [
+          fixing(responded('Spec-1', 'rejected', 'The issue names it'))
+        ]
+      });
+
+      expect(promptsOf(asked, 'review fixes Spec')[0]).toContain(
+        'A vague label'
+      );
+      expect(promptsOf(asked, 'review fixes Bugs')[0]).not.toContain(
+        'A vague label'
+      );
+    });
+
+    it('is followed by a full review when the person launches again', async () => {
+      const { result, asked, labels } = await launchWithScope(
+        {
+          pullRequests: [
+            {
+              url: PULL_REQUEST,
+              branch: 'feat/sort-tickets',
+              fromFork: false,
+              isDraft: true,
+              head: PUSHED_COMMIT,
+              closes: [75],
+              commits: [
+                { hash: 'fix0001', message: 'fix: repair 1 (#74)' },
+                commitFor(75)
+              ],
+              assumptions: []
+            }
+          ]
+        },
+        {
+          'continue branch': [{ branch: 'feat/sort-tickets', problem: '' }]
+        }
+      );
+
+      expect(labels).toEqual([
+        'read scope',
+        'continue branch',
+        'install dependencies',
+        ...FINAL_PASS,
+        ...REVIEW,
+        ...APPROVED
+      ]);
+      for (const label of REVIEW)
+        expect(promptsOf(asked, label)[0]).toContain(
+          'git diff origin/main...HEAD'
+        );
+      expect(result.status).toBe('ready');
+    });
   });
 
   it.each(['timed_out', 'startup_failure'])(

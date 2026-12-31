@@ -13,7 +13,7 @@ export const meta = {
     {
       title: 'GitHub checks',
       detail:
-        'CI, SonarQube Cloud and the Workers build, with fixes, until the pull request is ready'
+        'CI, SonarQube Cloud and the Workers build, with fixes and one review of them, until the pull request is ready'
     }
   ]
 };
@@ -658,7 +658,7 @@ ${workRules('fix', `#${spec}`)} Otherwise commit everything.`;
 
 const BRANCH_FAILS = 'but the branch as a whole fails.';
 const GITHUB_FAILS =
-  'and it passed its checks and review here, but checks fail on GitHub. Change only what they need, because the review is not repeated, and silence no rule to get past them. When a failure cannot be reproduced here, find its cause from its errors.';
+  'and it passed its checks and review here, but checks fail on GitHub. Change only what they need, because another review reads these commits once and nothing is fixed after it. Silence no rule and weaken no test to get past them. When a failure cannot be reproduced here, find its cause from its errors.';
 
 const fixPrompt = (situation) => (failures) =>
   [
@@ -1050,27 +1050,45 @@ const findingsOf = ({ name }) =>
 
 const isOpen = ({ status }) => status === 'open';
 
+const isBlocker = ({ severity }) => severity === 'blocker';
+
 const listBugsOnMain = () =>
   review.bugsOnMain.map((bug) => `- ${describeBug(bug)}`);
 
-const reviewPrompt = (
-  { name, role, limits, severities, reportsMain },
-  earlier
-) => {
-  const open = earlier.filter(isOpen);
-  const settled = earlier.filter((finding) => !isOpen(finding));
-  const sections = [
-    `Review the whole branch of spec #${spec} in the current directory, on the ${name} axis only. ${role}
+const reviewTask = ({ name, role, limits, severities }, { work, from, to }) =>
+  `Review ${work} of spec #${spec} in the current directory, on the ${name} axis only. ${role}
 
-- Range: "git diff origin/main...HEAD" and "git log origin/main..HEAD". The fixed point of the skill is origin/main.
+- Range: "git diff ${from}...${to}" and "git log ${from}..${to}". The fixed point of the skill is ${from}.
 - Spec: issue #${spec} and its tickets ${scope.tickets.map(referenceOf).join(', ')}. ${READING} Acceptance criteria that only a person can check by hand are pending, not missing.
 - Severity: ${severities}
 - Report: use the fields of the result instead of the headings of the skill, with one entry per finding, and leave judgements empty unless earlier findings are given below. An empty list means that you read the whole range and found nothing. If you could not, or the range is empty, say why in problem.
-- Limits: ${limits}`,
-    doubts.assumptions.length &&
-      `These doubts were settled as assumptions, which the person reads in the pull request. Following one is a finding only when it contradicts the issues:
+- Limits: ${limits}`;
 
-${listed(doubts.assumptions)}`,
+const assumptionsToReview = () =>
+  doubts.assumptions.length &&
+  `These doubts were settled as assumptions, which the person reads in the pull request. Following one is a finding only when it contradicts the issues:
+
+${listed(doubts.assumptions)}`;
+
+const knownBugsOnMain = ({ reportsMain }) =>
+  reportsMain &&
+  review.bugsOnMain?.length &&
+  `Earlier rounds listed these bugs of origin/main, so leave them out of bugsOnMain. One that the branch now makes worse is a finding:
+
+<bugs-on-main>
+${listBugsOnMain().join('\n')}
+</bugs-on-main>`;
+
+const reviewPrompt = (axis, earlier) => {
+  const open = earlier.filter(isOpen);
+  const settled = earlier.filter((finding) => !isOpen(finding));
+  const sections = [
+    reviewTask(axis, {
+      work: 'the whole branch',
+      from: 'origin/main',
+      to: 'HEAD'
+    }),
+    assumptionsToReview(),
     open.length &&
       `An earlier round left the findings below, and a fix followed. Judge each one in judgements, under its identifier, against the code and the issues and not on the word of the fix: "fixed" when the problem is gone, "rejected" when the finding was wrong and the evidence proves it, "open" in any other case. Give the reason, and keep them out of findings, which only takes new ones.
 
@@ -1083,21 +1101,13 @@ ${describeFindings(open)}
 <settled-findings>
 ${describeFindings(settled)}
 </settled-findings>`,
-    reportsMain &&
-      review.bugsOnMain?.length &&
-      `Earlier rounds listed these bugs of origin/main, so leave them out of bugsOnMain. One that the branch now makes worse is a finding:
-
-<bugs-on-main>
-${listBugsOnMain().join('\n')}
-</bugs-on-main>`
+    knownBugsOnMain(axis)
   ];
   return sections.filter(Boolean).join('\n\n');
 };
 
 const scoreOf = (findings) => {
-  const blockers = findings.filter(
-    ({ severity }) => severity === 'blocker'
-  ).length;
+  const blockers = findings.filter(isBlocker).length;
   if (blockers) return [5, 3][blockers - 1] ?? 1;
   if (!findings.length) return 10;
   return findings.length <= 2 ? 9 : 8;
@@ -1135,6 +1145,10 @@ const addFindings = (axis, findings) => {
   );
 };
 
+const recordBugsOnMain = ({ bugsOnMain }) => {
+  review.bugsOnMain = [...(review.bugsOnMain ?? []), ...bugsOnMain];
+};
+
 const startRound = async (round) => {
   log(`Review: round ${round} of ${REVIEW_ROUNDS}`);
   const answers = await parallel(AXES.map((axis) => () => askReviewer(axis)));
@@ -1154,8 +1168,7 @@ const startRound = async (round) => {
     seenCommits[`the ${axis.name} review`] = answer.commit;
     judgeFindings(axis, answer.judgements, round);
     addFindings(axis, answer.findings);
-    if (axis.reportsMain)
-      review.bugsOnMain = [...(review.bugsOnMain ?? []), ...answer.bugsOnMain];
+    if (axis.reportsMain) recordBugsOnMain(answer);
     review.scores[axis.key] = scoreOf(findingsOf(axis).filter(isOpen));
   }
 
@@ -1213,6 +1226,86 @@ const reviewBranch = async () => {
       return fixReasons;
     }
   }
+};
+
+const fixesPrompt = (axis) => {
+  const earlier = findingsOf(axis);
+  const sections = [
+    reviewTask(axis, {
+      work: 'the last commits',
+      from: approvedCommit,
+      to: pushedCommit
+    }),
+    `The review approved everything up to ${approvedCommit}. The commits in the range came later, to fix checks that failed on GitHub, and nobody has reviewed them. Judge only what they change: what the approved commits already built is not missing from the range, and a change that a check needed counts as asked for. A fix that hides the failure instead of solving its cause is a blocker, such as a silenced rule, a weakened test or lost behaviour.`,
+    assumptionsToReview(),
+    earlier.length &&
+      `The approved review already lists these, so give them no judgement. Raise one, as a new finding, only when these commits bring the problem back or make it worse:
+
+<earlier-findings>
+${describeFindings(earlier)}
+</earlier-findings>`,
+    knownBugsOnMain(axis)
+  ];
+  return sections.filter(Boolean).join('\n\n');
+};
+
+const fixesLabel = ({ name }) => `review fixes ${name}`;
+
+const problemInFixesReview = (answer, axis) => {
+  const problem = problemOf(answer, fixesLabel(axis));
+  if (problem || answer.commit === pushedCommit) return problem;
+  return `it read commit ${answer.commit || 'without a name'}, not ${pushedCommit}`;
+};
+
+const reviewFixes = async () => {
+  const answers = await parallel(
+    AXES.map(
+      (axis) => () =>
+        askWithSkill(axis.skill, fixesPrompt(axis), {
+          label: fixesLabel(axis),
+          phase: 'GitHub checks',
+          schema: axis.schema
+        })
+    )
+  );
+  fixesReview = AXES.map((axis, index) => {
+    const answer = answers[index];
+    const problem = problemInFixesReview(answer, axis);
+    return { axis, problem, findings: problem ? [] : answer.findings };
+  });
+  for (const [index, { axis, problem }] of fixesReview.entries())
+    if (axis.reportsMain && !problem) recordBugsOnMain(answers[index]);
+
+  return fixesReview.flatMap(({ axis: { name }, problem, findings }) =>
+    problem
+      ? [
+          {
+            kind: 'review-missing',
+            message: `The ${name} review of the commits after the approved one is missing, so they are not approved: ${problem}`
+          }
+        ]
+      : findings.filter(isBlocker).map((finding) => ({
+          kind: 'fixes-not-approved',
+          message: `The review of the commits after the approved one found a blocker, which was not fixed: ${name} ${describeClaim(finding)}`
+        }))
+  );
+};
+
+const describeFixesReview = () => {
+  if (!fixesReview)
+    return [
+      'Did not run, because it waits until every check on GitHub passes.'
+    ];
+  return [
+    `From ${approvedCommit} to ${pushedCommit}, without a score. Nothing it found was fixed.\n`,
+    ...fixesReview.flatMap(({ axis: { name }, problem, findings }) => {
+      if (problem) return [`- ${name}: missing. ${problem}`];
+      if (!findings.length) return [`- ${name}: nothing found`];
+      return findings.map(
+        (finding) => `- ${name} (${finding.severity}) ${describeClaim(finding)}`
+      );
+    })
+  ];
 };
 
 const readLeftovers = async (stage) => {
@@ -1398,6 +1491,9 @@ const describeGitHub = (reasons) => {
     : ['Not waited for, because the run stopped before them.'];
 };
 
+const hasFixesOnGitHub = () =>
+  approvedCommit !== undefined && pushedCommit !== approvedCommit;
+
 const commentBody = (reasons) => {
   const section = (title, items) =>
     `### ${title}\n\n${items.length ? items.join('\n') : 'None.'}`;
@@ -1428,6 +1524,8 @@ const commentBody = (reasons) => {
     review.bugsOnMain &&
       section('Bugs that were already on main', listBugsOnMain()),
     approvedCommits && section('Commits after the review', laterCommits()),
+    hasFixesOnGitHub() &&
+      section('Review of those commits', describeFixesReview()),
     section('Checks on GitHub', describeGitHub(reasons)),
     section('Verification', triedResults()),
     section(
@@ -1780,7 +1878,10 @@ const markReady = async () => {
 };
 
 const settleOnGitHub = async () => {
+  approvedCommit = pushedCommit;
   const reasons = await passGitHub();
+  if (!reasons.length && hasFixesOnGitHub())
+    reasons.push(...(await reviewFixes()));
   reasons.push(...(await publishComment(reasons)));
   if (reasons.length) return reasons;
 
@@ -1953,6 +2054,8 @@ let branchCommits = [];
 let seenCommits = {};
 let checkedCommit;
 let approvedCommits;
+let approvedCommit;
+let fixesReview;
 let pushedCommit = draft?.head;
 let pushedCommits = [];
 const githubReports = [];
@@ -1965,6 +2068,10 @@ const review = {
   bugsOnMain: undefined
 };
 
+const hasOpenImprovements = () =>
+  review.findings.some(isOpen) ||
+  fixesReview?.some(({ findings }) => findings.length);
+
 const ended = (reasons, details = {}) => ({
   status: isReady ? 'ready' : pullRequest ? 'draft' : 'stopped',
   spec,
@@ -1973,7 +2080,7 @@ const ended = (reasons, details = {}) => ({
   reasons,
   next: reasons.length
     ? nextLaunch(reasons.filter(({ kind }) => kind === 'blocking-question'))
-    : `The review approved the branch${review.findings.some(isOpen) ? ', with improvements still open,' : ''} and every check passed on GitHub. Read the comment of the pull request, with what is left to check by hand, then merge it.`,
+    : `The review approved the branch${hasOpenImprovements() ? ', with improvements still open,' : ''} and every check passed on GitHub. Read the comment of the pull request, with what is left to check by hand, then merge it.`,
   branch,
   finished,
   ...(review.scores && { scores: review.scores }),
