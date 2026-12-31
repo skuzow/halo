@@ -123,6 +123,8 @@ const commitFor = (number: number, files = ['app/app.vue']) => ({
   files
 });
 
+const pushed = (commit: object) => ({ ...commit, pushed: true });
+
 const strayCommit = {
   hash: 'bbbbbbb',
   message: 'test: cover the retry',
@@ -897,8 +899,16 @@ describe('stopping for a person', () => {
       reason: 'commits that name no ticket of the spec',
       changes: {
         branchCommits: [
-          { hash: 'aaaaaaa', message: 'feat: sort the tickets (#75)' },
-          { hash: 'bbbbbbb', message: 'fix: another spec (#750)' }
+          {
+            hash: 'aaaaaaa',
+            message: 'feat: sort the tickets (#75)',
+            files: ['app/app.vue']
+          },
+          {
+            hash: 'bbbbbbb',
+            message: 'fix: another spec (#750)',
+            files: ['app/app.vue']
+          }
         ]
       },
       expected: {
@@ -951,7 +961,7 @@ describe('stopping for a person', () => {
         { topic: 'Colour', question: 'Which one?', options: ['Red', 'Blue'] }
       ],
       uncommittedChanges: ['app/app.vue'],
-      branchCommits: [{ hash: 'bbbbbbb', message: 'fix: something else' }]
+      branchCommits: [strayCommit]
     });
 
     expect(
@@ -995,8 +1005,16 @@ describe('going on without a person', () => {
       situation: 'commits that name the spec or one of its tickets',
       changes: {
         branchCommits: [
-          { hash: 'aaaaaaa', message: 'docs: record the decision (#74)' },
-          { hash: 'bbbbbbb', message: 'feat: sort the tickets\n\nRefs #75' }
+          {
+            hash: 'aaaaaaa',
+            message: 'docs: record the decision (#74)',
+            files: ['app/app.vue']
+          },
+          {
+            hash: 'bbbbbbb',
+            message: 'feat: sort the tickets\n\nRefs #75',
+            files: ['app/app.vue']
+          }
         ]
       }
     }
@@ -2517,7 +2535,7 @@ describe('verification in the report', () => {
             isDraft: true,
             head: PUSHED_COMMIT,
             closes: [75],
-            commits: [commitFor(75)],
+            commits: [pushed(commitFor(75))],
             assumptions: []
           }
         ]
@@ -3011,7 +3029,7 @@ describe('relaunch', () => {
     isDraft: true,
     head: PUSHED_COMMIT,
     closes: [75],
-    commits: [commitFor(75)],
+    commits: [pushed(commitFor(75))],
     assumptions: [],
     ...changes
   });
@@ -3138,7 +3156,7 @@ describe('relaunch', () => {
 
   it('builds a declared ticket again when no commit of the draft names it', async () => {
     const { labels } = await relaunch({
-      pullRequests: [draft({ commits: [commitFor(74)] })]
+      pullRequests: [draft({ commits: [pushed(commitFor(74))] })]
     });
 
     expect(labels).toContain('build #75');
@@ -3179,10 +3197,7 @@ describe('relaunch', () => {
       changes: {
         pullRequests: [
           draft({
-            commits: [
-              commitFor(75),
-              { hash: 'bbbbbbb', message: 'fix: something else' }
-            ]
+            commits: [pushed(commitFor(75)), pushed(strayCommit)]
           })
         ]
       },
@@ -3290,6 +3305,257 @@ describe('relaunch', () => {
       ...APPROVED
     ]);
     expect(result).toMatchObject({ status: 'ready', finished: [75, 76] });
+  });
+});
+
+describe('a commit that names neither the spec nor its tickets', () => {
+  const commitWith = (files: string[]) => ({
+    hash: 'd0c5000',
+    message: 'docs: name the terms of the export\n\nWith a body',
+    files
+  });
+  const draftWith = (commits: object[]) => ({
+    url: PULL_REQUEST,
+    branch: 'feat/sort-tickets',
+    fromFork: false,
+    isDraft: true,
+    head: PUSHED_COMMIT,
+    closes: [],
+    commits,
+    assumptions: []
+  });
+  const continued = {
+    'continue branch': [{ branch: 'feat/sort-tickets', problem: '' }]
+  };
+  const throughTheRun = (commit: object): Record<string, Answer[]> => ({
+    'check #75': [checked({ branchCommits: [commitFor(75), commit] })],
+    'check branch': [checked({ branchCommits: [commitFor(75), commit] })],
+    'search secrets': [searched({ branchCommits: [commitFor(75), commit] })]
+  });
+
+  const documents = [
+    ['the glossary', ['GLOSSARY.md']],
+    ['the map of the glossaries', ['GLOSSARY-MAP.md']],
+    ['an ADR', ['docs/adr/0008-a-new-decision.md']],
+    ['a file in a folder of the ADRs', ['docs/adr/images/flow.svg']],
+    ['the glossary of a context', ['layers/capture/GLOSSARY.md']],
+    ['an ADR of a context', ['layers/capture/docs/adr/0001-a-decision.md']],
+    [
+      'a renamed ADR and the glossary',
+      ['docs/adr/0008-old.md', 'docs/adr/0008-new.md', 'GLOSSARY.md']
+    ]
+  ] as [string, string[]][];
+
+  it.each(documents)(
+    'is accepted until the push when it only touches %s',
+    async (_, files) => {
+      const commit = commitWith(files);
+      const { result, asked, labels } = await launchWithScope(
+        { branchCommits: [commit] },
+        throughTheRun(commit)
+      );
+
+      expect(labels).toEqual([
+        'read scope',
+        'install dependencies',
+        'build #75',
+        'check #75',
+        'verify #75',
+        ...FINAL_PASS,
+        ...REVIEW,
+        ...APPROVED
+      ]);
+      expect(promptsOf(asked, 'push branch')[0]).toContain(
+        `${HEAD_COMMIT}:refs/heads/`
+      );
+      expect(result).toMatchObject({ status: 'ready', reasons: [] });
+    }
+  );
+
+  it('is accepted on a new branch when it only touches documents', async () => {
+    const commit = commitWith(['GLOSSARY.md']);
+    const { result, labels } = await launchWithScope(
+      { branch: 'main', branchCommits: [commit] },
+      {
+        'create branch': [{ branch: 'feat/sort-tickets', problem: '' }],
+        ...throughTheRun(commit)
+      }
+    );
+
+    expect(labels).toContain('create branch');
+    expect(result.status).toBe('ready');
+  });
+
+  it('is accepted on the branch of a draft when it only touches documents', async () => {
+    const commit = commitWith(['GLOSSARY.md']);
+    const { result } = await launchWithScope(
+      { pullRequests: [draftWith([pushed(commit)])] },
+      { ...continued, ...throughTheRun(commit) }
+    );
+
+    expect(result.status).toBe('ready');
+  });
+
+  describe.each([
+    ['a document and code', ['GLOSSARY.md', 'app/app.vue']],
+    ['a document renamed to another file', ['GLOSSARY.md', 'docs/terms.md']],
+    ['the instructions for agents', ['AGENTS.md']],
+    ['a document in docs/agents/', ['docs/agents/GLOSSARY.md']],
+    ['the README', ['README.md']],
+    ['a legal page', ['app/legal/terms.en.md']],
+    ['a file of a skill', ['.agents/skills/tdd/GLOSSARY.md']],
+    ['a decision of a skill', ['.claude/skills/tdd/docs/adr/0001-a.md']],
+    ['the map of a context', ['layers/capture/GLOSSARY-MAP.md']],
+    ['a file with a similar name', ['docs/OLD-GLOSSARY.md']],
+    ['no file at all', []]
+  ])('when it touches %s', (_, files) => {
+    const commit = commitWith(files);
+
+    it.each([
+      ['the current branch', { branchCommits: [commit] }],
+      ['a draft', { pullRequests: [draftWith([pushed(commit)])] }]
+    ])('stops the run at the start on %s', async (__, changes) => {
+      const { result, labels } = await launchWithScope(changes);
+
+      expect(labels).toEqual(['read scope']);
+      expect(result).toMatchObject({
+        status: 'needs-person',
+        reasons: [
+          {
+            kind: 'unrelated-commits',
+            message: expect.stringContaining('d0c5000')
+          }
+        ]
+      });
+    });
+
+    it('fails the checks of a ticket and of the whole branch', async () => {
+      const failing = checked({ branchCommits: [commitFor(75), commit] });
+      const { result, asked } = await launchWithScope(
+        {},
+        {
+          'build #75': [built(), built()],
+          'check #75': [failing, checked()],
+          'check branch': [failing, checked()],
+          'fix branch': [built()]
+        }
+      );
+
+      expect(promptsOf(asked, 'build #75')[1]).toContain('d0c5000');
+      expect(promptsOf(asked, 'fix branch')[0]).toContain('d0c5000');
+      expect(result.status).toBe('ready');
+    });
+
+    it('holds back the push at the last commit that passed', async () => {
+      const { result, asked } = await launchWithScope(
+        { tickets: [ticket(75), ticket(76)] },
+        {
+          'check #75': [checked({ commit: PUSHED_COMMIT })],
+          'build #76': [built({ neededSeams: ['the storage adapter'] })],
+          'search secrets': [
+            searched({ branchCommits: [commitFor(75), commit] })
+          ]
+        }
+      );
+
+      expect(promptsOf(asked, 'push branch')[0]).toContain(
+        `${PUSHED_COMMIT}:refs/heads/`
+      );
+      expect(result).toMatchObject({
+        status: 'draft',
+        reasons: [
+          { kind: 'needed-seam' },
+          {
+            kind: 'unrelated-commits',
+            message: expect.stringContaining('d0c5000')
+          }
+        ]
+      });
+    });
+  });
+
+  it('does not count as the commit of a ticket when it is accepted', async () => {
+    const { asked } = await launchWithScope(
+      {},
+      {
+        'build #75': [built(), built()],
+        'check #75': [
+          checked({ branchCommits: [commitWith(['GLOSSARY.md'])] }),
+          checked()
+        ]
+      }
+    );
+
+    const second = promptsOf(asked, 'build #75')[1];
+    expect(second).toContain('No commit on the branch names #75');
+    expect(second).not.toContain('d0c5000');
+  });
+
+  describe('in the comment of the pull request', () => {
+    const accepted = commitWith(['GLOSSARY.md']);
+    const later = { ...accepted, hash: 'd0c5001' };
+    const HEADING = '### Commits without a number';
+    const listOf = (comment: string) =>
+      comment.split(`${HEADING}\n\n`)[1]?.split('\n\n')[0];
+    const LINE = '- d0c5000 docs: name the terms of the export';
+    const stopAt76 = {
+      'build #76': [built({ neededSeams: ['the storage adapter'] })]
+    };
+    const bothTickets = { tickets: [ticket(75), ticket(76)] };
+
+    it('is listed with its hash and subject when it is accepted', async () => {
+      const { asked } = await launchWithScope({}, throughTheRun(accepted));
+
+      const comments = promptsOf(asked, 'publish comment');
+      expect(comments.map(listOf)).toEqual([LINE, LINE]);
+    });
+
+    it('is listed when the run stopped and left a draft', async () => {
+      const { result, asked } = await launchWithScope(bothTickets, {
+        ...throughTheRun(accepted),
+        ...stopAt76
+      });
+
+      expect(result.status).toBe('draft');
+      expect(listOf(commentOf(asked))).toBe(LINE);
+    });
+
+    it('is left out when it came after the last commit that was pushed', async () => {
+      const { asked } = await launchWithScope(bothTickets, {
+        ...throughTheRun(accepted),
+        ...stopAt76,
+        'search secrets': [
+          searched({
+            branchCommits: [strayCommit, later, commitFor(75), accepted]
+          })
+        ]
+      });
+
+      expect(listOf(commentOf(asked))).toBe(LINE);
+    });
+
+    it('stays listed when a relaunch pushes nothing, without the ones that only exist here', async () => {
+      const { asked, labels } = await launchWithScope(
+        {
+          pullRequests: [
+            draftWith([{ ...later, pushed: false }, pushed(accepted)])
+          ]
+        },
+        {
+          ...continued,
+          'build #75': [built({ neededSeams: ['the storage adapter'] })]
+        }
+      );
+
+      expect(labels).not.toContain('push branch');
+      expect(listOf(commentOf(asked))).toBe(LINE);
+    });
+
+    it('has no list when no commit was accepted without a number', async () => {
+      const { asked } = await launchWithScope();
+
+      expect(commentOf(asked)).not.toContain(HEADING);
+    });
   });
 });
 
@@ -3852,8 +4118,12 @@ describe('fixing the checks on GitHub', () => {
               head: PUSHED_COMMIT,
               closes: [75],
               commits: [
-                { hash: 'fix0001', message: 'fix: repair 1 (#74)' },
-                commitFor(75)
+                pushed({
+                  hash: 'fix0001',
+                  message: 'fix: repair 1 (#74)',
+                  files: ['app/app.vue']
+                }),
+                pushed(commitFor(75))
               ],
               assumptions: []
             }
@@ -4166,7 +4436,7 @@ describe('relaunch over a pull request that is already ready', () => {
             isDraft: false,
             head: PUSHED_COMMIT,
             closes: [75],
-            commits: [commitFor(75)],
+            commits: [pushed(commitFor(75))],
             assumptions: []
           }
         ]

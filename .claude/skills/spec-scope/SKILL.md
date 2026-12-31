@@ -48,7 +48,7 @@ Leave `.env` files and credentials unread.
 
    Done when every ticket, closed ones included, has its state, labels, blockers and criteria. For each open one, decide on `needsPerson` and `manualChecks` with **Work for a person** below.
 
-4. **Read the state of the checkout.** Run `git fetch origin`, then read the current branch with `git branch --show-current`, and list the paths in `git status --porcelain --untracked-files=all` and the commits in `git log --no-merges --format='%h %B' origin/main..HEAD`, with their full messages.
+4. **Read the state of the checkout.** Run `git fetch origin`, then read the current branch with `git branch --show-current`, and list the paths in `git status --porcelain --untracked-files=all` and the commits in `git -c core.quotePath=false log --no-merges --name-only --no-renames --format='%h %B' origin/main..HEAD`, with their full messages and, in `files`, every path each one changes. A renamed file counts as its old and its new path, which `--no-renames` prints. The script decides from these paths, so return a commit without any with an empty list.
 
 5. **Read the spec's open pull requests**, drafts and ready ones, so that a relaunch continues them. One belongs to the spec when its body has the line `Part of #<spec>` or `Closes #<spec>`, or when its branch is the current one. Return each of them.
 
@@ -58,7 +58,7 @@ Leave `.env` files and credentials unread.
    ```
 
    - `closes`: the issues in the body's own `Closes #<n>` lines.
-   - `commits`: `git log --no-merges --format='%h %B' origin/<branch> ^origin/main`, adding `<branch>` when it exists locally too, because it can hold commits that weren't pushed. For a fork, leave it empty.
+   - `commits`: `git -c core.quotePath=false log --no-merges --name-only --no-renames --format='%h %B' origin/<branch> ^origin/main`, with the same messages and paths as in step 4, adding `<branch>` when it exists locally too, because it can hold commits that weren't pushed. `pushed` is true for the ones that `origin/<branch>` has. For a fork, leave it empty.
    - `assumptions`: the list under "Assumptions" in the comment that contains `<!-- spec-to-pr -->` and whose words count, word for word.
 
 6. **Look for doubts.** Read `GLOSSARY.md`, the ADRs in `docs/adr/` and the code that each open ticket touches, and check that the tickets agree with them, with the spec and with each other. When the spec has no tickets, or its split is `incomplete`, check the spec itself the same way, because its doubts have to come out before the tickets are created. Done when every open ticket's acceptance criteria, and in that case every requirement of the spec, are either clear or have a doubt, sorted with **Blocking question or assumption** below. The assumptions of the spec's pull request are settled: follow them without returning them again as your own.

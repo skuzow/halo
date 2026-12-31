@@ -107,7 +107,12 @@ const QUESTIONS = objects({
 const UNCOMMITTED_CHANGES = { ...strings, description: 'Paths' };
 const COMMIT = {
   hash: { type: 'string' },
-  message: { type: 'string', description: 'Subject and body' }
+  message: { type: 'string', description: 'Subject and body' },
+  files: {
+    ...strings,
+    description:
+      'Every path it changes, with both the old and the new one of a rename'
+  }
 };
 const COMMITS = objects(COMMIT);
 const PROBLEM = {
@@ -186,7 +191,13 @@ const SCOPE = object({
       items: { type: 'integer' },
       description: 'Issues its body declares with Closes'
     },
-    commits: COMMITS,
+    commits: objects({
+      ...COMMIT,
+      pushed: {
+        type: 'boolean',
+        description: 'True when the branch on GitHub has it'
+      }
+    }),
     assumptions: {
       ...strings,
       description: 'The ones listed in its report comment'
@@ -269,10 +280,7 @@ const CHECK_RESULTS = object({
     }
   }),
   uncommittedChanges: UNCOMMITTED_CHANGES,
-  branchCommits: objects({
-    ...COMMIT,
-    files: { ...strings, description: 'Paths it changes' }
-  })
+  branchCommits: COMMITS
 });
 
 const EVIDENCE = {
@@ -528,15 +536,32 @@ const uncommittedReasons = (paths) =>
       ]
     : [];
 
-const unrelatedCommits = (commits) => {
+const isDocument = (path) => {
+  if (path === 'GLOSSARY-MAP.md') return true;
+  const [, context] =
+    path.match(/^((?:[^/]+\/)*?)(?:GLOSSARY\.md|docs\/adr\/.+)$/) ?? [];
+  return (
+    context !== undefined && !/(^|\/)(docs\/agents|\.[^/]*)\//.test(context)
+  );
+};
+
+const onlyTouchesDocuments = ({ files }) =>
+  files.length > 0 && files.every(isDocument);
+
+const commitsWithoutNumber = (commits) => {
   const numbers = [spec, ...scope.tickets.map(({ number }) => number)];
   return commits.filter((commit) => !namesAny(commit, numbers));
 };
 
-const listCommits = (commits) =>
-  commits
-    .map(({ hash, message }) => `${hash} ${message.split('\n')[0]}`)
-    .join('; ');
+const unrelatedCommits = (commits) =>
+  commitsWithoutNumber(commits).filter(
+    (commit) => !onlyTouchesDocuments(commit)
+  );
+
+const hashAndSubject = ({ hash, message }) =>
+  `${hash} ${message.split('\n')[0]}`;
+
+const listCommits = (commits) => commits.map(hashAndSubject).join('; ');
 
 const needsTickets = ({ split, tickets }) =>
   split === 'incomplete' || (split === 'none' && !tickets.length);
@@ -765,7 +790,10 @@ const runChecks = async (target, stage, named = []) => {
         ]
       : [])
   ];
-  if (!failures.length) checkedCommit = results.commit;
+  if (!failures.length) {
+    checkedCommit = results.commit;
+    checkedCommits = results.branchCommits;
+  }
   return {
     failures,
     commit: results.commit,
@@ -1371,7 +1399,7 @@ Send the output to a file outside the repository and read the exit code of the c
 const searchSecrets = async () => {
   const label = 'search secrets';
   const search = await ask(
-    `Search what the next push would publish for secrets: every line that the commits in origin/main..HEAD add, also the ones a later commit removes. Return those commits in branchCommits, from "git log --no-merges --format='%h %B' origin/main..HEAD", with their full messages. Look for private keys, tokens, passwords, connection strings with credentials, and committed .env files. Names of variables, placeholders and values made up for a test are not secrets.
+    `Search what the next push would publish for secrets: every line that the commits in origin/main..HEAD add, also the ones a later commit removes. Return those commits in branchCommits, from "git -c core.quotePath=false log --no-merges --name-only --no-renames --format='%h %B' origin/main..HEAD", with their full messages and every path each one changes. Look for private keys, tokens, passwords, connection strings with credentials, and committed .env files. Names of variables, placeholders and values made up for a test are not secrets.
 
 Report each find as its file, line and commit. The value itself goes nowhere: not in your answer, a file or a command. Change nothing and push nothing.`,
     { label, phase: 'Pull request', schema: SECRET_SEARCH }
@@ -1484,7 +1512,7 @@ const triedResults = () => {
 const laterCommits = () =>
   pushedCommits
     .filter(({ hash }) => !approvedCommits.some((item) => item.hash === hash))
-    .map(({ hash, message }) => `- ${hash} ${message.split('\n')[0]}`);
+    .map((commit) => `- ${hashAndSubject(commit)}`);
 
 const describeGitHub = (reasons) => {
   const isJudged = githubReports.some(({ commit }) => commit === pushedCommit);
@@ -1533,6 +1561,11 @@ const commentBody = (reasons) => {
     approvedCommits && section('Commits after the review', laterCommits()),
     hasFixesOnGitHub() &&
       section('Review of those commits', describeFixesReview()),
+    pushedWithoutNumber.length &&
+      section(
+        'Commits without a number',
+        pushedWithoutNumber.map((commit) => `- ${hashAndSubject(commit)}`)
+      ),
     section('Checks on GitHub', describeGitHub(reasons)),
     section('Verification', triedResults()),
     section(
@@ -1628,6 +1661,9 @@ const publish = async (isStopped) => {
 
   pushedCommit = commit;
   pushedCommits = branchCommits;
+  pushedWithoutNumber = commitsWithoutNumber(
+    unrelated.length ? checkedCommits : search.branchCommits
+  );
 
   const label = 'publish pull request';
   const published = await askWithSkill('pr', pullRequestPrompt(isIncomplete), {
@@ -2060,11 +2096,15 @@ let pullRequest = draft?.url;
 let branchCommits = [];
 let seenCommits = {};
 let checkedCommit;
+let checkedCommits = [];
 let approvedCommits;
 let approvedCommit;
 let fixesReview;
 let pushedCommit = draft?.head;
 let pushedCommits = [];
+let pushedWithoutNumber = commitsWithoutNumber(
+  draft?.commits.filter(({ pushed }) => pushed) ?? []
+);
 const githubReports = [];
 let isReady = false;
 let latestResults = [];
