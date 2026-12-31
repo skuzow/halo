@@ -269,7 +269,9 @@
   animation: ring-empty var(--ring-length) linear forwards;
 
   @media (prefers-reduced-motion: reduce) {
-    animation-timing-function: steps(5, end);
+    & {
+      animation-timing-function: steps(5, end);
+    }
   }
 }
 
