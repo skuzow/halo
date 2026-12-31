@@ -296,7 +296,7 @@ const VERIFICATION = object({
   uncommittedChanges: UNCOMMITTED_CHANGES
 });
 
-const REVIEW = object({
+const REVIEW = {
   skillLoaded: { type: 'boolean' },
   commit: { type: 'string', description: 'The full hash of HEAD' },
   problem: PROBLEM,
@@ -304,10 +304,18 @@ const REVIEW = object({
     finding: { type: 'string', description: 'As given, such as Spec-2' },
     status: { type: 'string', enum: ['fixed', 'rejected', 'open'] },
     reason: { type: 'string' }
-  }),
+  })
+};
+
+const FINDING = {
+  severity: { type: 'string', enum: ['blocker', 'improvement'] },
+  location: { type: 'string', description: 'file:line, if it has one' }
+};
+
+const REVIEW_WITH_BASIS = object({
+  ...REVIEW,
   findings: objects({
-    severity: { type: 'string', enum: ['blocker', 'improvement'] },
-    location: { type: 'string', description: 'file:line, if it has one' },
+    ...FINDING,
     basis: {
       type: 'string',
       description:
@@ -315,6 +323,29 @@ const REVIEW = object({
     },
     problem: { type: 'string' }
   })
+});
+
+const BUG = {
+  trigger: { type: 'string', description: 'The steps or input, in order' },
+  problem: {
+    type: 'string',
+    description: 'The wrong result, and what should happen instead'
+  },
+  proof: {
+    type: 'string',
+    enum: ['reproduced', 'deduced'],
+    description: 'Reproduced by running it, or deduced from the code'
+  }
+};
+
+const REVIEW_OF_BUGS = object({
+  ...REVIEW,
+  findings: objects({ ...FINDING, ...BUG }),
+  bugsOnMain: {
+    ...objects({ location: FINDING.location, ...BUG }),
+    description:
+      'Bugs that origin/main already has and the branch does not make worse'
+  }
 });
 
 const SECRET_SEARCH = object({
@@ -642,17 +673,17 @@ ${failuresToFix(failures)}`,
     .filter(Boolean)
     .join('\n\n');
 
-const describeFinding = ({
-  id,
-  severity,
-  status,
-  location,
-  basis,
-  problem,
-  history
-}) =>
+const describeBug = ({ location, problem, trigger, proof }) =>
+  `${location}: ${problem} Trigger: ${trigger} (${proof})`;
+
+const describeClaim = (finding) =>
+  'trigger' in finding
+    ? describeBug(finding)
+    : `${finding.location}: ${finding.problem} Basis: ${finding.basis}`;
+
+const describeFinding = ({ id, severity, status, history, ...claim }) =>
   [
-    `- ${id} (${severity}, ${status}) ${location}: ${problem} Basis: ${basis}`,
+    `- ${id} (${severity}, ${status}) ${describeClaim(claim)}`,
     ...history.map((event) => `  - ${event}`)
   ].join('\n');
 
@@ -660,7 +691,7 @@ const describeFindings = (findings) => findings.map(describeFinding).join('\n');
 
 const findingsPrompt = (findings, failures) =>
   [
-    `Every ticket of spec #${spec} is built on the current branch, in the current directory, and two reviewers left the findings below on the whole branch. Read the spec and the tickets that they name: they are issues. ${READING}
+    `Every ticket of spec #${spec} is built on the current branch, in the current directory, and three reviewers left the findings below on the whole branch. Read the spec and the tickets that they name: they are issues. ${READING}
 
 The findings are claims, so check each one against the code, the standards and the issues. Fix the ones that hold, improvements as well as blockers. Reject the ones that are wrong and leave that code as it is, with evidence that the next reviewers can check: a file and line, a written rule, a quote from the issues or the output of a command. Also reject an improvement that would need a new dependency, another testing seam or the answer of a person.
 
@@ -973,18 +1004,44 @@ const finishBranch = async () => {
   return reasons.length ? reasons : reviewBranch();
 };
 
+const READ_ONLY =
+  'Only read: the other reviewers work in the same directory at the same time. Change no file, branch or issue, and run neither the checks nor the app, which already passed.';
+
+const skillRole = (name) =>
+  `You are the ${name} sub-agent that the skill describes: do that review yourself and start no other agent, because other reviewers have the other axes.`;
+
 const AXES = [
   {
     name: 'Standards',
     key: 'standards',
+    skill: 'code-review',
+    schema: REVIEW_WITH_BASIS,
+    role: skillRole('Standards'),
+    limits: READ_ONLY,
     severities:
       'Breaking a written standard of this repository is a blocker. Code smells and other judgement calls are improvements.'
   },
   {
     name: 'Spec',
     key: 'spec',
+    skill: 'code-review',
+    schema: REVIEW_WITH_BASIS,
+    role: skillRole('Spec'),
+    limits: READ_ONLY,
     severities:
       'A requirement that is missing, wrong or not asked for is a blocker. Judgement calls are improvements.'
+  },
+  {
+    name: 'Bugs',
+    key: 'bugs',
+    skill: 'spec-bugs',
+    schema: REVIEW_OF_BUGS,
+    reportsMain: true,
+    role: 'Do that review yourself and start no other agent, because other reviewers have the other axes.',
+    limits:
+      'The other reviewers work in the same directory at the same time, so only read there. Run code only in a temporary worktree of the reviewed commit, outside the repository, and remove it at the end. Change no branch or issue, and use neither live services nor real data.',
+    severities:
+      'A sequence that is reachable and realistic, and that gives a wrong result, a crash, a hang, lost data, an exploitable flaw or a break that the spec does not ask for, is a blocker. A bug that is rare or easy to undo is an improvement. A state that cannot occur today is not reported.'
   }
 ];
 
@@ -993,17 +1050,23 @@ const findingsOf = ({ name }) =>
 
 const isOpen = ({ status }) => status === 'open';
 
-const reviewPrompt = ({ name, severities }, earlier) => {
+const listBugsOnMain = () =>
+  review.bugsOnMain.map((bug) => `- ${describeBug(bug)}`);
+
+const reviewPrompt = (
+  { name, role, limits, severities, reportsMain },
+  earlier
+) => {
   const open = earlier.filter(isOpen);
   const settled = earlier.filter((finding) => !isOpen(finding));
   const sections = [
-    `Review the whole branch of spec #${spec} in the current directory, on the ${name} axis only. You are the ${name} sub-agent that the skill describes: do that review yourself and start no other agent, because another reviewer has the other axis.
+    `Review the whole branch of spec #${spec} in the current directory, on the ${name} axis only. ${role}
 
 - Range: "git diff origin/main...HEAD" and "git log origin/main..HEAD". The fixed point of the skill is origin/main.
 - Spec: issue #${spec} and its tickets ${scope.tickets.map(referenceOf).join(', ')}. ${READING} Acceptance criteria that only a person can check by hand are pending, not missing.
 - Severity: ${severities}
 - Report: use the fields of the result instead of the headings of the skill, with one entry per finding, and leave judgements empty unless earlier findings are given below. An empty list means that you read the whole range and found nothing. If you could not, or the range is empty, say why in problem.
-- Only read: the other reviewer works in the same directory at the same time. Change no file, branch or issue, and run neither the checks nor the app, which already passed.`,
+- Limits: ${limits}`,
     doubts.assumptions.length &&
       `These doubts were settled as assumptions, which the person reads in the pull request. Following one is a finding only when it contradicts the issues:
 
@@ -1019,7 +1082,14 @@ ${describeFindings(open)}
 
 <settled-findings>
 ${describeFindings(settled)}
-</settled-findings>`
+</settled-findings>`,
+    reportsMain &&
+      review.bugsOnMain?.length &&
+      `Earlier rounds listed these bugs of origin/main, so leave them out of bugsOnMain. One that the branch now makes worse is a finding:
+
+<bugs-on-main>
+${listBugsOnMain().join('\n')}
+</bugs-on-main>`
   ];
   return sections.filter(Boolean).join('\n\n');
 };
@@ -1036,10 +1106,10 @@ const scoreOf = (findings) => {
 const reviewLabel = ({ name }) => `review ${name}`;
 
 const askReviewer = (axis) =>
-  askWithSkill('code-review', reviewPrompt(axis, findingsOf(axis)), {
+  askWithSkill(axis.skill, reviewPrompt(axis, findingsOf(axis)), {
     label: reviewLabel(axis),
     phase: 'Final review',
-    schema: REVIEW
+    schema: axis.schema
   });
 
 const judgeFindings = (axis, judgements, round) => {
@@ -1084,6 +1154,8 @@ const startRound = async (round) => {
     seenCommits[`the ${axis.name} review`] = answer.commit;
     judgeFindings(axis, answer.judgements, round);
     addFindings(axis, answer.findings);
+    if (axis.reportsMain)
+      review.bugsOnMain = [...(review.bugsOnMain ?? []), ...answer.bugsOnMain];
     review.scores[axis.key] = scoreOf(findingsOf(axis).filter(isOpen));
   }
 
@@ -1102,7 +1174,7 @@ const describeScores = (scores) =>
 
 const notApproved = (open) => ({
   kind: 'not-approved',
-  message: `The review did not approve the branch in ${REVIEW_ROUNDS} rounds (${describeScores(review.scores)}, and both need at least ${APPROVAL_SCORE}). Still open: ${open.map(({ id, location, problem }) => `${id} ${location}: ${problem}`).join('; ')}`
+  message: `The review did not approve the branch in ${REVIEW_ROUNDS} rounds (${describeScores(review.scores)}, and each one needs at least ${APPROVAL_SCORE}). Still open: ${open.map(({ id, location, problem }) => `${id} ${location}: ${problem}`).join('; ')}`
 });
 
 const recordResponses = (findings, responses, round) => {
@@ -1353,6 +1425,8 @@ const commentBody = (reasons) => {
           .filter((finding) => !isOpen(finding))
           .map(describeFinding)
       ),
+    review.bugsOnMain &&
+      section('Bugs that were already on main', listBugsOnMain()),
     approvedCommits && section('Commits after the review', laterCommits()),
     section('Checks on GitHub', describeGitHub(reasons)),
     section('Verification', triedResults()),
@@ -1884,7 +1958,12 @@ let pushedCommits = [];
 const githubReports = [];
 let isReady = false;
 let latestResults = [];
-const review = { rounds: [], findings: [], scores: undefined };
+const review = {
+  rounds: [],
+  findings: [],
+  scores: undefined,
+  bugsOnMain: undefined
+};
 
 const ended = (reasons, details = {}) => ({
   status: isReady ? 'ready' : pullRequest ? 'draft' : 'stopped',

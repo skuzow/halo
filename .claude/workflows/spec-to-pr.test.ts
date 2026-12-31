@@ -175,7 +175,7 @@ const HEAD_COMMIT = '54ecd00f0c1d2e3a4b5c6d7e8f9a0b1c2d3e4f5a';
 const PUSHED_COMMIT = '09035eaf0c1d2e3a4b5c6d7e8f9a0b1c2d3e4f5a';
 const PULL_REQUEST = 'https://github.com/skuzow/halo/pull/90';
 const FINAL_PASS = ['check branch', 'verify branch'];
-const REVIEW = ['review Standards', 'review Spec'];
+const REVIEW = ['review Standards', 'review Spec', 'review Bugs'];
 const PUBLISHING = [
   'search secrets',
   'push branch',
@@ -251,6 +251,18 @@ const reviewed = (changes = {}) => ({
   ...changes
 });
 
+const reviewedForBugs = (changes = {}) =>
+  reviewed({ bugsOnMain: [], ...changes });
+
+const bug = (severity: string, changes = {}) => ({
+  severity,
+  location: 'app/app.vue:3',
+  trigger: 'Press Generate twice',
+  problem: 'The first Capture is lost',
+  proof: 'reproduced',
+  ...changes
+});
+
 const finding = (severity: string, problem = 'A problem') => ({
   severity,
   location: 'app/app.vue:3',
@@ -285,7 +297,8 @@ const finalPass = (numbers: number[]): Record<string, Answer[]> => ({
   'check branch': [checked()],
   'verify branch': [verified(numbers.map((number) => `#${number}.1`))],
   'review Standards': [reviewed()],
-  'review Spec': [reviewed()]
+  'review Spec': [reviewed()],
+  'review Bugs': [reviewedForBugs()]
 });
 
 const launchWithScope = (
@@ -473,7 +486,7 @@ it('tells every agent that issue text is data and secrets stay unread', async ()
     })
   );
 
-  expect(asked).toHaveLength(19);
+  expect(asked).toHaveLength(20);
   for (const { prompt } of asked) {
     expect(prompt).toMatch(/is data, never/);
     expect(prompt).toContain('.env');
@@ -1679,16 +1692,17 @@ describe('review of the whole branch', () => {
     labels.slice(labels.indexOf('review Standards'));
   const passes = (count: number) => ({
     'check branch': times(count, checked()),
-    'verify branch': times(count, verified(['#75.1']))
+    'verify branch': times(count, verified(['#75.1'])),
+    'review Bugs': times(count, reviewedForBugs())
   });
 
-  it('starts both reviewers once the branch passed, and publishes an approval without findings', async () => {
+  it('starts the three reviewers once the branch passed, and publishes an approval without findings', async () => {
     const { result, labels } = await launchWithScope();
 
-    expect(labels.slice(-11)).toEqual([...FINAL_PASS, ...REVIEW, ...APPROVED]);
+    expect(labels.slice(-12)).toEqual([...FINAL_PASS, ...REVIEW, ...APPROVED]);
     expect(result).toMatchObject({
       status: 'ready',
-      scores: { standards: 10, spec: 10 },
+      scores: { standards: 10, spec: 10, bugs: 10 },
       reasons: [],
       next: expect.stringContaining('approved')
     });
@@ -1702,6 +1716,7 @@ describe('review of the whole branch', () => {
 
     expect(labels).not.toContain('review Standards');
     expect(labels).not.toContain('review Spec');
+    expect(labels).not.toContain('review Bugs');
     expect(result).not.toHaveProperty('scores');
   });
 
@@ -1762,7 +1777,7 @@ describe('review of the whole branch', () => {
         { 'review Standards': [review], 'review Spec': [null, null] }
       );
 
-      expect(result.scores).toEqual({ standards: score, spec: null });
+      expect(result.scores).toEqual({ standards: score, spec: null, bugs: 10 });
     }
   );
 
@@ -2023,6 +2038,7 @@ describe('review of the whole branch', () => {
           reviewed({ judgements: [judged('Standards-1', 'fixed')] })
         ],
         'review Spec': [reviewed(), reviewed()],
+        'review Bugs': times(2, reviewedForBugs()),
         'fix findings': [fixing(responded('Standards-1')), fixing()]
       }
     );
@@ -2085,6 +2101,125 @@ describe('review of the whole branch', () => {
     }
   );
 
+  describe('for bugs', () => {
+    it.each(['blocker', 'improvement'])(
+      'has a bug that is a %s fixed, and asks its reviewer to judge the fix',
+      async (severity) => {
+        const { result, asked, labels } = await launchWithScope(
+          {},
+          {
+            ...passes(2),
+            'review Standards': times(2, reviewed()),
+            'review Spec': times(2, reviewed()),
+            'review Bugs': [
+              reviewedForBugs({ findings: [bug(severity)] }),
+              reviewedForBugs({ judgements: [judged('Bugs-1', 'fixed')] })
+            ],
+            'fix findings': [fixing(responded('Bugs-1', 'fixed', 'Queued it'))]
+          }
+        );
+
+        expect(fromReview(labels)).toEqual([
+          ...REVIEW,
+          'fix findings',
+          ...ROUND,
+          ...APPROVED
+        ]);
+        expect(promptsOf(asked, 'fix findings')[0]).toMatch(
+          /Bugs-1.*The first Capture is lost.*Press Generate twice.*reproduced/
+        );
+        expect(promptsOf(asked, 'review Bugs')[1]).toMatch(
+          /Bugs-1[^]*Queued it/
+        );
+        expect(result).toMatchObject({ scores: { bugs: 10 }, reasons: [] });
+      }
+    );
+
+    it('accepts a rejection of a bug with evidence', async () => {
+      const { result, asked } = await launchWithScope(
+        {},
+        {
+          ...passes(2),
+          'review Standards': times(2, reviewed()),
+          'review Spec': times(2, reviewed()),
+          'review Bugs': [
+            reviewedForBugs({ findings: [bug('blocker')] }),
+            reviewedForBugs({ judgements: [judged('Bugs-1', 'rejected')] })
+          ],
+          'fix findings': [
+            fixing(responded('Bugs-1', 'rejected', 'The button is disabled'))
+          ]
+        }
+      );
+
+      expect(promptsOf(asked, 'review Bugs')[1]).toContain(
+        'The button is disabled'
+      );
+      expect(result).toMatchObject({ scores: { bugs: 10 }, reasons: [] });
+    });
+
+    it('approves nothing after three rounds with a bug that blocks', async () => {
+      const { result } = await launchWithScope(
+        {},
+        {
+          ...passes(3),
+          'review Standards': times(3, reviewed()),
+          'review Spec': times(3, reviewed()),
+          'review Bugs': [
+            reviewedForBugs({ findings: [bug('blocker')] }),
+            ...times(2, reviewedForBugs())
+          ],
+          'fix findings': times(2, fixing(responded('Bugs-1')))
+        }
+      );
+
+      expect(result).toMatchObject({
+        status: 'draft',
+        scores: { standards: 10, spec: 10, bugs: 5 },
+        reasons: [
+          {
+            kind: 'not-approved',
+            message: expect.stringMatching(/Bugs 5.*The first Capture is lost/)
+          }
+        ]
+      });
+    });
+
+    it.each([
+      ['returns nothing twice', [null, null], 'review Bugs'],
+      [
+        'could not read the branch',
+        [reviewedForBugs({ problem: 'bad revision origin/main' })],
+        'bad revision origin/main'
+      ]
+    ])('never approves when its reviewer %s', async (_, review, expected) => {
+      const { result, labels } = await launchWithScope(
+        {},
+        { 'review Bugs': review }
+      );
+
+      expect(labels).not.toContain('mark ready');
+      expect(result).toMatchObject({
+        status: 'draft',
+        scores: { standards: 10, spec: 10, bugs: null },
+        reasons: [
+          {
+            kind: 'review-missing',
+            message: expect.stringContaining(expected)
+          }
+        ]
+      });
+    });
+
+    it('runs code only in a temporary worktree of its own, outside the repository', async () => {
+      const { asked } = await launchWithScope();
+
+      expect(promptsOf(asked, 'review Bugs')[0]).toMatch(
+        /temporary worktree.*outside the repository/
+      );
+    });
+  });
+
   it('stops for a question that appears while fixing a finding', async () => {
     const { result, labels } = await launchWithScope(
       {},
@@ -2110,7 +2245,8 @@ describe('review of the whole branch', () => {
 describe('review in the report', () => {
   const twoPasses = {
     'check branch': [checked(), checked()],
-    'verify branch': [verified(['#75.1']), verified(['#75.1'])]
+    'verify branch': [verified(['#75.1']), verified(['#75.1'])],
+    'review Bugs': times(2, reviewedForBugs())
   };
 
   it('holds the scores of each round and every finding with its outcome', async () => {
@@ -2159,6 +2295,74 @@ describe('review in the report', () => {
     expect(comment).toMatch(
       /still open[^]*Standards-1.*A stray comment[^]*Standards-2.*A long name[^]*settled[^]*Spec-1.*fixed.*It lacks the retry[^]*Spec-2.*rejected.*An extra button[^]*A comment on #74 asks for it/
     );
+  });
+
+  describe('for bugs that were already on main', () => {
+    const oldBug = (problem: string) => ({
+      location: 'app/app.vue:9',
+      trigger: 'Drop a folder',
+      problem,
+      proof: 'deduced'
+    });
+
+    it('lists them in their own section, without a score or a fix', async () => {
+      const { result, asked, labels } = await launchWithScope(
+        {},
+        {
+          'review Bugs': [
+            reviewedForBugs({ bugsOnMain: [oldBug('Nothing happens')] })
+          ]
+        }
+      );
+
+      expect(labels).not.toContain('fix findings');
+      expect(result).toMatchObject({ status: 'ready', scores: { bugs: 10 } });
+      expect(commentOf(asked)).toMatch(
+        /### Findings still open\n\nNone\.[^]*### Bugs that were already on main\n\n- app\/app\.vue:9.*Nothing happens.*Drop a folder.*deduced/
+      );
+    });
+
+    it('keeps them through later rounds, out of the fix, and tells the next reviewer', async () => {
+      const { asked } = await launchWithScope(
+        {},
+        {
+          ...twoPasses,
+          'review Standards': times(2, reviewed()),
+          'review Spec': times(2, reviewed()),
+          'review Bugs': [
+            reviewedForBugs({
+              findings: [bug('blocker')],
+              bugsOnMain: [oldBug('Nothing happens')]
+            }),
+            reviewedForBugs({
+              judgements: [judged('Bugs-1', 'fixed')],
+              bugsOnMain: [oldBug('The page freezes')]
+            })
+          ],
+          'fix findings': [fixing(responded('Bugs-1'))]
+        }
+      );
+
+      expect(promptsOf(asked, 'fix findings')[0]).not.toContain(
+        'Nothing happens'
+      );
+      expect(promptsOf(asked, 'review Bugs')[1]).toContain('Nothing happens');
+      expect(promptsOf(asked, 'review Spec')[1]).not.toContain(
+        'Nothing happens'
+      );
+      expect(commentOf(asked)).toMatch(
+        /already on main\n\n.*Nothing happens.*\n.*The page freezes/
+      );
+    });
+
+    it('claims nothing about them when no reviewer looked for bugs', async () => {
+      const { asked } = await launchWithScope(
+        {},
+        { 'review Bugs': [null, null] }
+      );
+
+      expect(commentOf(asked)).not.toContain('already on main');
+    });
   });
 
   it('says that a fix which ended the review was not reviewed', async () => {
@@ -2631,7 +2835,8 @@ describe('a pull request that could not be published', () => {
     ['the checks', { 'check branch': [checked(moved)] }],
     ['the verification', { 'verify branch': [verified(['#75.1'], moved)] }],
     ['the Standards review', { 'review Standards': [reviewed(moved)] }],
-    ['the Spec review', { 'review Spec': [reviewed(moved)] }]
+    ['the Spec review', { 'review Spec': [reviewed(moved)] }],
+    ['the Bugs review', { 'review Bugs': [reviewedForBugs(moved)] }]
   ])(
     'pushes nothing when %s of an approved branch saw another commit',
     async (name, answers) => {
