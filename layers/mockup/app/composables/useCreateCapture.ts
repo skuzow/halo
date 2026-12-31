@@ -35,14 +35,17 @@ const IMAGE_PROBLEMS = {
   unreadable: true
 } satisfies Record<ImageProblem, true>;
 
+type Try = 'capturing' | 'secondTry';
+
 type Phase =
-  'capturing' | 'stillOpening' | 'retrying' | 'secondTry' | 'openingEditor';
+  | { kind: Try | 'stillOpening' | 'openingEditor' }
+  | { kind: 'retrying'; wait: number };
 
 const SLOW_PAGE_DELAY = 8000;
 
 export type Status =
-  | { tone: 'error'; key: `create.${Problem}`; about: 'address' | 'image' }
-  | { tone: 'info'; key: `create.${Phase}`; wait?: number };
+  | { tone: 'error'; kind: Problem; about: 'address' | 'image' }
+  | ({ tone: 'info' } & Phase);
 
 type UploadReading = ScreenshotReading | { kind: EditorRefusal };
 
@@ -77,13 +80,13 @@ export const useCreateCapture = () => {
   const showProblem = (kind: Problem) => {
     status.value = {
       tone: 'error',
-      key: `create.${kind}`,
+      kind,
       about: kind in IMAGE_PROBLEMS ? 'image' : 'address'
     };
   };
 
-  const showPhase = (phase: Phase, wait?: number) => {
-    status.value = { tone: 'info', key: `create.${phase}`, wait };
+  const showPhase = (phase: Phase) => {
+    status.value = { tone: 'info', ...phase };
   };
 
   const dropUploadCheck = () => {
@@ -158,10 +161,10 @@ export const useCreateCapture = () => {
     const stopSlowPageTimer = () => clearTimeout(slowPageTimer);
     running.signal.addEventListener('abort', stopSlowPageTimer);
 
-    const startTry = (phase: Phase) => {
-      showPhase(phase);
+    const startTry = (kind: Try) => {
+      showPhase({ kind });
       slowPageTimer = setTimeout(
-        () => showPhase('stillOpening'),
+        () => showPhase({ kind: 'stillOpening' }),
         SLOW_PAGE_DELAY
       );
     };
@@ -172,7 +175,7 @@ export const useCreateCapture = () => {
       signal: running.signal,
       onBusy: (wait) => {
         stopSlowPageTimer();
-        showPhase('retrying', wait);
+        showPhase({ kind: 'retrying', wait });
       },
       onSecondTry: () => startTry('secondTry')
     });
@@ -187,7 +190,7 @@ export const useCreateCapture = () => {
         address: tidyWebAddress(url, typed),
         screenshot: answer.screenshot
       };
-      showPhase('openingEditor');
+      showPhase({ kind: 'openingEditor' });
       await openEditor(finishedCapture, () => {
         if (runningCapture.value !== running) return;
 

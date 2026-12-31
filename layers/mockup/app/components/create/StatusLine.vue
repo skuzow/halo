@@ -12,16 +12,6 @@ const LOOKS = {
 } satisfies Record<Status['tone'], string>;
 
 const ICON_CLASSES = 'mr-2 inline-block size-4 align-[-3px]';
-
-const icon = computed(() => {
-  if (props.status?.tone === 'error') return CircleAlert;
-
-  return props.status?.key === 'create.openingEditor' ? Check : Globe;
-});
-
-const wait = computed(() =>
-  props.status?.tone === 'info' ? props.status.wait : undefined
-);
 </script>
 
 <template>
@@ -40,10 +30,22 @@ const wait = computed(() =>
         props.status && LOOKS[props.status.tone]
       ]"
     >
-      <CreateBusyRing v-if="wait" :wait="wait" :class="ICON_CLASSES" />
-      <component :is="icon" v-else-if="props.status" :class="ICON_CLASSES" />
+      <CircleAlert
+        v-if="props.status?.tone === 'error'"
+        :class="ICON_CLASSES"
+      />
+      <CreateBusyRing
+        v-else-if="props.status?.kind === 'retrying'"
+        :wait="props.status.wait"
+        :class="ICON_CLASSES"
+      />
+      <Check
+        v-else-if="props.status?.kind === 'openingEditor'"
+        :class="ICON_CLASSES"
+      />
+      <Globe v-else-if="props.status" :class="ICON_CLASSES" />
       <output :id="props.id" aria-live="polite">{{
-        props.status ? t(props.status.key) : ''
+        props.status ? t(`create.${props.status.kind}`) : ''
       }}</output>
     </div>
   </div>
