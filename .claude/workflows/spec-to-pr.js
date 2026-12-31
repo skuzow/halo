@@ -1041,7 +1041,7 @@ const AXES = [
     limits:
       'The other reviewers work in the same directory at the same time, so only read there. Run code only in a temporary worktree of the reviewed commit, outside the repository, and remove it at the end. Change no branch or issue, and use neither live services nor real data.',
     severities:
-      'A sequence that is reachable and realistic, and that gives a wrong result, a crash, a hang, lost data, an exploitable flaw or a break that the spec does not ask for, is a blocker. A bug that is rare or easy to undo is an improvement. A state that cannot occur today is not reported.'
+      'Use the definitions of blocker and improvement in the report step of the skill.'
   }
 ];
 
@@ -1115,12 +1115,23 @@ const scoreOf = (findings) => {
 
 const reviewLabel = ({ name }) => `review ${name}`;
 
-const askReviewer = (axis) =>
-  askWithSkill(axis.skill, reviewPrompt(axis, findingsOf(axis)), {
-    label: reviewLabel(axis),
-    phase: 'Final review',
-    schema: axis.schema
-  });
+const askReviewers = async ({ phase, labelOf, promptFor }) => {
+  const answers = await parallel(
+    AXES.map(
+      (axis) => () =>
+        askWithSkill(axis.skill, promptFor(axis), {
+          label: labelOf(axis),
+          phase,
+          schema: axis.schema
+        })
+    )
+  );
+  return AXES.map((axis, index) => ({
+    axis,
+    answer: answers[index],
+    problem: problemOf(answers[index], labelOf(axis))
+  }));
+};
 
 const judgeFindings = (axis, judgements, round) => {
   for (const finding of findingsOf(axis).filter(isOpen)) {
@@ -1151,17 +1162,20 @@ const recordBugsOnMain = ({ bugsOnMain }) => {
 
 const startRound = async (round) => {
   log(`Review: round ${round} of ${REVIEW_ROUNDS}`);
-  const answers = await parallel(AXES.map((axis) => () => askReviewer(axis)));
+  const reviews = await askReviewers({
+    phase: 'Final review',
+    labelOf: reviewLabel,
+    promptFor: (axis) => reviewPrompt(axis, findingsOf(axis))
+  });
   const reasons = [];
   review.scores = {};
 
-  for (const [index, axis] of AXES.entries()) {
-    const answer = answers[index];
-    if (!answer || answer.problem) {
+  for (const { axis, answer, problem } of reviews) {
+    if (problem) {
       review.scores[axis.key] = null;
       reasons.push({
         kind: 'review-missing',
-        message: `The ${axis.name} review of round ${round} is missing, so nothing is approved: ${problemOf(answer, reviewLabel(axis))}`
+        message: `The ${axis.name} review of round ${round} is missing, so nothing is approved: ${problem}`
       });
       continue;
     }
@@ -1172,7 +1186,7 @@ const startRound = async (round) => {
     review.scores[axis.key] = scoreOf(findingsOf(axis).filter(isOpen));
   }
 
-  const commit = answers.find((answer) => answer?.commit)?.commit;
+  const commit = reviews.find(({ answer }) => answer?.commit)?.answer.commit;
   review.rounds.push(
     `Round ${round}${commit ? `, on commit ${commit}` : ''}: ${describeScores(review.scores)}`
   );
@@ -1228,7 +1242,7 @@ const reviewBranch = async () => {
   }
 };
 
-const fixesPrompt = (axis) => {
+const fixesReviewPrompt = (axis) => {
   const earlier = findingsOf(axis);
   const sections = [
     reviewTask(axis, {
@@ -1249,32 +1263,25 @@ ${describeFindings(earlier)}
   return sections.filter(Boolean).join('\n\n');
 };
 
-const fixesLabel = ({ name }) => `review fixes ${name}`;
+const fixesReviewLabel = ({ name }) => `review fixes ${name}`;
 
-const problemInFixesReview = (answer, axis) => {
-  const problem = problemOf(answer, fixesLabel(axis));
+const problemInFixesReview = ({ answer, problem }) => {
   if (problem || answer.commit === pushedCommit) return problem;
   return `it read commit ${answer.commit || 'without a name'}, not ${pushedCommit}`;
 };
 
 const reviewFixes = async () => {
-  const answers = await parallel(
-    AXES.map(
-      (axis) => () =>
-        askWithSkill(axis.skill, fixesPrompt(axis), {
-          label: fixesLabel(axis),
-          phase: 'GitHub checks',
-          schema: axis.schema
-        })
-    )
-  );
-  fixesReview = AXES.map((axis, index) => {
-    const answer = answers[index];
-    const problem = problemInFixesReview(answer, axis);
+  const reviews = await askReviewers({
+    phase: 'GitHub checks',
+    labelOf: fixesReviewLabel,
+    promptFor: fixesReviewPrompt
+  });
+  fixesReview = reviews.map((result) => {
+    const { axis, answer } = result;
+    const problem = problemInFixesReview(result);
+    if (axis.reportsMain && !problem) recordBugsOnMain(answer);
     return { axis, problem, findings: problem ? [] : answer.findings };
   });
-  for (const [index, { axis, problem }] of fixesReview.entries())
-    if (axis.reportsMain && !problem) recordBugsOnMain(answers[index]);
 
   return fixesReview.flatMap(({ axis: { name }, problem, findings }) =>
     problem
