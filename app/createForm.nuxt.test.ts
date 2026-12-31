@@ -32,6 +32,7 @@ import {
   startInLightSystem,
   switchSystemTheme
 } from './testing/systemTheme';
+import { injectUtilityStyles } from './testing/utilityStyles';
 import {
   TOO_MANY_PIXELS,
   headerFile,
@@ -903,5 +904,32 @@ describe('Colour scheme of a Capture', () => {
         .findAll('button')
         .map((option) => option.text())
     ).toEqual(['Claro', 'Oscuro']);
+  });
+});
+
+describe('keyboard focus on the Create page', () => {
+  it('rings every option, button and link', async () => {
+    await mountCreatePage();
+    const removeUtilityStyles = await injectUtilityStyles();
+    const controls = [
+      ...document.querySelectorAll<HTMLElement>('button, a[href]')
+    ];
+
+    const rings = controls.map((control) => {
+      control.focus();
+      const { outlineStyle, outlineWidth, outlineOffset } =
+        getComputedStyle(control);
+
+      return [
+        control.getAttribute('aria-label') ?? control.textContent.trim(),
+        `${outlineWidth} ${outlineStyle}, ${outlineOffset} away`
+      ];
+    });
+    removeUtilityStyles();
+
+    expect(rings.map(([name]) => name)).toEqual(
+      expect.arrayContaining(['Light', 'Dark', 'Upload image', 'Generate'])
+    );
+    expect(rings).toEqual(rings.map(([name]) => [name, '2px solid, 2px away']));
   });
 });
