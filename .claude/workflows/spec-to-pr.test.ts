@@ -87,7 +87,10 @@ const scope = (changes = {}) => ({
   assumptions: [],
   branch: 'feat/sort-tickets',
   uncommittedChanges: [],
+  uncommittedDocuments: [],
   branchCommits: [],
+  branchDocuments: [],
+  adrsOnMain: [],
   pullRequests: [],
   ...changes
 });
@@ -2536,6 +2539,7 @@ describe('verification in the report', () => {
             head: PUSHED_COMMIT,
             closes: [75],
             commits: [pushed(commitFor(75))],
+            documents: [],
             assumptions: []
           }
         ]
@@ -3030,6 +3034,7 @@ describe('relaunch', () => {
     head: PUSHED_COMMIT,
     closes: [75],
     commits: [pushed(commitFor(75))],
+    documents: [],
     assumptions: [],
     ...changes
   });
@@ -3322,6 +3327,7 @@ describe('a commit that names neither the spec nor its tickets', () => {
     head: PUSHED_COMMIT,
     closes: [],
     commits,
+    documents: [],
     assumptions: []
   });
   const continued = {
@@ -4125,6 +4131,7 @@ describe('fixing the checks on GitHub', () => {
                 }),
                 pushed(commitFor(75))
               ],
+              documents: [],
               assumptions: []
             }
           ]
@@ -4437,6 +4444,7 @@ describe('relaunch over a pull request that is already ready', () => {
             head: PUSHED_COMMIT,
             closes: [75],
             commits: [pushed(commitFor(75))],
+            documents: [],
             assumptions: []
           }
         ]
@@ -4482,6 +4490,263 @@ describe('relaunch over a pull request that is already ready', () => {
       reasons: [
         { kind: 'still-ready', message: expect.stringContaining(expected) }
       ]
+    });
+  });
+});
+
+describe('the documents of a design', () => {
+  const documentChange = (
+    path: string,
+    change = 'created',
+    unrelated = ''
+  ) => ({
+    path,
+    change,
+    unrelated
+  });
+  const uncommitted = (...documents: ReturnType<typeof documentChange>[]) => ({
+    uncommittedChanges: documents.map(({ path }) => path),
+    uncommittedDocuments: documents
+  });
+  const draftWith = (...documents: ReturnType<typeof documentChange>[]) => ({
+    url: PULL_REQUEST,
+    branch: 'feat/sort-tickets',
+    fromFork: false,
+    isDraft: true,
+    head: PUSHED_COMMIT,
+    closes: [],
+    commits: [pushed(commitFor(74))],
+    documents,
+    assumptions: []
+  });
+  const continued = {
+    'continue branch': [{ branch: 'feat/sort-tickets', problem: '' }]
+  };
+  const kindsIn = (result: Record<string, unknown>) =>
+    (result.reasons as { kind: string }[]).map(({ kind }) => kind);
+
+  describe('that have nothing to do with the spec', () => {
+    const stray = (path: string, change?: string) =>
+      documentChange(path, change, 'the export of videos');
+
+    it.each([
+      ['created', 'docs/adr/0008-export-videos.md'],
+      ['changed', 'GLOSSARY.md'],
+      ['deleted', 'layers/capture/docs/adr/0001-a-decision.md']
+    ])('stop the run when one is %s and committed', async (change, path) => {
+      const { result, labels } = await launchWithScope({
+        branchCommits: [commitFor(74, [path])],
+        branchDocuments: [stray(path, change)]
+      });
+
+      expect(labels).toEqual(['read scope']);
+      expect(result).toMatchObject({ status: 'needs-person' });
+      expect(result.reasons).toEqual([
+        {
+          kind: 'unrelated-documents',
+          message: expect.stringContaining(`${path} (the export of videos)`)
+        }
+      ]);
+    });
+
+    it('stop the run before it creates tickets, and only they are named', async () => {
+      const { result, labels } = await launch(74, {
+        'read scope': [
+          withoutTickets(
+            uncommitted(
+              documentChange('GLOSSARY.md', 'changed'),
+              stray('docs/adr/0008-export-videos.md')
+            )
+          )
+        ]
+      });
+
+      expect(labels).toEqual(['read scope']);
+      expect(kindsIn(result)).toEqual([
+        'uncommitted-changes',
+        'unrelated-documents'
+      ]);
+      expect(result.reasons).toContainEqual({
+        kind: 'unrelated-documents',
+        message: expect.stringMatching(
+          /^(?!.*GLOSSARY).*0008-export-videos\.md/
+        )
+      });
+    });
+
+    it.each(['main', 'feat/sort-tickets'])(
+      'stop the run from %s when the branch of the draft has them',
+      async (branch) => {
+        const { result, labels } = await launchWithScope({
+          branch,
+          pullRequests: [draftWith(stray('GLOSSARY.md', 'changed'))]
+        });
+
+        expect(labels).toEqual(['read scope']);
+        expect(result.reasons).toEqual([
+          {
+            kind: 'unrelated-documents',
+            message: expect.stringContaining('GLOSSARY.md')
+          }
+        ]);
+      }
+    );
+
+    it('are left out when they are committed on another branch than the one of the draft', async () => {
+      const { result } = await launchWithScope(
+        {
+          branch: 'main',
+          branchDocuments: [stray('GLOSSARY.md', 'changed')],
+          pullRequests: [draftWith()]
+        },
+        continued
+      );
+
+      expect(result.status).toBe('ready');
+    });
+
+    it('do not include a file that is no document', async () => {
+      const { result } = await launchWithScope({
+        branchDocuments: [stray('AGENTS.md', 'changed')]
+      });
+
+      expect(result.status).toBe('ready');
+    });
+  });
+
+  describe('with the number of another ADR', () => {
+    const ON_MAIN = 'docs/adr/0007-one-canvas-painter.md';
+    const NEW = 'docs/adr/0007-export-as-video.md';
+    const clash = (path: string, other: string) => ({
+      kind: 'repeated-adr-number',
+      message: expect.stringMatching(new RegExp(`^(?=.*${path})(?=.*${other})`))
+    });
+
+    it.each([
+      [
+        'committed',
+        {
+          branchDocuments: [documentChange(NEW)],
+          adrsOnMain: [ON_MAIN]
+        }
+      ],
+      [
+        'committed on the branch of a draft',
+        {
+          pullRequests: [draftWith(documentChange(NEW))],
+          adrsOnMain: [ON_MAIN]
+        }
+      ],
+      [
+        'committed in a context',
+        {
+          branchDocuments: [documentChange(`layers/capture/${NEW}`)],
+          adrsOnMain: [`layers/capture/${ON_MAIN}`]
+        }
+      ],
+      [
+        'committed while another one is deleted',
+        {
+          branchDocuments: [
+            documentChange(NEW),
+            documentChange(
+              'docs/adr/0003-explicit-server-imports.md',
+              'deleted'
+            )
+          ],
+          adrsOnMain: [ON_MAIN, 'docs/adr/0003-explicit-server-imports.md']
+        }
+      ]
+    ])('stop the run and name both when one is %s', async (_, changes) => {
+      const { result, labels } = await launchWithScope(changes);
+
+      expect(labels).toEqual(['read scope']);
+      expect(result.reasons).toEqual([clash(NEW, ON_MAIN)]);
+    });
+
+    it('stop the run when one is uncommitted, with every other reason', async () => {
+      const { result, labels } = await launchWithScope({
+        ...uncommitted(
+          documentChange(NEW),
+          documentChange('GLOSSARY.md', 'changed', 'the export of videos')
+        ),
+        questions: [question],
+        adrsOnMain: [ON_MAIN]
+      });
+
+      expect(labels).toEqual(['read scope']);
+      expect(kindsIn(result)).toEqual([
+        'blocking-question',
+        'uncommitted-changes',
+        'unrelated-documents',
+        'repeated-adr-number'
+      ]);
+      expect(result.reasons).toContainEqual(clash(NEW, ON_MAIN));
+    });
+
+    it.each([
+      [
+        'it replaces the one that the branch deletes or renames',
+        [documentChange(ON_MAIN, 'deleted'), documentChange(NEW)],
+        [ON_MAIN]
+      ],
+      [
+        'the other one is in another context',
+        [documentChange(`layers/capture/${NEW}`)],
+        [ON_MAIN]
+      ],
+      [
+        'it only changed and keeps its path',
+        [documentChange(ON_MAIN, 'changed')],
+        [ON_MAIN, NEW]
+      ],
+      ['main already has it too', [documentChange(NEW)], [ON_MAIN, NEW]],
+      [
+        'it has no number',
+        [documentChange('docs/adr/template.md')],
+        ['docs/adr/README.md']
+      ]
+    ])('go on when %s', async (_, branchDocuments, adrsOnMain) => {
+      const { result } = await launchWithScope({ branchDocuments, adrsOnMain });
+
+      expect(result.status).toBe('ready');
+    });
+
+    it.each([
+      [
+        'the uncommitted changes delete the one on main',
+        [documentChange(NEW)],
+        [documentChange(ON_MAIN, 'deleted')]
+      ],
+      [
+        'the uncommitted changes delete the new one',
+        [documentChange(NEW)],
+        [documentChange(NEW, 'deleted')]
+      ]
+    ])(
+      'are no clash when %s',
+      async (_, branchDocuments, uncommittedDocuments) => {
+        const { result } = await launchWithScope({
+          ...uncommitted(...uncommittedDocuments),
+          branchDocuments,
+          adrsOnMain: [ON_MAIN]
+        });
+
+        expect(kindsIn(result)).toEqual(['uncommitted-changes']);
+      }
+    );
+
+    it('stop the run when the deleted one is written again', async () => {
+      const { result } = await launchWithScope({
+        ...uncommitted(documentChange(ON_MAIN)),
+        branchDocuments: [
+          documentChange(ON_MAIN, 'deleted'),
+          documentChange(NEW)
+        ],
+        adrsOnMain: [ON_MAIN]
+      });
+
+      expect(result.reasons).toContainEqual(clash(NEW, ON_MAIN));
     });
   });
 });

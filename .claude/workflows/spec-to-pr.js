@@ -115,6 +115,15 @@ const COMMIT = {
   }
 };
 const COMMITS = objects(COMMIT);
+const DOCUMENT_CHANGES = objects({
+  path: { type: 'string' },
+  change: { type: 'string', enum: ['created', 'changed', 'deleted'] },
+  unrelated: {
+    type: 'string',
+    description:
+      'What it is about when it has nothing to do with the spec, or an empty string'
+  }
+});
 const PROBLEM = {
   type: 'string',
   description: 'Why it could not be done, or an empty string'
@@ -179,7 +188,19 @@ const SCOPE = object({
     description: 'The current branch, or an empty string when HEAD is detached'
   },
   uncommittedChanges: UNCOMMITTED_CHANGES,
+  uncommittedDocuments: {
+    ...DOCUMENT_CHANGES,
+    description: 'Changes of documents in the worktree that HEAD lacks'
+  },
   branchCommits: COMMITS,
+  branchDocuments: {
+    ...DOCUMENT_CHANGES,
+    description: 'Changes of documents committed on the current branch'
+  },
+  adrsOnMain: {
+    ...strings,
+    description: 'The path of every ADR that origin/main has'
+  },
   pullRequests: objects({
     url: { type: 'string' },
     branch: { type: 'string' },
@@ -198,6 +219,10 @@ const SCOPE = object({
         description: 'True when the branch on GitHub has it'
       }
     }),
+    documents: {
+      ...DOCUMENT_CHANGES,
+      description: 'Changes of documents committed on its branch'
+    },
     assumptions: {
       ...strings,
       description: 'The ones listed in its report comment'
@@ -558,6 +583,58 @@ const unrelatedCommits = (commits) =>
     (commit) => !onlyTouchesDocuments(commit)
   );
 
+const documentChangesWith = (draft) =>
+  [
+    ...(draft ? draft.documents : scope.branchDocuments),
+    ...scope.uncommittedDocuments
+  ].filter(({ path }) => isDocument(path));
+
+const unrelatedDocuments = (changes) => {
+  const unrelated = new Set(
+    changes
+      .filter((change) => change.unrelated)
+      .map((change) => `${change.path} (${change.unrelated})`)
+  );
+  return unrelated.size
+    ? [
+        {
+          kind: 'unrelated-documents',
+          message: `These documents have nothing to do with #${spec}, so move their changes to another branch or discard them: ${[...unrelated].join(', ')}`
+        }
+      ]
+    : [];
+};
+
+const adrNumber = (path) => {
+  const [, folder, digits] =
+    path.match(/^(.*docs\/adr\/)(\d+)[^/]*\.md$/) ?? [];
+  return digits && `${folder}${Number(digits)}`;
+};
+
+const repeatedAdrNumbers = (changes) => {
+  const lastChange = new Map(changes.map(({ path, change }) => [path, change]));
+  const isKept = (path) => lastChange.get(path) !== 'deleted';
+  const created = new Set(
+    changes
+      .filter(({ change }) => change === 'created')
+      .map(({ path }) => path)
+      .filter(
+        (path) =>
+          adrNumber(path) && isKept(path) && !scope.adrsOnMain.includes(path)
+      )
+  );
+  const keptOnMain = scope.adrsOnMain.filter(isKept);
+
+  return [...created].flatMap((path) =>
+    keptOnMain
+      .filter((other) => adrNumber(other) === adrNumber(path))
+      .map((other) => ({
+        kind: 'repeated-adr-number',
+        message: `${path} has the number of ${other}, which main already has. Give the new one a free number and correct what cites it`
+      }))
+  );
+};
+
 const hashAndSubject = ({ hash, message }) =>
   `${hash} ${message.split('\n')[0]}`;
 
@@ -595,6 +672,7 @@ const reasonsToStop = ({ openTickets, remaining, ownPullRequests, draft }) => {
   const unrelated = unrelatedCommits(
     draft ? draft.commits : scope.branchCommits
   );
+  const documentChanges = documentChangesWith(draft);
 
   return [
     unread.length && {
@@ -625,7 +703,9 @@ const reasonsToStop = ({ openTickets, remaining, ownPullRequests, draft }) => {
     unrelated.length && {
       kind: 'unrelated-commits',
       message: `The branch has commits that name neither the spec nor its tickets: ${listCommits(unrelated)}`
-    }
+    },
+    ...unrelatedDocuments(documentChanges),
+    ...repeatedAdrNumbers(documentChanges)
   ].filter(Boolean);
 };
 

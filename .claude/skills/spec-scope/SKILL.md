@@ -61,7 +61,28 @@ Leave `.env` files and credentials unread.
    - `commits`: `git -c core.quotePath=false log --no-merges --name-only --no-renames --format='%h %B' origin/<branch> ^origin/main`, with the same messages and paths as in step 4, adding `<branch>` when it exists locally too, because it can hold commits that weren't pushed. `pushed` is true for the ones that `origin/<branch>` has. For a fork, leave it empty.
    - `assumptions`: the list under "Assumptions" in the comment that contains `<!-- spec-to-pr -->` and whose words count, word for word.
 
-6. **Look for doubts.** Read `GLOSSARY.md`, the ADRs in `docs/adr/` and the code that each open ticket touches, and check that the tickets agree with them, with the spec and with each other. When the spec has no tickets, or its split is `incomplete`, check the spec itself the same way, because its doubts have to come out before the tickets are created. Done when every open ticket's acceptance criteria, and in that case every requirement of the spec, are either clear or have a doubt, sorted with **Blocking question or assumption** below. The assumptions of the spec's pull request are settled: follow them without returning them again as your own.
+6. **Compare the documents with the spec.** The documents are the glossaries (`GLOSSARY.md` at the root or in a context folder, and `GLOSSARY-MAP.md` at the root) and every file under `docs/adr/`, at the root or in a context folder. List each one that is created (`A`), changed (`M` or `T`) or deleted (`D`), from the root of the repository and in one command, because the array doesn't outlive it:
+
+   ```bash
+   documents=(GLOSSARY-MAP.md ':(glob)**/GLOSSARY.md' ':(glob)**/docs/adr/**' ':(exclude,glob)**/docs/agents/**' ':(exclude,glob)**/.*/**')
+   git -c core.quotePath=false diff --name-status --no-renames origin/main...HEAD -- "${documents[@]}"
+   git -c core.quotePath=false diff --name-status --no-renames HEAD -- "${documents[@]}"
+   git -c core.quotePath=false ls-files --others --exclude-standard -- "${documents[@]}"
+   git -c core.quotePath=false ls-tree -r --name-only origin/main
+   ```
+
+   - `branchDocuments`: the first list. Its three dots leave out what only `main` changed.
+   - `uncommittedDocuments`: the second list, staged or not, and the third, whose files are `created`. A path in both lists is one entry, `changed`.
+   - `adrsOnMain`: the paths of the fourth list under a `docs/adr/` folder.
+   - `documents` of each pull request from step 5: the first command again, with `origin/<branch>` instead of `HEAD`, or the local `<branch>` when it has commits that `origin/<branch>` lacks. For a fork, leave it empty.
+
+   Look nowhere else: documents in other worktrees and branches don't count.
+
+   Then read what each change says, with `git diff` over the same range or the untracked file itself, and compare it with the spec and its tickets. It belongs to the spec when any part of it names a term or records a decision that they use, or makes room for one, such as deleting the ADR that a new one replaces. Neither its path nor an issue number in its commit proves that. Leave `unrelated` empty for one that belongs; otherwise say in a few words what it is about. When you can't tell, leave it empty and treat it as a doubt of the next step.
+
+   Done when every listed path has an entry with its change, and every entry was compared with the spec.
+
+7. **Look for doubts.** Read `GLOSSARY.md`, the ADRs in `docs/adr/` and the code that each open ticket touches, and check that the tickets agree with them, with the spec and with each other. When the spec has no tickets, or its split is `incomplete`, check the spec itself the same way, because its doubts have to come out before the tickets are created. Done when every open ticket's acceptance criteria, and in that case every requirement of the spec, are either clear or have a doubt, sorted with **Blocking question or assumption** below. The assumptions of the spec's pull request are settled: follow them without returning them again as your own.
 
 A lookup that fails means unknown, never empty: add it to `unread` with its error.
 
