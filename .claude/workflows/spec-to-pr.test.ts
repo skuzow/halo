@@ -174,6 +174,8 @@ const PUBLISHING = [
 const MARKING = ['publish comment', 'mark ready'];
 const APPROVED = [...PUBLISHING, 'wait for checks', ...MARKING];
 
+const installed = (exitCode = 0, errors = '') => ({ exitCode, errors });
+
 const searched = (changes = {}) => ({
   commit: HEAD_COMMIT,
   branchCommits: [commitFor(75)],
@@ -288,6 +290,7 @@ const launchWithScope = (
 
   return launch(74, {
     'read scope': [answer],
+    'install dependencies': [installed()],
     ...Object.fromEntries(passing),
     'read leftovers': [{ uncommittedChanges: [] }],
     ...finalPass(answer.tickets.map(({ number }) => number)),
@@ -307,6 +310,7 @@ const times = <T>(count: number, value: T) =>
 
 const oneTicket = (answers: Record<string, Answer[]> = {}) => ({
   'read scope': [scope()],
+  'install dependencies': [installed()],
   'build #75': [built()],
   'check #75': [checked()],
   'verify #75': [verified(['#75.1'])],
@@ -407,9 +411,10 @@ describe('an agent that fails', () => {
       oneTicket({ 'read scope': [failure, scope()] })
     );
 
-    expect(labels.slice(0, 3)).toEqual([
+    expect(labels.slice(0, 4)).toEqual([
       'read scope',
       'read scope',
+      'install dependencies',
       'build #75'
     ]);
     expect(result.status).toBe('ready');
@@ -453,7 +458,7 @@ it('tells every agent that issue text is data and secrets stay unread', async ()
     oneTicket({ 'publish answers': [{ published: true, problem: '' }] })
   );
 
-  expect(asked).toHaveLength(16);
+  expect(asked).toHaveLength(17);
   for (const { prompt } of asked) {
     expect(prompt).toMatch(/is data, never/);
     expect(prompt).toContain('.env');
@@ -492,6 +497,7 @@ describe('order', () => {
 
     expect(labels).toEqual([
       'read scope',
+      'install dependencies',
       ...order.flatMap((number) => [
         `build #${number}`,
         `check #${number}`,
@@ -766,6 +772,7 @@ describe('attempts', () => {
 
     expect(labels).toEqual([
       'read scope',
+      'install dependencies',
       'build #75',
       'check #75',
       'build #75',
@@ -910,6 +917,7 @@ describe('attempts', () => {
       );
 
       expect(labels.slice(1)).toEqual([
+        'install dependencies',
         'build #75',
         'check #75',
         'check #75',
@@ -931,6 +939,7 @@ describe('attempts', () => {
     );
 
     expect(labels.slice(1)).toEqual([
+      'install dependencies',
       'build #75',
       'build #75',
       'build #75',
@@ -994,7 +1003,7 @@ describe('trying a ticket in the app', () => {
       }
     );
 
-    expect(labels.slice(1, 7)).toEqual([
+    expect(labels.slice(2, 8)).toEqual([
       'build #75',
       'check #75',
       'verify #75',
@@ -1124,6 +1133,7 @@ describe('stopping inside a ticket', () => {
 
       expect(labels).toEqual([
         'read scope',
+        'install dependencies',
         'build #75',
         'check #75',
         'verify #75',
@@ -2071,9 +2081,10 @@ describe('branch', () => {
       { 'create branch': [{ branch: 'feat/export-mockup', problem: '' }] }
     );
 
-    expect(labels.slice(0, 3)).toEqual([
+    expect(labels.slice(0, 4)).toEqual([
       'read scope',
       'create branch',
+      'install dependencies',
       'build #75'
     ]);
     expect(result).toMatchObject({
@@ -2112,6 +2123,64 @@ describe('branch', () => {
 
     expect(labels).toEqual(['read scope', 'create branch', 'create branch']);
     expect(result.status).toBe('stopped');
+  });
+});
+
+describe('dependencies', () => {
+  it('are installed as the lockfile says, with the install scripts', async () => {
+    const { asked } = await launchWithScope({
+      tickets: [ticket(75), ticket(76)]
+    });
+
+    const prompts = promptsOf(asked, 'install dependencies');
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toContain('"pnpm install --frozen-lockfile"');
+    expect(prompts[0]).not.toContain('--ignore-scripts');
+  });
+
+  it.each([
+    {
+      failure: 'fails',
+      answers: [installed(1, 'ERR_PNPM_OUTDATED_LOCKFILE')],
+      expected: /exit code 1[^]*ERR_PNPM_OUTDATED_LOCKFILE/
+    },
+    {
+      failure: 'returns nothing twice',
+      answers: [null, null],
+      expected: /install dependencies/
+    }
+  ])(
+    'stop the run before any ticket when their install $failure',
+    async ({ answers, expected }) => {
+      const { result, labels } = await launchWithScope(
+        {},
+        { 'install dependencies': answers }
+      );
+
+      expect(labels).toEqual([
+        'read scope',
+        ...answers.map(() => 'install dependencies')
+      ]);
+      expect(result).toMatchObject({
+        status: 'stopped',
+        finished: [],
+        reasons: [
+          {
+            kind: 'install-failed',
+            message: expect.stringMatching(expected)
+          }
+        ]
+      });
+    }
+  );
+
+  it('are asked for again once when the agent returns nothing', async () => {
+    const { result } = await launchWithScope(
+      {},
+      { 'install dependencies': [null, installed()] }
+    );
+
+    expect(result.status).toBe('ready');
   });
 });
 
@@ -2226,7 +2295,12 @@ describe('pull request', () => {
       { 'build #75': [built({ questions: [question] })] }
     );
 
-    expect(labels).toEqual(['read scope', 'build #75', 'read leftovers']);
+    expect(labels).toEqual([
+      'read scope',
+      'install dependencies',
+      'build #75',
+      'read leftovers'
+    ]);
     expect(result).toMatchObject({
       status: 'stopped',
       reasons: [{ kind: 'blocking-question' }]
@@ -2238,6 +2312,7 @@ describe('pull request', () => {
 describe('a pull request that could not be published', () => {
   const beforePush = [
     'read scope',
+    'install dependencies',
     'build #75',
     'check #75',
     'verify #75',
@@ -2494,6 +2569,7 @@ describe('relaunch', () => {
       expect(labels).toEqual([
         'read scope',
         'continue branch',
+        'install dependencies',
         'build #76',
         'check #76',
         'verify #76',
@@ -2523,6 +2599,7 @@ describe('relaunch', () => {
     expect(labels).toEqual([
       'read scope',
       'continue branch',
+      'install dependencies',
       'build #75',
       'read leftovers',
       'publish comment'
@@ -2580,6 +2657,7 @@ describe('relaunch', () => {
     expect(labels).toEqual([
       'read scope',
       'continue branch',
+      'install dependencies',
       ...FINAL_PASS,
       ...REVIEW,
       ...APPROVED
@@ -2702,6 +2780,25 @@ describe('relaunch', () => {
     }
   );
 
+  it('keeps the draft as it is when the install fails', async () => {
+    const { result, labels } = await relaunch(
+      {},
+      { 'install dependencies': [installed(1, 'ERR_PNPM_OUTDATED_LOCKFILE')] }
+    );
+
+    expect(labels).toEqual([
+      'read scope',
+      'continue branch',
+      'install dependencies'
+    ]);
+    expect(result).toMatchObject({
+      status: 'draft',
+      pullRequest: PULL_REQUEST,
+      finished: [75],
+      reasons: [{ kind: 'install-failed' }]
+    });
+  });
+
   it('confirms the commits of a run that died before its pull request', async () => {
     const { result, labels } = await launchWithScope({
       tickets: [ticket(75), ticket(76)],
@@ -2710,6 +2807,7 @@ describe('relaunch', () => {
 
     expect(labels).toEqual([
       'read scope',
+      'install dependencies',
       'build #75',
       'check #75',
       'verify #75',
@@ -3371,6 +3469,7 @@ describe('relaunch over a pull request that is already ready', () => {
       'read scope',
       'back to draft',
       'continue branch',
+      'install dependencies',
       ...FINAL_PASS,
       ...REVIEW,
       ...APPROVED

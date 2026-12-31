@@ -188,6 +188,14 @@ const CURRENT_BRANCH = object({
   problem: PROBLEM
 });
 
+const INSTALL = object({
+  exitCode: { type: 'integer' },
+  errors: {
+    type: 'string',
+    description: 'The original error lines, or an empty string on success'
+  }
+});
+
 const LEFTOVERS = object({ uncommittedChanges: UNCOMMITTED_CHANGES });
 
 const WORK = {
@@ -1120,6 +1128,27 @@ Start it from origin/main without tracking it, or from HEAD when HEAD has commit
   return creation ?? { problem: noResultMessage(label) };
 };
 
+const installDependencies = async () => {
+  const label = 'install dependencies';
+  const install = await ask(
+    `Install the dependencies in the current directory: run exactly "pnpm install --frozen-lockfile" once, in the foreground, with a timeout of 600000 ms. The install scripts of the repository run with it, because the type checks need what they generate.
+
+Send the output to a file outside the repository and read the exit code of the command itself, not of a pipe. Report 124 when it takes longer than the timeout. A failure is a result like any other, so report it and leave it at that: fix nothing, try no other command, and change neither the lockfile nor any other file yourself. Quote the error lines word for word, with [redacted] in place of a secret.`,
+    { label, phase: 'Tickets', schema: INSTALL }
+  );
+  if (install?.exitCode === 0) return [];
+
+  const cause = install
+    ? `pnpm install ended with exit code ${install.exitCode}\n${install.errors}`
+    : noResultMessage(label);
+  return [
+    {
+      kind: 'install-failed',
+      message: `The dependencies could not be installed, so no ticket was built: ${cause}`
+    }
+  ];
+};
+
 const searchSecrets = async () => {
   const label = 'search secrets';
   const search = await ask(
@@ -1792,6 +1821,11 @@ if (draft) {
       `The new branch "${creation.branch}" needs a name like feat/export-mockup, without "spec-". Rename it, then launch the same command again.`
     );
   branch = creation.branch;
+}
+
+if (openTickets.length) {
+  const installReasons = await installDependencies();
+  if (installReasons.length) return ended(installReasons);
 }
 
 let stop;
