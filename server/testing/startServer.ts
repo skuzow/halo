@@ -1,11 +1,12 @@
 import { fileURLToPath } from 'node:url';
 import { inject } from 'vitest';
 import { createTestHarness } from 'wrangler';
-import type { BrowserAnswer, BrowserRequest } from './browserStandIn';
+import type { BrowserAnswer } from './browserStandIn';
+import type { BrowserSession } from './devToolsConversation';
 
 type Browser = {
   answerWith: (answer: BrowserAnswer) => Promise<void>;
-  requests: () => Promise<BrowserRequest[]>;
+  sessions: () => Promise<BrowserSession[]>;
 };
 
 const BROWSER_WORKER = 'browser-stand-in';

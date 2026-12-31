@@ -1,40 +1,60 @@
+import type { Browser } from '@cloudflare/puppeteer';
+import { launch } from '@cloudflare/puppeteer';
+import type { ColourScheme } from '#layers/capture/shared/domain/colourScheme';
+
 const DESKTOP_AT_2X = { width: 1440, height: 900, deviceScaleFactor: 2 };
 
 const NAVIGATION_LIMIT = 15_000;
 
-export type ScreenshotBrowser = {
-  quickAction: (
-    action: 'screenshot',
-    options: BrowserRunScreenshotOptions
-  ) => Promise<Response>;
-};
+const BROWSER_RUN_LIMIT = 'code: 429';
 
 export type CameraAnswer =
   { kind: 'captured'; png: Uint8Array } | { kind: 'busy' | 'unopened' };
 
-const TOO_MANY_REQUESTS = 429;
+const isBrowserRunLimit = (error: unknown) =>
+  error instanceof Error && error.message.includes(BROWSER_RUN_LIMIT);
+
+const takeScreenshot = async (
+  browser: Browser,
+  url: string,
+  colourScheme: ColourScheme
+) => {
+  const page = await browser.newPage();
+  await page.setViewport(DESKTOP_AT_2X);
+  await page.emulateMediaFeatures([
+    { name: 'prefers-color-scheme', value: colourScheme }
+  ]);
+  await page.goto(url, {
+    waitUntil: 'networkidle2',
+    timeout: NAVIGATION_LIMIT
+  });
+
+  return page.screenshot({ type: 'png' });
+};
 
 export class BrowserRunCamera {
-  constructor(private readonly browser: ScreenshotBrowser) {}
+  constructor(private readonly browserRun: Pick<BrowserRun, 'fetch'>) {}
 
-  async shoot(url: string): Promise<CameraAnswer> {
-    const response = await this.browser.quickAction('screenshot', {
-      url,
-      viewport: DESKTOP_AT_2X,
-      gotoOptions: { waitUntil: 'networkidle2', timeout: NAVIGATION_LIMIT },
-      screenshotOptions: { type: 'png' },
-      cacheTTL: 0
-    });
+  async shoot(url: string, colourScheme: ColourScheme): Promise<CameraAnswer> {
+    let browser: Browser;
 
-    if (response.ok) {
-      return {
-        kind: 'captured',
-        png: new Uint8Array(await response.arrayBuffer())
-      };
+    try {
+      browser = await launch({
+        fetch: (input, init) => this.browserRun.fetch(input, init)
+      });
+    } catch (error) {
+      return { kind: isBrowserRunLimit(error) ? 'busy' : 'unopened' };
     }
 
-    return {
-      kind: response.status === TOO_MANY_REQUESTS ? 'busy' : 'unopened'
-    };
+    try {
+      return {
+        kind: 'captured',
+        png: await takeScreenshot(browser, url, colourScheme)
+      };
+    } catch {
+      return { kind: 'unopened' };
+    } finally {
+      await browser.close();
+    }
   }
 }

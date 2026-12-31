@@ -20,6 +20,7 @@
     "prepare": "husky"
   },
   "dependencies": {
+    "@cloudflare/puppeteer": "^3.0.0",
     "@lucide/vue": "^1.88.0",
     "@nuxtjs/color-mode": "^4.2.0",
     "@nuxtjs/i18n": "^10.8.0",

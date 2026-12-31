@@ -21,7 +21,19 @@ const capture = (address: unknown, ip = newVisitor()) =>
     'cf-connecting-ip': ip
   });
 
+const captureIn = (colourScheme: unknown, ip = newVisitor()) =>
+  server.post(
+    '/api/capture',
+    JSON.stringify({ address: 'vuejs.org/guide', colourScheme }),
+    { 'cf-connecting-ip': ip }
+  );
+
 const ADDRESS_AS_JSON = JSON.stringify({ address: 'vuejs.org' });
+
+const DARK_REQUEST_AS_JSON = JSON.stringify({
+  address: 'vuejs.org',
+  colourScheme: 'dark'
+});
 
 const submitFromAnotherSite = (
   mediaType: string,
@@ -44,6 +56,8 @@ const captureWithoutIp = async () =>
 const MINUTE = 60_000;
 
 const LIMIT_TEST_TIMEOUT = 15_000;
+
+const NAVIGATION_TEST_TIMEOUT = 25_000;
 
 const currentMinute = () => Math.floor(Date.now() / MINUTE);
 
@@ -76,45 +90,110 @@ describe('capture route', () => {
   });
 
   beforeEach(async () => {
-    await server.browser.answerWith('image');
+    await server.browser.answerWith('opens');
     server.clearLogs();
   });
 
   afterAll(() => server.close());
 
-  it('answers with the PNG and lets nothing store it', async () => {
-    const response = await capture('vuejs.org/guide');
+  it.each(['light', 'dark'])(
+    'tells the site its visitor prefers %s before opening it, and closes the session',
+    async (colourScheme) => {
+      const response = await captureIn(colourScheme);
 
-    expect(response.status).toBe(200);
-    expect(response.headers.get('content-type')).toBe('image/png');
-    expect(response.headers.get('cache-control')).toBe('no-store');
-    expect([...new Uint8Array(await response.arrayBuffer())]).toEqual(
-      PNG_SIGNATURE
-    );
-  });
-
-  it('asks for a desktop screen at 2×, a settled page, 15 seconds at most and no cached output', async () => {
-    await capture('vuejs.org/guide');
-
-    expect(await server.browser.requests()).toEqual([
-      {
-        action: 'screenshot',
-        options: {
-          url: 'https://vuejs.org/guide',
-          viewport: { width: 1440, height: 900, deviceScaleFactor: 2 },
-          gotoOptions: { waitUntil: 'networkidle2', timeout: 15_000 },
-          screenshotOptions: { type: 'png' },
-          cacheTTL: 0
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-type')).toBe('image/png');
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect([...new Uint8Array(await response.arrayBuffer())]).toEqual(
+        PNG_SIGNATURE
+      );
+      expect(await server.browser.sessions()).toMatchObject([
+        {
+          visits: [{ address: 'https://vuejs.org/guide', colourScheme }],
+          closed: true
         }
-      }
+      ]);
+    }
+  );
+
+  it.each(['light', 'dark'])(
+    'takes a PNG of the top of a settled page on a desktop screen at 2×, in %s',
+    async (colourScheme) => {
+      await captureIn(colourScheme);
+
+      expect(await server.browser.sessions()).toMatchObject([
+        {
+          visits: [
+            { viewport: { width: 1440, height: 900, deviceScaleFactor: 2 } }
+          ],
+          screenshots: [
+            { format: 'png', beyondViewport: false, afterSettling: true }
+          ]
+        }
+      ]);
+    }
+  );
+
+  it('opens a new session for each Capture, not kept alive nor recorded', async () => {
+    await captureIn('dark');
+    await captureIn('dark');
+
+    const sessions = await server.browser.sessions();
+
+    expect(sessions).toMatchObject([
+      { options: {}, visits: [{}], closed: true },
+      { options: {}, visits: [{}], closed: true }
     ]);
   });
+
+  it('takes a light Capture when the request names no colour scheme', async () => {
+    const response = await capture('vuejs.org');
+
+    expect(response.status).toBe(200);
+    expect(await server.browser.sessions()).toMatchObject([
+      { visits: [{ colourScheme: 'light' }] }
+    ]);
+  });
+
+  it.each(['sepia', 'Dark', '', null, 1, ['dark']])(
+    'refuses the colour scheme %j and never reaches the browser',
+    async (colourScheme) => {
+      const response = await captureIn(colourScheme);
+
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ kind: 'invalid' });
+      expect(await server.browser.sessions()).toEqual([]);
+    }
+  );
+
+  it(
+    'gives a page 15 seconds to settle, then answers unopened and closes the session',
+    async () => {
+      await server.browser.answerWith('neverSettles');
+      const start = Date.now();
+
+      const response = await captureIn('dark');
+      const waited = Date.now() - start;
+
+      expect(response.status).toBe(502);
+      expect(waited).toBeGreaterThan(14_000);
+      expect(waited).toBeLessThan(18_000);
+      expect(await server.browser.sessions()).toMatchObject([
+        { screenshots: [], closed: true }
+      ]);
+    },
+    NAVIGATION_TEST_TIMEOUT
+  );
 
   it.each([
     ['an IP address', JSON.stringify({ address: '192.168.1.1' })],
     ['a local name', JSON.stringify({ address: 'printer.local' })],
     ['credentials', JSON.stringify({ address: 'https://me:pw@vuejs.org' })],
     ['another scheme', JSON.stringify({ address: 'file:///etc/passwd' })],
+    [
+      'a local name in dark',
+      JSON.stringify({ address: 'printer.local', colourScheme: 'dark' })
+    ],
     ['an empty address', JSON.stringify({ address: '' })],
     ['an address that is not text', JSON.stringify({ address: ['vuejs.org'] })],
     ['no address', '{}'],
@@ -127,14 +206,15 @@ describe('capture route', () => {
 
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ kind: 'invalid' });
-    expect(await server.browser.requests()).toEqual([]);
+    expect(await server.browser.sessions()).toEqual([]);
   });
 
   it.each([
     ['application/x-www-form-urlencoded', 'address=vuejs.org'],
     ['text/plain', ADDRESS_AS_JSON],
     ['text/plain; charset=application/json', ADDRESS_AS_JSON],
-    ['', ADDRESS_AS_JSON]
+    ['', ADDRESS_AS_JSON],
+    ['text/plain', DARK_REQUEST_AS_JSON]
   ])(
     'refuses a body another site can send without asking, as "%s"',
     async (mediaType, body) => {
@@ -142,7 +222,7 @@ describe('capture route', () => {
 
       expect(response.status).toBe(400);
       expect(await response.json()).toEqual({ kind: 'invalid' });
-      expect(await server.browser.requests()).toEqual([]);
+      expect(await server.browser.sessions()).toEqual([]);
     }
   );
 
@@ -181,7 +261,7 @@ describe('capture route', () => {
     ['cannotOpen', 'secret-page.example/plans', 'unopened'],
     ['breaks', 'secret-page.example/plans', 'unopened'],
     ['rateLimited', 'secret-page.example/plans', 'busy'],
-    ['image', 'https://me:pw@secret-page.example', 'invalid']
+    ['opens', 'https://me:pw@secret-page.example', 'invalid']
   ] as const)(
     'logs a Capture that failed with %s by kind only',
     async (answer, address, kind) => {
@@ -202,12 +282,12 @@ describe('capture route', () => {
         async () => {
           const ip = newVisitor();
           const allowed = await captureFourTimes(ip);
-          await server.browser.answerWith('image');
+          await server.browser.answerWith('opens');
 
           return {
             allowed,
             fifth: await capture('vuejs.org', ip),
-            askedOfBrowser: await server.browser.requests(),
+            askedOfBrowser: await server.browser.sessions(),
             other: await capture('vuejs.org')
           };
         }
@@ -224,11 +304,32 @@ describe('capture route', () => {
   );
 
   it(
-    "does not count a refused address or another site's form toward the limit",
+    'counts light and dark Captures toward one limit',
+    async () => {
+      const statuses = await withinOneMinute(async () => {
+        const ip = newVisitor();
+
+        return [
+          (await captureIn('light', ip)).status,
+          (await captureIn('dark', ip)).status,
+          (await captureIn('light', ip)).status,
+          (await captureIn('dark', ip)).status,
+          (await captureIn('dark', ip)).status
+        ];
+      });
+
+      expect(statuses).toEqual([200, 200, 200, 200, 429]);
+    },
+    LIMIT_TEST_TIMEOUT
+  );
+
+  it(
+    "does not count a refused address, an unknown colour scheme or another site's form toward the limit",
     async () => {
       const allowed = await withinOneMinute(async () => {
         const ip = newVisitor();
         await capture('printer.local', ip);
+        await captureIn('sepia', ip);
         await submitFromAnotherSite(
           'application/x-www-form-urlencoded',
           'address=vuejs.org',
@@ -292,7 +393,7 @@ describe('capture route with a broken limiter', () => {
 
     expect(response.status).toBe(502);
     expect(await response.json()).toEqual({ kind: 'unopened' });
-    expect(await brokenServer.browser.requests()).toEqual([]);
+    expect(await brokenServer.browser.sessions()).toEqual([]);
     await vi.waitFor(() =>
       expect(brokenServer.logs()).toEqual(['Capture failed: unopened'])
     );

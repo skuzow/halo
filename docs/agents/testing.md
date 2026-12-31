@@ -18,11 +18,13 @@ The harness lives in root `server/testing/`. Layer tests import it from `~~/serv
 
 - `buildServer.ts` runs once before the tests. It builds every layer's `server/` folder with Nitro alone, without the pages, and uses the bindings in `wrangler.jsonc`, so a new binding reaches the tests without extra setup.
 - `startServer.ts` starts that build with Wrangler's `createTestHarness`, which runs on Miniflare. It returns `post`, `postWithoutIp`, `logs`, `clearLogs`, `close` and the stand-in `browser`. `startServer({ brokenBindings: ['NAME'] })` replaces those bindings with a Worker that has no methods, so every call to one throws. Start it in `beforeAll` and close it in `afterAll`.
-- `browserStandIn.ts` is a Worker that replaces Cloudflare's browser binding, so the tests need neither Chrome nor the network. `browser.answerWith(…)` picks its next answers and forgets earlier requests. `browser.requests()` returns what Halo asked of it. Its answers copy what the real Browser Run service returned, so check any new one against the real service.
+- `browserStandIn.ts` is a Worker that replaces Cloudflare's browser binding, so the tests need neither Chrome nor the network. It opens sessions over the binding's `fetch`, as Browser Run does, and has no Quick Action. `browser.answerWith(…)` picks how its next sessions behave and forgets the earlier ones: `opens`, `cannotOpen`, `breaks` (the connection drops), `neverSettles` (the page never goes quiet) or `rateLimited`.
+- `browser.sessions()` returns every session Halo opened: the options it asked for, each visit with its address and the **Colour scheme** and viewport set at that moment, each screenshot with its format and whether the page had settled, and whether Halo closed the session.
+- `devToolsConversation.ts` answers the DevTools messages that `@cloudflare/puppeteer` sends in a session. Its answers copy a session recorded with the local Chrome of `pnpm dev`, and the rate limit copies what the probe of ADR-0008 saw. It refuses any other message, as Chrome does, so a new Puppeteer call may need a new answer: record it from a real session first.
 
 Test a route by what it answers, what it asks of the browser and what it logs. Route, use case and adapters run for real: the browser is the only stand-in apart from `brokenBindings`, and the rate limit is Miniflare's own. It allows 4 Captures a minute per IP address, so give each test its own `cf-connecting-ip`. Also, use cases and adapters get no tests of their own.
 
-`pnpm dev` takes real Captures with a local Chrome, which Miniflare downloads on the first one.
+`pnpm dev` takes real Captures, light and dark, with a local Chrome, which Miniflare downloads on the first one.
 
 ## Helpers
 

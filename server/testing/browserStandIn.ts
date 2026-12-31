@@ -1,52 +1,62 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
-import { PNG_SIGNATURE } from './pngSignature';
+import type { BrowserSession, PageBehaviour } from './devToolsConversation';
+import { converse } from './devToolsConversation';
 
-export type BrowserAnswer = 'image' | 'rateLimited' | 'cannotOpen' | 'breaks';
+export type BrowserAnswer = PageBehaviour | 'rateLimited';
 
-type ScreenshotOptions = Extract<BrowserRunScreenshotOptions, { url: string }>;
+const SESSIONS_PATH = '/v1/devtools/browser';
 
-export type BrowserRequest = { action: string; options: ScreenshotOptions };
+let answer: BrowserAnswer = 'opens';
 
-const refusal = (
-  status: number,
-  error: { code: number; message: string; detail?: string }
-) => Response.json({ success: false, errors: [error] }, { status });
+let sessions: BrowserSession[] = [];
 
-const ANSWERS: Record<BrowserAnswer, (address: string) => Response> = {
-  image: () =>
-    new Response(new Uint8Array(PNG_SIGNATURE), {
-      headers: { 'content-type': 'image/png' }
-    }),
-  rateLimited: () =>
-    refusal(429, { code: 2001, message: 'Rate limit exceeded' }),
-  cannotOpen: () =>
-    refusal(422, {
-      code: 5006,
-      message: 'Network connection closed.',
-      detail: 'Can also happen due to failure to resolve DNS.'
-    }),
-  breaks: (address) => {
-    throw new Error(`The browser broke at ${address}`);
-  }
+const openSession = (options: URLSearchParams) => {
+  const id = crypto.randomUUID();
+  sessions.push({
+    id,
+    options: Object.fromEntries(options),
+    visits: [],
+    screenshots: [],
+    closed: false
+  });
+
+  return Response.json({ sessionId: id });
 };
 
-let answer: BrowserAnswer = 'image';
+const connect = (session: BrowserSession, behaviour: PageBehaviour) => {
+  const { 0: client, 1: server } = new WebSocketPair();
+  converse(server, session, behaviour);
 
-let requests: BrowserRequest[] = [];
+  return new Response(null, { status: 101, webSocket: client });
+};
 
 export default class BrowserStandIn extends WorkerEntrypoint {
   answerWith(next: BrowserAnswer) {
     answer = next;
-    requests = [];
+    sessions = [];
   }
 
-  requests() {
-    return requests;
+  sessions() {
+    return sessions;
   }
 
-  quickAction(action: string, options: ScreenshotOptions) {
-    requests.push({ action, options });
+  override fetch(request: Request) {
+    const { pathname, searchParams } = new URL(request.url);
 
-    return ANSWERS[answer](options.url);
+    if (answer === 'rateLimited') {
+      return new Response('Rate limit exceeded', { status: 429 });
+    }
+
+    if (request.method === 'POST' && pathname === SESSIONS_PATH) {
+      return openSession(searchParams);
+    }
+
+    const session = sessions.find(
+      ({ id }) => pathname === `${SESSIONS_PATH}/${id}`
+    );
+
+    return session
+      ? connect(session, answer)
+      : new Response('Not found', { status: 404 });
   }
 }
