@@ -5,7 +5,7 @@ description: Split a spec into tickets and publish them on GitHub without asking
 
 # Spec tickets
 
-Turn a spec into tickets that agents can build one by one. The run is unattended: you decide the split, and the person reads it afterwards in one comment on the spec, the **split**. The split is also what lets a run that died be continued, so publish it before any ticket.
+Turn a spec into tickets that agents can implement one by one. The run is unattended: you decide the split, and the person reads it afterwards in one comment on the spec, the **split**. The split is also what lets a run that died be continued, so publish it before any ticket.
 
 Write only these: the split, the tickets, their links and their place on the project board. The spec's title and body, other issues, files and branches stay as they are. Pass every text through a file outside the repository, so that the shell expands nothing in it.
 

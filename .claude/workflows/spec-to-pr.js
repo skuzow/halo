@@ -1,7 +1,7 @@
 export const meta = {
   name: 'spec-to-pr',
   description:
-    "Build the tickets of a spec one by one, creating them first when it has none, review the whole branch and publish it as one pull request, ready to merge once GitHub's checks pass or a draft that says why not, or return everything it needs from a person first",
+    "Implement the tickets of a spec one by one, creating them first when it has none, review the whole branch and publish it as one pull request, ready to merge once GitHub's checks pass or a draft that says why not, or return everything it needs from a person first",
   phases: [
     { title: 'Scope' },
     { title: 'Tickets' },
@@ -287,7 +287,7 @@ const WORK = {
   }
 };
 
-const BUILD = object(WORK);
+const IMPLEMENT = object(WORK);
 
 const FIX_OF_FINDINGS = object({
   ...WORK,
@@ -768,10 +768,10 @@ const failuresToFix = (failures) => `<failures>
 ${failures.join('\n\n')}
 </failures>`;
 
-const buildPrompt = (ticket, failures) => {
+const implementPrompt = (ticket, failures) => {
   const reference = referenceOf(ticket);
   const sections = [
-    `Build ticket ${reference} of spec #${spec} in the current directory, on the current branch: both are issues. ${READING}
+    `Implement ticket ${reference} of spec #${spec} in the current directory, on the current branch: both are issues. ${READING}
 
 An earlier agent may have left part of this ticket behind: look at "git status" and at the commits that name ${reference}, and continue from there.
 
@@ -796,7 +796,7 @@ const GITHUB_FAILS =
 
 const fixPrompt = (situation) => (failures) =>
   [
-    `Every ticket of spec #${spec} is built on the current branch, in the current directory, ${situation} Read the spec and the tickets that the failures name: they are issues. ${READING}
+    `Every ticket of spec #${spec} is implemented on the current branch, in the current directory, ${situation} Read the spec and the tickets that the failures name: they are issues. ${READING}
 
 Reproduce each failure below and fix its cause, so that the acceptance criteria of all the tickets hold together.
 
@@ -825,7 +825,7 @@ const describeFindings = (findings) => findings.map(describeFinding).join('\n');
 
 const findingsPrompt = (findings, failures) =>
   [
-    `Every ticket of spec #${spec} is built on the current branch, in the current directory, and three reviewers left the findings below on the whole branch. Read the spec and the tickets that they name: they are issues. ${READING}
+    `Every ticket of spec #${spec} is implemented on the current branch, in the current directory, and three reviewers left the findings below on the whole branch. Read the spec and the tickets that they name: they are issues. ${READING}
 
 The findings are claims, so check each one against the code, the standards and the issues. Fix the ones that hold, improvements as well as blockers. Reject the ones that are wrong and leave that code as it is, with evidence that the next reviewers can check: a file and line, a written rule, a quote from the issues or the output of a command. Also reject an improvement that would need a new dependency, another testing seam or the answer of a person.
 
@@ -1012,7 +1012,7 @@ const checkAndTry = async (tickets, { target, stage, named }) => {
 
 const askForWork = async (reference, prompt, options) => {
   const work = await askWithSkill('tdd', prompt, {
-    schema: BUILD,
+    schema: IMPLEMENT,
     ...options
   });
   if (!work) return { reasons: [], failures: [noResultMessage(options.label)] };
@@ -1029,8 +1029,8 @@ const attemptTicket = async (ticket, previousFailures) => {
   const reference = referenceOf(ticket);
   const work = await askForWork(
     reference,
-    buildPrompt(ticket, previousFailures),
-    { label: `build ${reference}`, phase: 'Tickets' }
+    implementPrompt(ticket, previousFailures),
+    { label: `implement ${reference}`, phase: 'Tickets' }
   );
   if (work.reasons.length || work.failures.length) return work;
 
@@ -1043,7 +1043,7 @@ const attemptTicket = async (ticket, previousFailures) => {
   return { reasons: [], failures };
 };
 
-const buildTicket = async (ticket) => {
+const implementTicket = async (ticket) => {
   const name = `${referenceOf(ticket)} ${ticket.title}`;
   let failures = [];
 
@@ -1123,7 +1123,7 @@ const fixUntilPassing = async ({
 const fixBranch = (failures) =>
   fixUntilPassing({
     label: 'fix branch',
-    schema: BUILD,
+    schema: IMPLEMENT,
     promptFor: fixPrompt(BRANCH_FAILS),
     firstFailures: failures,
     exhausted: {
@@ -1384,7 +1384,7 @@ const fixesReviewPrompt = (axis) => {
       from: approvedCommit,
       to: pushedCommit
     }),
-    `The review approved everything up to ${approvedCommit}. The commits in the range came later, to fix checks that failed on GitHub, and nobody has reviewed them. Judge only what they change: what the approved commits already built is not missing from the range, and a change that a check needed counts as asked for. A fix that hides the failure instead of solving its cause is a blocker, such as a silenced rule, a weakened test or lost behaviour.`,
+    `The review approved everything up to ${approvedCommit}. The commits in the range came later, to fix checks that failed on GitHub, and nobody has reviewed them. Judge only what they change: what the approved commits already implemented is not missing from the range, and a change that a check needed counts as asked for. A fix that hides the failure instead of solving its cause is a blocker, such as a silenced rule, a weakened test or lost behaviour.`,
     assumptionsToReview(),
     earlier.length &&
       `The approved review already lists these, so give them no judgement. Raise one, as a new finding, only when these commits bring the problem back or make it worse:
@@ -1536,7 +1536,7 @@ Send the output to a file outside the repository and read the exit code of the c
   return [
     {
       kind: 'install-failed',
-      message: `The dependencies could not be installed, so no ticket was built: ${cause}`
+      message: `The dependencies could not be installed, so no ticket was implemented: ${cause}`
     }
   ];
 };
@@ -1544,7 +1544,7 @@ Send the output to a file outside the repository and read the exit code of the c
 const commitDocuments = async (paths) => {
   const label = 'commit documents';
   const commit = await ask(
-    `Commit the documents that the design of spec #${spec} left uncommitted in the current directory, before its first ticket is built. Commit only the paths below, created, changed and deleted ones alike, all in one commit:
+    `Commit the documents that the design of spec #${spec} left uncommitted in the current directory, before its first ticket is implemented. Commit only the paths below, created, changed and deleted ones alike, all in one commit:
 
 ${listed(paths)}
 
@@ -1561,7 +1561,7 @@ If the commit fails, report its error as the problem, with [redacted] in place o
     ? [
         {
           kind: 'documents-not-committed',
-          message: `The documents of the design could not be committed, so no ticket was built: ${causes.join('\n')}`
+          message: `The documents of the design could not be committed, so no ticket was implemented: ${causes.join('\n')}`
         }
       ]
     : [];
@@ -2042,7 +2042,7 @@ const passGitHub = async () => {
   const fixReasons = await fixUntilPassing({
     label: 'fix checks',
     stage: 'GitHub checks',
-    schema: BUILD,
+    schema: IMPLEMENT,
     promptFor: fixPrompt(GITHUB_FAILS),
     lastingFailures: () => judgement.failures,
     confirm: async () => {
@@ -2356,7 +2356,7 @@ if (openTickets.length) {
 
 let stop;
 for (const ticket of queue) {
-  const ticketReasons = await buildTicket(ticket);
+  const ticketReasons = await implementTicket(ticket);
   if (ticketReasons.length) {
     stop = { ticket: ticket.number, reasons: ticketReasons };
     break;
