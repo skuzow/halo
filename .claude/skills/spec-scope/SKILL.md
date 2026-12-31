@@ -48,7 +48,7 @@ Leave `.env` files and credentials unread.
 
    Done when every ticket, closed ones included, has its state, labels, blockers and criteria. For each open one, decide on `needsPerson` and `manualChecks` with **Work for a person** below.
 
-4. **Read the state of the checkout.** Run `git fetch origin`, then read the current branch with `git branch --show-current`, and list the paths in `git status --porcelain --untracked-files=all` and the commits in `git -c core.quotePath=false log --no-merges --name-only --no-renames --format='%h %B' origin/main..HEAD`, with their full messages and, in `files`, every path each one changes. A renamed file counts as its old and its new path, which `--no-renames` prints. The script decides from these paths, so return a commit without any with an empty list.
+4. **Read the state of the checkout.** Run `git fetch origin`, then read the current branch with `git branch --show-current`, and list the paths in `git -c core.quotePath=false status --porcelain --untracked-files=all --no-renames`, without the quotes that git adds, and the commits in `git -c core.quotePath=false log --no-merges --name-only --no-renames --format='%h %B' origin/main..HEAD`, with their full messages and, in `files`, every path each one changes. In both, a renamed file counts as its old and its new path, which `--no-renames` prints. The script decides from these paths, so return a commit without any with an empty list.
 
 5. **Read the spec's open pull requests**, drafts and ready ones, so that a relaunch continues them. One belongs to the spec when its body has the line `Part of #<spec>` or `Closes #<spec>`, or when its branch is the current one. Return each of them.
 

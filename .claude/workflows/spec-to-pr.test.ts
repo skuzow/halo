@@ -4522,6 +4522,11 @@ describe('the documents of a design', () => {
   const continued = {
     'continue branch': [{ branch: 'feat/sort-tickets', problem: '' }]
   };
+  const committed = (changes = {}) => ({
+    uncommittedChanges: [],
+    problem: '',
+    ...changes
+  });
   const kindsIn = (result: Record<string, unknown>) =>
     (result.reasons as { kind: string }[]).map(({ kind }) => kind);
 
@@ -4562,10 +4567,7 @@ describe('the documents of a design', () => {
       });
 
       expect(labels).toEqual(['read scope']);
-      expect(kindsIn(result)).toEqual([
-        'uncommitted-changes',
-        'unrelated-documents'
-      ]);
+      expect(kindsIn(result)).toEqual(['unrelated-documents']);
       expect(result.reasons).toContainEqual({
         kind: 'unrelated-documents',
         message: expect.stringMatching(
@@ -4677,7 +4679,6 @@ describe('the documents of a design', () => {
       expect(labels).toEqual(['read scope']);
       expect(kindsIn(result)).toEqual([
         'blocking-question',
-        'uncommitted-changes',
         'unrelated-documents',
         'repeated-adr-number'
       ]);
@@ -4726,13 +4727,16 @@ describe('the documents of a design', () => {
     ])(
       'are no clash when %s',
       async (_, branchDocuments, uncommittedDocuments) => {
-        const { result } = await launchWithScope({
-          ...uncommitted(...uncommittedDocuments),
-          branchDocuments,
-          adrsOnMain: [ON_MAIN]
-        });
+        const { result } = await launchWithScope(
+          {
+            ...uncommitted(...uncommittedDocuments),
+            branchDocuments,
+            adrsOnMain: [ON_MAIN]
+          },
+          { 'commit documents': [committed()] }
+        );
 
-        expect(kindsIn(result)).toEqual(['uncommitted-changes']);
+        expect(result.status).toBe('ready');
       }
     );
 
@@ -4747,6 +4751,237 @@ describe('the documents of a design', () => {
       });
 
       expect(result.reasons).toContainEqual(clash(NEW, ON_MAIN));
+    });
+  });
+
+  describe('that are uncommitted', () => {
+    const DOCUMENTS = [
+      documentChange('GLOSSARY.md', 'changed'),
+      documentChange('docs/adr/0008-sort-tickets.md'),
+      documentChange('layers/capture/docs/adr/0001-a-decision.md', 'deleted')
+    ];
+    const PATHS = DOCUMENTS.map(({ path }) => path);
+
+    it.each([
+      ['the current branch', {}, {}, []],
+      [
+        'a new branch',
+        { branch: 'main' },
+        { 'create branch': [{ branch: 'feat/sort-tickets', problem: '' }] },
+        ['create branch']
+      ],
+      [
+        'the branch of a draft',
+        { branch: 'main', pullRequests: [draftWith()] },
+        continued,
+        ['continue branch']
+      ]
+    ])(
+      'are committed once on %s, before the first ticket',
+      async (_, changes, answers, branching) => {
+        const { result, labels } = await launchWithScope(
+          { ...uncommitted(...DOCUMENTS), ...changes },
+          { ...answers, 'commit documents': [committed()] }
+        );
+
+        expect(labels.slice(0, 4 + branching.length)).toEqual([
+          'read scope',
+          ...branching,
+          'install dependencies',
+          'commit documents',
+          'build #75'
+        ]);
+        expect(
+          labels.filter((label) => label === 'commit documents')
+        ).toHaveLength(1);
+        expect(result.status).toBe('ready');
+      }
+    );
+
+    it('are all named to the agent, with the spec and the limits of the commit', async () => {
+      const { asked } = await launchWithScope(uncommitted(...DOCUMENTS), {
+        'commit documents': [committed()]
+      });
+
+      const [prompt] = promptsOf(asked, 'commit documents');
+      expect(prompt!.split('\n')).toEqual(
+        expect.arrayContaining(PATHS.map((path) => `- ${path}`))
+      );
+      expect(prompt).toContain('#74');
+      expect(prompt).toContain('Commit only the paths below');
+      expect(prompt).toContain('without a closing keyword');
+      expect(prompt).toContain('Let the hooks run');
+    });
+
+    it.each([
+      ['create branch', {}],
+      ['continue branch', { pullRequests: [draftWith()] }]
+    ])('are kept by the agent asked to %s', async (label, changes) => {
+      const { asked } = await launchWithScope(
+        { ...uncommitted(...DOCUMENTS), branch: 'main', ...changes },
+        {
+          [label]: [{ branch: 'feat/sort-tickets', problem: '' }],
+          'commit documents': [committed()]
+        }
+      );
+
+      expect(promptsOf(asked, label)[0]).toContain(
+        'do not discard, stash or commit them'
+      );
+    });
+
+    it('are committed before the final review when the draft finished every ticket', async () => {
+      const { labels } = await launchWithScope(
+        {
+          ...uncommitted(...DOCUMENTS),
+          pullRequests: [
+            {
+              ...draftWith(),
+              closes: [75],
+              commits: [pushed(commitFor(75))]
+            }
+          ]
+        },
+        { ...continued, 'commit documents': [committed()] }
+      );
+
+      expect(labels.slice(0, 5)).toEqual([
+        'read scope',
+        'continue branch',
+        'install dependencies',
+        'commit documents',
+        'check branch'
+      ]);
+    });
+
+    it('stay uncommitted when every ticket was already closed', async () => {
+      const { result, labels } = await launchWithScope({
+        ...uncommitted(...DOCUMENTS),
+        tickets: [ticket(75, { open: false })]
+      });
+
+      expect(labels).toEqual(['read scope']);
+      expect(kindsIn(result)).toEqual(['nothing-to-publish']);
+    });
+
+    it.each([
+      ['next to other files', ['AGENTS.md', 'app/app.vue']],
+      ['after a rename to another file', ['docs/sort-tickets.md']]
+    ])('stop the run %s, and only the others are named', async (_, others) => {
+      const documents = uncommitted(...DOCUMENTS);
+      const { result, labels } = await launch(74, {
+        'read scope': [
+          withoutTickets({
+            ...documents,
+            uncommittedChanges: [...PATHS, ...others]
+          })
+        ]
+      });
+
+      expect(labels).toEqual(['read scope']);
+      expect(result).toMatchObject({ status: 'needs-person' });
+      expect(result.reasons).toEqual([
+        {
+          kind: 'uncommitted-changes',
+          message: `Commit or discard first: ${others.join(', ')}`
+        }
+      ]);
+    });
+
+    it('stop the run when one was not compared with the spec', async () => {
+      const { result, labels } = await launchWithScope({
+        ...uncommitted(documentChange('GLOSSARY.md', 'changed')),
+        uncommittedChanges: ['GLOSSARY.md', 'docs/adr/0008-sort-tickets.md']
+      });
+
+      expect(labels).toEqual(['read scope']);
+      expect(result.reasons).toEqual([
+        {
+          kind: 'unread',
+          message: expect.stringMatching(
+            /^(?!.*GLOSSARY).*0008-sort-tickets\.md/
+          )
+        }
+      ]);
+    });
+
+    describe.each([
+      ['a new run', {}, {}, []],
+      [
+        'a continued draft',
+        { pullRequests: [draftWith()] },
+        continued,
+        ['continue branch']
+      ]
+    ])('in %s', (_, changes, branching, branchLabels) => {
+      it.each([
+        [
+          'the commit fails',
+          [committed({ problem: 'lint-staged failed' })],
+          /lint-staged failed/
+        ],
+        ['the agent returns nothing twice', [null, null], /commit documents/],
+        [
+          'some are still uncommitted',
+          [committed({ uncommittedChanges: ['app/app.vue', 'GLOSSARY.md'] })],
+          /^(?!.*app\.vue).*GLOSSARY\.md/
+        ]
+      ])(
+        'stop it before the first ticket when %s',
+        async (_, answers, expected) => {
+          const { result, labels } = await launchWithScope(
+            { ...uncommitted(...DOCUMENTS), ...changes },
+            { ...branching, 'commit documents': answers }
+          );
+
+          expect(labels).toEqual([
+            'read scope',
+            ...branchLabels,
+            'install dependencies',
+            ...answers.map(() => 'commit documents')
+          ]);
+          expect(result).toMatchObject({
+            status: branchLabels.length ? 'draft' : 'stopped',
+            finished: [],
+            reasons: [
+              {
+                kind: 'documents-not-committed',
+                message: expect.stringMatching(expected)
+              }
+            ]
+          });
+        }
+      );
+    });
+
+    it('are still a failure while a ticket is built', async () => {
+      const { asked } = await launchWithScope(uncommitted(...DOCUMENTS), {
+        'commit documents': [committed()],
+        'build #75': [built(), built()],
+        'check #75': [
+          checked({ uncommittedChanges: ['GLOSSARY.md'] }),
+          checked()
+        ]
+      });
+
+      expect(promptsOf(asked, 'build #75')[1]).toContain(
+        'Uncommitted changes: GLOSSARY.md'
+      );
+    });
+
+    it('are still a failure in the final review', async () => {
+      const { asked } = await launchWithScope(uncommitted(...DOCUMENTS), {
+        'commit documents': [committed()],
+        'check branch': [
+          checked({ uncommittedChanges: ['GLOSSARY.md'] }),
+          checked()
+        ],
+        'fix branch': [built()]
+      });
+
+      expect(promptsOf(asked, 'fix branch')[0]).toContain(
+        'Uncommitted changes: GLOSSARY.md'
+      );
     });
   });
 });
