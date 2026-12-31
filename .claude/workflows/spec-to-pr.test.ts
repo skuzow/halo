@@ -128,9 +128,14 @@ const commitFor = (number: number, files = ['app/app.vue']) => ({
 
 const pushed = (commit: object) => ({ ...commit, pushed: true });
 
-const continued = {
-  'continue branch': [{ branch: 'feat/sort-tickets', problem: '' }]
-};
+const switched = (branch = 'feat/sort-tickets', changes = {}) => ({
+  branch,
+  restoredDocuments: [],
+  problem: '',
+  ...changes
+});
+
+const continued = { 'continue branch': [switched()] };
 
 const strayCommit = {
   hash: 'bbbbbbb',
@@ -2575,7 +2580,7 @@ describe('branch', () => {
   ])('is created from %s before the first ticket', async (_, branch) => {
     const { result, labels } = await launchWithScope(
       { branch },
-      { 'create branch': [{ branch: 'feat/export-mockup', problem: '' }] }
+      { 'create branch': [switched('feat/export-mockup')] }
     );
 
     expect(labels.slice(0, 4)).toEqual([
@@ -2591,12 +2596,12 @@ describe('branch', () => {
   });
 
   it.each([
-    ['contains spec-', { branch: 'feat/spec-to-pr', problem: '' }, 'spec-'],
-    ['is still main', { branch: 'main', problem: '' }, 'main'],
-    ['has no type', { branch: 'export-mockup', problem: '' }, 'export-mockup'],
+    ['contains spec-', switched('feat/spec-to-pr'), 'spec-'],
+    ['is still main', switched('main'), 'main'],
+    ['has no type', switched('export-mockup'), 'export-mockup'],
     [
       'could not be created',
-      { branch: '', problem: 'cannot lock ref' },
+      switched('', { problem: 'cannot lock ref' }),
       'cannot lock ref'
     ]
   ])('stops the run when it %s', async (_, creation, expected) => {
@@ -3241,8 +3246,8 @@ describe('relaunch', () => {
   });
 
   it.each([
-    ['fails', [{ branch: 'main', problem: 'the branches diverged' }]],
-    ['ends on another branch', [{ branch: 'main', problem: '' }]],
+    ['fails', [switched('main', { problem: 'the branches diverged' })]],
+    ['ends on another branch', [switched('main')]],
     ['returns nothing twice', [null, null]]
   ])(
     'builds nothing when continuing the branch %s',
@@ -3359,7 +3364,7 @@ describe('a commit that names neither the spec nor its tickets', () => {
     const { result, labels } = await launchWithScope(
       { branch: 'main', branchCommits: [commit] },
       {
-        'create branch': [{ branch: 'feat/sort-tickets', problem: '' }],
+        'create branch': [switched()],
         ...throughTheRun(commit)
       }
     );
@@ -4709,7 +4714,7 @@ describe('the documents of a design', () => {
       [
         'a new branch',
         { branch: 'main' },
-        { 'create branch': [{ branch: 'feat/sort-tickets', problem: '' }] },
+        { 'create branch': [switched()] },
         ['create branch']
       ],
       [
@@ -4762,7 +4767,7 @@ describe('the documents of a design', () => {
       const { asked } = await launchWithScope(
         { ...uncommitted(...DOCUMENTS), branch: 'main', ...changes },
         {
-          [label]: [{ branch: 'feat/sort-tickets', problem: '' }],
+          [label]: [switched()],
           'commit documents': [committed()]
         }
       );
@@ -4770,6 +4775,52 @@ describe('the documents of a design', () => {
       expect(promptsOf(asked, label)[0]).toContain(
         'do not discard, stash or commit them'
       );
+    });
+
+    describe.each([
+      ['create branch', 'stopped', {}],
+      ['continue branch', 'draft', { pullRequests: [draftWith()] }]
+    ])('and deleted when an agent is asked to %s', (label, status, changes) => {
+      const DELETED = 'layers/capture/docs/adr/0001-a-decision.md';
+      const launchFromMain = (answer: Answer) =>
+        launchWithScope(
+          { ...uncommitted(...DOCUMENTS), branch: 'main', ...changes },
+          { [label]: [answer], 'commit documents': [committed()] }
+        );
+
+      it.each([
+        ['', switched()],
+        [
+          ' and the switch has another problem',
+          switched('spec-98', { problem: 'the branches diverged' })
+        ]
+      ])('stop the run when git wrote them back%s', async (_, answer) => {
+        const { result, labels } = await launchFromMain({
+          ...answer,
+          restoredDocuments: [DELETED]
+        });
+
+        expect(labels).toEqual(['read scope', label]);
+        expect(result.status).toBe(status);
+        expect(JSON.stringify(result)).toContain(DELETED);
+        expect(JSON.stringify(result)).toContain(answer.problem);
+      });
+
+      it('go on when only documents that were not deleted are on disk', async () => {
+        const { result } = await launchFromMain(
+          switched('feat/sort-tickets', { restoredDocuments: ['GLOSSARY.md'] })
+        );
+
+        expect(result.status).toBe('ready');
+      });
+
+      it('are named to that agent', async () => {
+        const { asked } = await launchFromMain(switched());
+
+        expect(promptsOf(asked, label)[0]!.split('\n')).toContain(
+          `- ${DELETED}`
+        );
+      });
     });
 
     it('are committed before the final review when the draft finished every ticket', async () => {
@@ -4835,7 +4886,7 @@ describe('the documents of a design', () => {
         {
           kind: 'unread',
           message: expect.stringMatching(
-            /^(?!.*GLOSSARY).*0008-sort-tickets\.md/
+            /^(?!.*GLOSSARY).*0008-sort-tickets\.md.*git restore --staged/
           )
         }
       ]);

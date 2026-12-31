@@ -246,6 +246,10 @@ const CREATED_TICKETS = object({
 
 const CURRENT_BRANCH = object({
   branch: { type: 'string', description: 'The current branch afterwards' },
+  restoredDocuments: {
+    ...strings,
+    description: 'Documents deleted before that are on disk again'
+  },
   problem: PROBLEM
 });
 
@@ -605,7 +609,7 @@ const uncomparedDocuments = () => {
     ? [
         {
           kind: 'unread',
-          message: `These uncommitted documents were not compared with #${spec}: ${uncompared.join(', ')}`
+          message: `These uncommitted documents were not compared with #${spec}: ${uncompared.join(', ')}. If one only has a change in the index, which the worktree undid, unstage it with "git restore --staged <path>"`
         }
       ]
     : [];
@@ -1470,6 +1474,31 @@ const isValidBranch = (name) =>
 const KEEP_UNCOMMITTED =
   'Uncommitted changes go along to the branch as they are: do not discard, stash or commit them. If git refuses to switch or fast-forward because of them, stop there and report that as the problem.';
 
+const deletedDocuments = () =>
+  scope.uncommittedDocuments
+    .filter(({ path, change }) => change === 'deleted' && isDocument(path))
+    .map(({ path }) => path);
+
+const keepUncommitted = () => {
+  const deleted = deletedDocuments();
+  return deleted.length
+    ? `${KEEP_UNCOMMITTED}
+
+The documents below were deleted without a commit, and git can write them back without refusing. At the end, also after a problem, list the ones that are on disk in restoredDocuments, and leave them there:
+
+${listed(deleted)}`
+    : `${KEEP_UNCOMMITTED} Leave restoredDocuments empty.`;
+};
+
+const problemWithRestored = (answer) => {
+  const restored = deletedDocuments().filter((path) =>
+    answer?.restoredDocuments.includes(path)
+  );
+  return restored.length
+    ? `Git wrote back documents whose deletion was not committed, so delete them again on the branch "${answer.branch}" before the next launch: ${restored.join(', ')}`
+    : '';
+};
+
 const createBranch = async () => {
   const label = 'create branch';
   const creation = await ask(
@@ -1477,10 +1506,18 @@ const createBranch = async () => {
 
 Name it <type>/<description>, in lowercase words joined by hyphens, after what the spec's title delivers, like the other branches in "git branch -a", for example feat/export-mockup. The name never contains "spec-". If the name is taken, choose another.
 
-Start it from origin/main without tracking it, or from HEAD when HEAD has commits that origin/main lacks. ${KEEP_UNCOMMITTED}`,
+Start it from origin/main without tracking it, or from HEAD when HEAD has commits that origin/main lacks. ${keepUncommitted()}`,
     { label, phase: 'Tickets', schema: CURRENT_BRANCH }
   );
-  return creation ?? { problem: noResultMessage(label) };
+  const problem = problemOf(creation, label);
+  const problems = [
+    problem && `The branch could not be created: ${problem}`,
+    !problem &&
+      !isValidBranch(creation.branch) &&
+      `The new branch "${creation.branch}" needs a name like feat/export-mockup, without "spec-". Rename it, then launch the same command again.`,
+    problemWithRestored(creation)
+  ].filter(Boolean);
+  return { branch: creation?.branch, problem: problems.join('\n') };
 };
 
 const installDependencies = async () => {
@@ -2090,14 +2127,19 @@ const draftToContinue = (branch, ownPullRequests) =>
 const continueBranch = async (name) => {
   const label = 'continue branch';
   const continuation = await ask(
-    `Bring the current directory to the branch ${name}, so that work can continue on it: run "git fetch origin", switch to ${name} with "git switch" if it is not the current branch, and fast-forward it to origin/${name} when it is behind. Commits it has and origin lacks stay. If the branches diverged, or it is in use in another worktree, stop there and report that as the problem. Rewrite and discard nothing, and push nothing. ${KEEP_UNCOMMITTED}`,
+    `Bring the current directory to the branch ${name}, so that work can continue on it: run "git fetch origin", switch to ${name} with "git switch" if it is not the current branch, and fast-forward it to origin/${name} when it is behind. Commits it has and origin lacks stay. If the branches diverged, or it is in use in another worktree, stop there and report that as the problem. Rewrite and discard nothing, and push nothing. ${keepUncommitted()}`,
     { label, phase: 'Tickets', schema: CURRENT_BRANCH }
   );
   const problem = problemOf(continuation, label);
-  if (problem) return problem;
-  return continuation.branch === name
-    ? ''
-    : `The current branch is "${continuation.branch}"`;
+  return [
+    problem,
+    !problem &&
+      continuation.branch !== name &&
+      `The current branch is "${continuation.branch}"`,
+    problemWithRestored(continuation)
+  ]
+    .filter(Boolean)
+    .join('\n');
 };
 
 const numbersOf = (tickets) => tickets.map(({ number }) => number);
@@ -2297,12 +2339,7 @@ if (draft) {
   branch = draft.branch;
 } else if (queue.length && isMainOrDetached(branch)) {
   const creation = await createBranch();
-  if (creation.problem)
-    return stopped(`The branch could not be created: ${creation.problem}`);
-  if (!isValidBranch(creation.branch))
-    return stopped(
-      `The new branch "${creation.branch}" needs a name like feat/export-mockup, without "spec-". Rename it, then launch the same command again.`
-    );
+  if (creation.problem) return stopped(creation.problem);
   branch = creation.branch;
 }
 

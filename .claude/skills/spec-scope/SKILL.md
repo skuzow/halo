@@ -72,7 +72,7 @@ Leave `.env` files and credentials unread.
    ```
 
    - `branchDocuments`: the first list. Its three dots leave out what only `main` changed.
-   - `uncommittedDocuments`: the second list, staged or not, and the third, whose files are `created`. A path in both lists is one entry, `changed`.
+   - `uncommittedDocuments`: the second list, staged or not, and the third, whose files are `created`. A path in both lists is one entry, `changed`. A path of step 4 that is in neither list has a staged change that the worktree undid: leave it without an entry, because the script tells the person to unstage it.
    - `adrsOnMain`: the paths of the fourth list under a `docs/adr/` folder.
    - `documents` of each pull request from step 5: the first command again, with `origin/<branch>` instead of `HEAD`, or the local `<branch>` when it has commits that `origin/<branch>` lacks. For a fork, leave it empty.
 
