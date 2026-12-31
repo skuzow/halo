@@ -6,6 +6,7 @@ import App from './app.vue';
 import { startBusyRetry } from './testing/busyRetry';
 import {
   askedCaptures,
+  busyAnswer,
   captureAnswers,
   captureFailsAs,
   captureFinishesLater,
@@ -29,6 +30,7 @@ import {
   uploadFile
 } from './testing/createForm';
 import { imagesDecode, imagesFailToDecode } from './testing/imageDecoding';
+import { passTime } from './testing/passTime';
 import { settle } from './testing/settle';
 import {
   TOO_MANY_PIXELS,
@@ -62,8 +64,6 @@ const field = () =>
 const onPlatform = (platform: string) => {
   vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
 };
-
-const busyAnswer = () => Response.json({ kind: 'busy' }, { status: 503 });
 
 const help = () =>
   createForm()
@@ -291,41 +291,37 @@ describe('create form', () => {
     async (_name, route, label, says) => {
       await mountCreatePage(route);
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-      const pass = async (milliseconds: number) => {
-        vi.advanceTimersByTime(milliseconds);
-        await settle();
-      };
       const said = () => formStatus(label).element.innerHTML;
       const finishFirstTry = captureFinishesLater(busyAnswer);
 
       await submit('vuejs.org', label);
-      await pass(7999);
+      await passTime(7999);
       expect(said()).toBe(says.firstTry);
       expect(statusIcon(label)).toContain('lucide-globe');
 
-      await pass(1);
+      await passTime(1);
       expect(said()).toBe(says.slow);
       expect(statusIcon(label)).toContain('lucide-globe');
 
       finishFirstTry();
       await settle();
       captureFinishesLater();
-      await pass(9999);
+      await passTime(9999);
       expect(said()).toBe(says.busy);
       const ring = statusMessage(label).find('svg[data-slot="busy-ring"]');
       expect(statusIcon(label)).not.toEqual([]);
       expect(statusIcon(label)).not.toContain('lucide-globe');
       expect(ring.attributes('style')).toContain('--ring-length: 10000ms');
 
-      await pass(1);
+      await passTime(1);
       expect(askedCaptures()).toHaveLength(2);
       expect(said()).toBe(says.secondTry);
       expect(statusIcon(label)).toContain('lucide-globe');
 
-      await pass(7999);
+      await passTime(7999);
       expect(said()).toBe(says.secondTry);
 
-      await pass(1);
+      await passTime(1);
       expect(said()).toBe(says.slow);
       expect(statusTone(label)).toBe('info');
     }

@@ -13,6 +13,7 @@ import App from './app.vue';
 import { startBusyRetry } from './testing/busyRetry';
 import {
   askedCaptures,
+  busyAnswer,
   captureFinishesLater,
   pngAnswer,
   resetCaptures
@@ -37,6 +38,7 @@ import {
   imagesFailToDecodeLater
 } from './testing/imageDecoding';
 import { currentPath, holdNavigation, reachPath } from './testing/navigation';
+import { passTime } from './testing/passTime';
 import { settle } from './testing/settle';
 import { shotReading } from './testing/shot';
 import { slowFile } from './testing/slowFile';
@@ -106,8 +108,7 @@ const startCaptureOfTypedAddress = async () => {
 };
 
 const passRetryDelay = async () => {
-  vi.advanceTimersByTime(60_000);
-  await settle();
+  await passTime(60_000);
 };
 
 const editAddress = (typed = 'vuejs.org/guide') =>
@@ -146,8 +147,6 @@ const expectIdleForm = () => {
   expect(generateButton().find('.animate-spin').exists()).toBe(false);
   expect(isFieldCapturing()).toBe(false);
 };
-
-const busyAnswer = () => Response.json({ kind: 'busy' }, { status: 503 });
 
 const unopenedAnswer = () =>
   Response.json({ kind: 'unopened' }, { status: 502 });
@@ -240,11 +239,6 @@ describe('editing the address while a Capture runs', () => {
 });
 
 describe('the slow page message of a Capture that is over', () => {
-  const pass = async (milliseconds: number) => {
-    vi.advanceTimersByTime(milliseconds);
-    await settle();
-  };
-
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   });
@@ -254,7 +248,7 @@ describe('the slow page message of a Capture that is over', () => {
     await startCapture();
 
     await editAddress();
-    await pass(60_000);
+    await passTime(60_000);
 
     expectIdleForm();
   });
@@ -263,11 +257,11 @@ describe('the slow page message of a Capture that is over', () => {
     await mountCreatePage();
     await startBusyRetry();
     captureFinishesLater();
-    await pass(10_000);
+    await passTime(10_000);
     expect(formStatus().text()).toBe('Trying that page again…');
 
     await editAddress();
-    await pass(60_000);
+    await passTime(60_000);
 
     expectIdleForm();
   });
@@ -276,15 +270,15 @@ describe('the slow page message of a Capture that is over', () => {
     await mountCreatePage();
     await startBusyRetry();
     captureFinishesLater();
-    await pass(10_000);
-    await pass(5000);
+    await passTime(10_000);
+    await passTime(5000);
 
     await editAddress();
     captureFinishesLater();
     await submitAddress('skuz.link');
-    await pass(7999);
+    await passTime(7999);
     const underOlderTimer = formStatus().text();
-    await pass(1);
+    await passTime(1);
 
     expect(underOlderTimer).toBe(CAPTURING);
     expect(formStatus().text()).toBe(SLOW);
@@ -296,7 +290,7 @@ describe('the slow page message of a Capture that is over', () => {
     await finish();
     const error = formStatus().text();
 
-    await pass(60_000);
+    await passTime(60_000);
 
     expect(error).toContain("Couldn't open that page.");
     expect(formStatus().text()).toBe(error);
@@ -309,7 +303,7 @@ describe('the slow page message of a Capture that is over', () => {
     await finish();
     await navigation.arrived();
 
-    await pass(60_000);
+    await passTime(60_000);
 
     expect(formStatus().text()).toBe('Opening the editor…');
     await navigation.release();
@@ -435,8 +429,7 @@ describe('giving an image while a Capture runs', () => {
     await uploadFile(imageFile({ type: 'image/gif' }));
     const underError = statusTone();
 
-    vi.advanceTimersByTime(8000);
-    await settle();
+    await passTime(8000);
 
     expect(underError).toBe('error');
     expect(formStatus().text()).toBe(SLOW);
@@ -450,8 +443,7 @@ describe('giving an image while a Capture runs', () => {
     const underError = statusTone();
     captureFinishesLater();
 
-    vi.advanceTimersByTime(10_000);
-    await settle();
+    await passTime(10_000);
 
     expect(underError).toBe('error');
     expect(formStatus().text()).toBe('Trying that page again…');

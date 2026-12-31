@@ -7,6 +7,9 @@ type Answer = () => Response | Promise<Response>;
 export const pngAnswer: Answer = () =>
   new Response('a screenshot', { headers: PNG });
 
+export const busyAnswer: Answer = () =>
+  Response.json({ kind: 'busy' }, { status: 503 });
+
 let answer = pngAnswer;
 
 let asked: unknown[] = [];
