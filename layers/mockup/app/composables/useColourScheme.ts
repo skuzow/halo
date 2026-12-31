@@ -1,9 +1,6 @@
 import { useMounted } from '@vueuse/core';
 import type { ColourScheme } from '#layers/capture/shared/domain/colourScheme';
-import { COLOUR_SCHEMES } from '#layers/capture/shared/domain/colourScheme';
-
-const findColourScheme = (value: unknown) =>
-  COLOUR_SCHEMES.find((colourScheme) => colourScheme === value);
+import { findColourScheme } from '#layers/capture/shared/domain/colourScheme';
 
 export const useColourScheme = () => {
   const colorMode = useColorMode();
