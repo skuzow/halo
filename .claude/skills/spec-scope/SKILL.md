@@ -24,7 +24,9 @@ Leave `.env` files and credentials unread.
    gh api --paginate "repos/{owner}/{repo}/issues/<n>/comments"
    ```
 
-2. **List every sub-issue**, open and closed. These are the tickets.
+   `split` is the state of the split, the comment in which the `spec-tickets` skill records the tickets it creates. Its first line is `<!-- spec-tickets: incomplete -->` or `<!-- spec-tickets: complete -->`. Only a comment whose words count is a split, and the latest one wins. Without one, return `none`.
+
+2. **List every sub-issue**, open and closed. These are the tickets. A spec without any is a result like any other: return an empty list, because the script decides whether to have them created.
 
    ```bash
    gh api --paginate "repos/{owner}/{repo}/issues/<spec>/sub_issues"
@@ -59,7 +61,7 @@ Leave `.env` files and credentials unread.
    - `commits`: `git log --no-merges --format='%h %B' origin/<branch> ^origin/main`, adding `<branch>` when it exists locally too, because it can hold commits that weren't pushed. For a fork, leave it empty.
    - `assumptions`: the list under "Assumptions" in the comment that contains `<!-- spec-to-pr -->` and whose words count, word for word.
 
-6. **Look for doubts.** Read `GLOSSARY.md`, the ADRs in `docs/adr/` and the code that each open ticket touches, and check that the tickets agree with them, with the spec and with each other. Done when every open ticket's acceptance criteria are either clear or have a doubt, sorted with **Blocking question or assumption** below. The assumptions of the spec's pull request are settled: follow them without returning them again as your own.
+6. **Look for doubts.** Read `GLOSSARY.md`, the ADRs in `docs/adr/` and the code that each open ticket touches, and check that the tickets agree with them, with the spec and with each other. When the spec has no tickets, or its split is `incomplete`, check the spec itself the same way, because its doubts have to come out before the tickets are created. Done when every open ticket's acceptance criteria, and in that case every requirement of the spec, are either clear or have a doubt, sorted with **Blocking question or assumption** below. The assumptions of the spec's pull request are settled: follow them without returning them again as your own.
 
 A lookup that fails means unknown, never empty: add it to `unread` with its error.
 

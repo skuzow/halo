@@ -1,7 +1,7 @@
 export const meta = {
   name: 'spec-to-pr',
   description:
-    "Build the tickets of a spec one by one, review the whole branch and publish it as one pull request, ready to merge once GitHub's checks pass or a draft that says why not, or return everything it needs from a person first",
+    "Build the tickets of a spec one by one, creating them first when it has none, review the whole branch and publish it as one pull request, ready to merge once GitHub's checks pass or a draft that says why not, or return everything it needs from a person first",
   phases: [
     { title: 'Scope' },
     { title: 'Tickets' },
@@ -13,7 +13,7 @@ export const meta = {
     {
       title: 'GitHub checks',
       detail:
-        'CI, SonarQube Cloud and the Workers build, with fixes, until the pull request is ready'
+        'CI, SonarQube Cloud and the Workers build, with fixes and one review of them, until the pull request is ready'
     }
   ]
 };
@@ -83,7 +83,13 @@ if (!input)
   };
 const { spec, answers } = input;
 
-const stopped = (message) => ({ status: 'stopped', spec, message });
+const warnings = {};
+const stopped = (message) => ({
+  status: 'stopped',
+  spec,
+  message,
+  ...warnings
+});
 
 const strings = { type: 'array', items: { type: 'string' } };
 const object = (properties) => ({
@@ -123,6 +129,11 @@ const SCOPE = object({
   hasTestingDecisions: {
     type: 'boolean',
     description: 'True when the spec agrees on its testing seams'
+  },
+  split: {
+    type: 'string',
+    enum: ['none', 'incomplete', 'complete'],
+    description: 'What the marker of the trusted split comment says'
   },
   tickets: objects({
     number: { type: 'integer' },
@@ -183,9 +194,31 @@ const SCOPE = object({
   })
 });
 
+const CREATED_TICKETS = object({
+  skillLoaded: { type: 'boolean' },
+  created: {
+    type: 'boolean',
+    description: 'True when every ticket exists and the split says complete'
+  },
+  problem: PROBLEM,
+  boardProblem: {
+    type: 'string',
+    description:
+      'Why a ticket could not be taken off the project board, or an empty string'
+  }
+});
+
 const CURRENT_BRANCH = object({
   branch: { type: 'string', description: 'The current branch afterwards' },
   problem: PROBLEM
+});
+
+const INSTALL = object({
+  exitCode: { type: 'integer' },
+  errors: {
+    type: 'string',
+    description: 'The original error lines, or an empty string on success'
+  }
 });
 
 const LEFTOVERS = object({ uncommittedChanges: UNCOMMITTED_CHANGES });
@@ -263,7 +296,7 @@ const VERIFICATION = object({
   uncommittedChanges: UNCOMMITTED_CHANGES
 });
 
-const REVIEW = object({
+const REVIEW = {
   skillLoaded: { type: 'boolean' },
   commit: { type: 'string', description: 'The full hash of HEAD' },
   problem: PROBLEM,
@@ -271,10 +304,18 @@ const REVIEW = object({
     finding: { type: 'string', description: 'As given, such as Spec-2' },
     status: { type: 'string', enum: ['fixed', 'rejected', 'open'] },
     reason: { type: 'string' }
-  }),
+  })
+};
+
+const FINDING = {
+  severity: { type: 'string', enum: ['blocker', 'improvement'] },
+  location: { type: 'string', description: 'file:line, if it has one' }
+};
+
+const REVIEW_WITH_BASIS = object({
+  ...REVIEW,
   findings: objects({
-    severity: { type: 'string', enum: ['blocker', 'improvement'] },
-    location: { type: 'string', description: 'file:line, if it has one' },
+    ...FINDING,
     basis: {
       type: 'string',
       description:
@@ -282,6 +323,29 @@ const REVIEW = object({
     },
     problem: { type: 'string' }
   })
+});
+
+const BUG = {
+  trigger: { type: 'string', description: 'The steps or input, in order' },
+  problem: {
+    type: 'string',
+    description: 'The wrong result, and what should happen instead'
+  },
+  proof: {
+    type: 'string',
+    enum: ['reproduced', 'deduced'],
+    description: 'Reproduced by running it, or deduced from the code'
+  }
+};
+
+const REVIEW_OF_BUGS = object({
+  ...REVIEW,
+  findings: objects({ ...FINDING, ...BUG }),
+  bugsOnMain: {
+    ...objects({ location: FINDING.location, ...BUG }),
+    description:
+      'Bugs that origin/main already has and the branch does not make worse'
+  }
 });
 
 const SECRET_SEARCH = object({
@@ -444,7 +508,7 @@ const namesAny = ({ message }, numbers) =>
 const hasCommit = ({ number }, commits) =>
   commits.some((commit) => namesAny(commit, [number]));
 
-const ticketsWithoutCriteria = () =>
+const ticketsWithoutCriteria = (openTickets) =>
   openTickets
     .filter(
       ({ criteria, manualChecks }) => !criteria.length && !manualChecks.length
@@ -474,7 +538,33 @@ const listCommits = (commits) =>
     .map(({ hash, message }) => `${hash} ${message.split('\n')[0]}`)
     .join('; ');
 
-const reasonsToStop = (scope, remaining, ownPullRequests, draft) => {
+const needsTickets = ({ split, tickets }) =>
+  split === 'incomplete' || (split === 'none' && !tickets.length);
+
+const absentTickets = ({ split, tickets }) =>
+  tickets.length
+    ? []
+    : [
+        {
+          kind: 'no-tickets',
+          message:
+            split === 'complete'
+              ? `#${spec} has no tickets, and its split is already complete, so no more are created. Add them with /to-tickets`
+              : `#${spec} has no tickets`
+        }
+      ];
+
+const unfinishedSplit = ({ split, tickets }) =>
+  tickets.length && split !== 'complete'
+    ? [
+        {
+          kind: 'split-unfinished',
+          message: `#${spec} has no trusted split marked as complete, so some of its tickets may be missing`
+        }
+      ]
+    : [];
+
+const reasonsToStop = ({ openTickets, remaining, ownPullRequests, draft }) => {
   const { tickets, questions, uncommittedChanges, unread } = scope;
   const cycle = remaining.filter((ticket) => waitsForItself(ticket, remaining));
   const unrelated = unrelatedCommits(
@@ -486,15 +576,11 @@ const reasonsToStop = (scope, remaining, ownPullRequests, draft) => {
       kind: 'unread',
       message: `Could not be read: ${unread.join('; ')}`
     },
-    !tickets.length && {
-      kind: 'no-tickets',
-      message: `#${spec} has no tickets`
-    },
     !scope.hasTestingDecisions && {
       kind: 'no-testing-decisions',
       message: `#${spec} has no Testing Decisions that agree on its seams`
     },
-    ...ticketsWithoutCriteria(),
+    ...ticketsWithoutCriteria(openTickets),
     ...ticketsForPerson(remaining),
     ...blockersOutside(remaining, tickets),
     cycle.length && {
@@ -572,7 +658,7 @@ ${workRules('fix', `#${spec}`)} Otherwise commit everything.`;
 
 const BRANCH_FAILS = 'but the branch as a whole fails.';
 const GITHUB_FAILS =
-  'and it passed its checks and review here, but checks fail on GitHub. Change only what they need, because the review is not repeated, and silence no rule to get past them. When a failure cannot be reproduced here, find its cause from its errors.';
+  'and it passed its checks and review here, but checks fail on GitHub. Change only what they need, because another review reads these commits once and nothing is fixed after it. Silence no rule and weaken no test to get past them. When a failure cannot be reproduced here, find its cause from its errors.';
 
 const fixPrompt = (situation) => (failures) =>
   [
@@ -587,17 +673,17 @@ ${failuresToFix(failures)}`,
     .filter(Boolean)
     .join('\n\n');
 
-const describeFinding = ({
-  id,
-  severity,
-  status,
-  location,
-  basis,
-  problem,
-  history
-}) =>
+const describeBug = ({ location, problem, trigger, proof }) =>
+  `${location}: ${problem} Trigger: ${trigger} (${proof})`;
+
+const describeClaim = (finding) =>
+  'trigger' in finding
+    ? describeBug(finding)
+    : `${finding.location}: ${finding.problem} Basis: ${finding.basis}`;
+
+const describeFinding = ({ id, severity, status, history, ...claim }) =>
   [
-    `- ${id} (${severity}, ${status}) ${location}: ${problem} Basis: ${basis}`,
+    `- ${id} (${severity}, ${status}) ${describeClaim(claim)}`,
     ...history.map((event) => `  - ${event}`)
   ].join('\n');
 
@@ -605,7 +691,7 @@ const describeFindings = (findings) => findings.map(describeFinding).join('\n');
 
 const findingsPrompt = (findings, failures) =>
   [
-    `Every ticket of spec #${spec} is built on the current branch, in the current directory, and two reviewers left the findings below on the whole branch. Read the spec and the tickets that they name: they are issues. ${READING}
+    `Every ticket of spec #${spec} is built on the current branch, in the current directory, and three reviewers left the findings below on the whole branch. Read the spec and the tickets that they name: they are issues. ${READING}
 
 The findings are claims, so check each one against the code, the standards and the issues. Fix the ones that hold, improvements as well as blockers. Reject the ones that are wrong and leave that code as it is, with evidence that the next reviewers can check: a file and line, a written rule, a quote from the issues or the output of a command. Also reject an improvement that would need a new dependency, another testing seam or the answer of a person.
 
@@ -918,18 +1004,44 @@ const finishBranch = async () => {
   return reasons.length ? reasons : reviewBranch();
 };
 
+const READ_ONLY =
+  'Only read: the other reviewers work in the same directory at the same time. Change no file, branch or issue, and run neither the checks nor the app, which already passed.';
+
+const skillRole = (name) =>
+  `You are the ${name} sub-agent that the skill describes: do that review yourself and start no other agent, because other reviewers have the other axes.`;
+
 const AXES = [
   {
     name: 'Standards',
     key: 'standards',
+    skill: 'code-review',
+    schema: REVIEW_WITH_BASIS,
+    role: skillRole('Standards'),
+    limits: READ_ONLY,
     severities:
       'Breaking a written standard of this repository is a blocker. Code smells and other judgement calls are improvements.'
   },
   {
     name: 'Spec',
     key: 'spec',
+    skill: 'code-review',
+    schema: REVIEW_WITH_BASIS,
+    role: skillRole('Spec'),
+    limits: READ_ONLY,
     severities:
       'A requirement that is missing, wrong or not asked for is a blocker. Judgement calls are improvements.'
+  },
+  {
+    name: 'Bugs',
+    key: 'bugs',
+    skill: 'spec-bugs',
+    schema: REVIEW_OF_BUGS,
+    reportsMain: true,
+    role: 'Do that review yourself and start no other agent, because other reviewers have the other axes.',
+    limits:
+      'The other reviewers work in the same directory at the same time, so only read there. Run code only in a temporary worktree of the reviewed commit, outside the repository, and remove it at the end. Change no branch or issue, and use neither live services nor real data.',
+    severities:
+      'Use the definitions of blocker and improvement in the report step of the skill.'
   }
 ];
 
@@ -938,21 +1050,45 @@ const findingsOf = ({ name }) =>
 
 const isOpen = ({ status }) => status === 'open';
 
-const reviewPrompt = ({ name, severities }, earlier) => {
-  const open = earlier.filter(isOpen);
-  const settled = earlier.filter((finding) => !isOpen(finding));
-  const sections = [
-    `Review the whole branch of spec #${spec} in the current directory, on the ${name} axis only. You are the ${name} sub-agent that the skill describes: do that review yourself and start no other agent, because another reviewer has the other axis.
+const isBlocker = ({ severity }) => severity === 'blocker';
 
-- Range: "git diff origin/main...HEAD" and "git log origin/main..HEAD". The fixed point of the skill is origin/main.
+const listBugsOnMain = () =>
+  review.bugsOnMain.map((bug) => `- ${describeBug(bug)}`);
+
+const reviewTask = ({ name, role, limits, severities }, { work, from, to }) =>
+  `Review ${work} of spec #${spec} in the current directory, on the ${name} axis only. ${role}
+
+- Range: "git diff ${from}...${to}" and "git log ${from}..${to}". The fixed point of the skill is ${from}.
 - Spec: issue #${spec} and its tickets ${scope.tickets.map(referenceOf).join(', ')}. ${READING} Acceptance criteria that only a person can check by hand are pending, not missing.
 - Severity: ${severities}
 - Report: use the fields of the result instead of the headings of the skill, with one entry per finding, and leave judgements empty unless earlier findings are given below. An empty list means that you read the whole range and found nothing. If you could not, or the range is empty, say why in problem.
-- Only read: the other reviewer works in the same directory at the same time. Change no file, branch or issue, and run neither the checks nor the app, which already passed.`,
-    doubts.assumptions.length &&
-      `These doubts were settled as assumptions, which the person reads in the pull request. Following one is a finding only when it contradicts the issues:
+- Limits: ${limits}`;
 
-${listed(doubts.assumptions)}`,
+const assumptionsToReview = () =>
+  doubts.assumptions.length &&
+  `These doubts were settled as assumptions, which the person reads in the pull request. Following one is a finding only when it contradicts the issues:
+
+${listed(doubts.assumptions)}`;
+
+const knownBugsOnMain = ({ reportsMain }) =>
+  reportsMain &&
+  review.bugsOnMain?.length &&
+  `Earlier rounds listed these bugs of origin/main, so leave them out of bugsOnMain. One that the branch now makes worse is a finding:
+
+<bugs-on-main>
+${listBugsOnMain().join('\n')}
+</bugs-on-main>`;
+
+const reviewPrompt = (axis, earlier) => {
+  const open = earlier.filter(isOpen);
+  const settled = earlier.filter((finding) => !isOpen(finding));
+  const sections = [
+    reviewTask(axis, {
+      work: 'the whole branch',
+      from: 'origin/main',
+      to: 'HEAD'
+    }),
+    assumptionsToReview(),
     open.length &&
       `An earlier round left the findings below, and a fix followed. Judge each one in judgements, under its identifier, against the code and the issues and not on the word of the fix: "fixed" when the problem is gone, "rejected" when the finding was wrong and the evidence proves it, "open" in any other case. Give the reason, and keep them out of findings, which only takes new ones.
 
@@ -964,15 +1100,14 @@ ${describeFindings(open)}
 
 <settled-findings>
 ${describeFindings(settled)}
-</settled-findings>`
+</settled-findings>`,
+    knownBugsOnMain(axis)
   ];
   return sections.filter(Boolean).join('\n\n');
 };
 
 const scoreOf = (findings) => {
-  const blockers = findings.filter(
-    ({ severity }) => severity === 'blocker'
-  ).length;
+  const blockers = findings.filter(isBlocker).length;
   if (blockers) return [5, 3][blockers - 1] ?? 1;
   if (!findings.length) return 10;
   return findings.length <= 2 ? 9 : 8;
@@ -980,12 +1115,23 @@ const scoreOf = (findings) => {
 
 const reviewLabel = ({ name }) => `review ${name}`;
 
-const askReviewer = (axis) =>
-  askWithSkill('code-review', reviewPrompt(axis, findingsOf(axis)), {
-    label: reviewLabel(axis),
-    phase: 'Final review',
-    schema: REVIEW
-  });
+const askReviewers = async ({ phase, labelOf, promptFor }) => {
+  const answers = await parallel(
+    AXES.map(
+      (axis) => () =>
+        askWithSkill(axis.skill, promptFor(axis), {
+          label: labelOf(axis),
+          phase,
+          schema: axis.schema
+        })
+    )
+  );
+  return AXES.map((axis, index) => ({
+    axis,
+    answer: answers[index],
+    problem: problemOf(answers[index], labelOf(axis))
+  }));
+};
 
 const judgeFindings = (axis, judgements, round) => {
   for (const finding of findingsOf(axis).filter(isOpen)) {
@@ -1010,29 +1156,37 @@ const addFindings = (axis, findings) => {
   );
 };
 
+const recordBugsOnMain = ({ bugsOnMain }) => {
+  review.bugsOnMain = [...(review.bugsOnMain ?? []), ...bugsOnMain];
+};
+
 const startRound = async (round) => {
   log(`Review: round ${round} of ${REVIEW_ROUNDS}`);
-  const answers = await parallel(AXES.map((axis) => () => askReviewer(axis)));
+  const reviews = await askReviewers({
+    phase: 'Final review',
+    labelOf: reviewLabel,
+    promptFor: (axis) => reviewPrompt(axis, findingsOf(axis))
+  });
   const reasons = [];
   review.scores = {};
 
-  for (const [index, axis] of AXES.entries()) {
-    const answer = answers[index];
-    if (!answer || answer.problem) {
+  for (const { axis, answer, problem } of reviews) {
+    if (problem) {
       review.scores[axis.key] = null;
       reasons.push({
         kind: 'review-missing',
-        message: `The ${axis.name} review of round ${round} is missing, so nothing is approved: ${problemOf(answer, reviewLabel(axis))}`
+        message: `The ${axis.name} review of round ${round} is missing, so nothing is approved: ${problem}`
       });
       continue;
     }
     seenCommits[`the ${axis.name} review`] = answer.commit;
     judgeFindings(axis, answer.judgements, round);
     addFindings(axis, answer.findings);
+    if (axis.reportsMain) recordBugsOnMain(answer);
     review.scores[axis.key] = scoreOf(findingsOf(axis).filter(isOpen));
   }
 
-  const commit = answers.find((answer) => answer?.commit)?.commit;
+  const commit = reviews.find(({ answer }) => answer?.commit)?.answer.commit;
   review.rounds.push(
     `Round ${round}${commit ? `, on commit ${commit}` : ''}: ${describeScores(review.scores)}`
   );
@@ -1047,7 +1201,7 @@ const describeScores = (scores) =>
 
 const notApproved = (open) => ({
   kind: 'not-approved',
-  message: `The review did not approve the branch in ${REVIEW_ROUNDS} rounds (${describeScores(review.scores)}, and both need at least ${APPROVAL_SCORE}). Still open: ${open.map(({ id, location, problem }) => `${id} ${location}: ${problem}`).join('; ')}`
+  message: `The review did not approve the branch in ${REVIEW_ROUNDS} rounds (${describeScores(review.scores)}, and each one needs at least ${APPROVAL_SCORE}). Still open: ${open.map(({ id, location, problem }) => `${id} ${location}: ${problem}`).join('; ')}`
 });
 
 const recordResponses = (findings, responses, round) => {
@@ -1088,6 +1242,79 @@ const reviewBranch = async () => {
   }
 };
 
+const fixesReviewPrompt = (axis) => {
+  const earlier = findingsOf(axis);
+  const sections = [
+    reviewTask(axis, {
+      work: 'the last commits',
+      from: approvedCommit,
+      to: pushedCommit
+    }),
+    `The review approved everything up to ${approvedCommit}. The commits in the range came later, to fix checks that failed on GitHub, and nobody has reviewed them. Judge only what they change: what the approved commits already built is not missing from the range, and a change that a check needed counts as asked for. A fix that hides the failure instead of solving its cause is a blocker, such as a silenced rule, a weakened test or lost behaviour.`,
+    assumptionsToReview(),
+    earlier.length &&
+      `The approved review already lists these, so give them no judgement. Raise one, as a new finding, only when these commits bring the problem back or make it worse:
+
+<earlier-findings>
+${describeFindings(earlier)}
+</earlier-findings>`,
+    knownBugsOnMain(axis)
+  ];
+  return sections.filter(Boolean).join('\n\n');
+};
+
+const fixesReviewLabel = ({ name }) => `review fixes ${name}`;
+
+const problemInFixesReview = ({ answer, problem }) => {
+  if (problem || answer.commit === pushedCommit) return problem;
+  return `it read commit ${answer.commit || 'without a name'}, not ${pushedCommit}`;
+};
+
+const reviewFixes = async () => {
+  const reviews = await askReviewers({
+    phase: 'GitHub checks',
+    labelOf: fixesReviewLabel,
+    promptFor: fixesReviewPrompt
+  });
+  fixesReview = reviews.map((result) => {
+    const { axis, answer } = result;
+    const problem = problemInFixesReview(result);
+    if (axis.reportsMain && !problem) recordBugsOnMain(answer);
+    return { axis, problem, findings: problem ? [] : answer.findings };
+  });
+
+  return fixesReview.flatMap(({ axis: { name }, problem, findings }) =>
+    problem
+      ? [
+          {
+            kind: 'review-missing',
+            message: `The ${name} review of the commits after the approved one is missing, so they are not approved: ${problem}`
+          }
+        ]
+      : findings.filter(isBlocker).map((finding) => ({
+          kind: 'fixes-not-approved',
+          message: `The review of the commits after the approved one found a blocker, which was not fixed: ${name} ${describeClaim(finding)}`
+        }))
+  );
+};
+
+const describeFixesReview = () => {
+  if (!fixesReview)
+    return [
+      'Did not run, because it waits until every check on GitHub passes.'
+    ];
+  return [
+    `From ${approvedCommit} to ${pushedCommit}, without a score. Nothing it found was fixed.\n`,
+    ...fixesReview.flatMap(({ axis: { name }, problem, findings }) => {
+      if (problem) return [`- ${name}: missing. ${problem}`];
+      if (!findings.length) return [`- ${name}: nothing found`];
+      return findings.map(
+        (finding) => `- ${name} (${finding.severity}) ${describeClaim(finding)}`
+      );
+    })
+  ];
+};
+
 const readLeftovers = async (stage) => {
   const label = 'read leftovers';
   const leftovers = await ask(
@@ -1118,6 +1345,27 @@ Start it from origin/main without tracking it, or from HEAD when HEAD has commit
     { label, phase: 'Tickets', schema: CURRENT_BRANCH }
   );
   return creation ?? { problem: noResultMessage(label) };
+};
+
+const installDependencies = async () => {
+  const label = 'install dependencies';
+  const install = await ask(
+    `Install the dependencies in the current directory: run exactly "pnpm install --frozen-lockfile" once, in the foreground, with a timeout of 600000 ms. The install scripts of the repository run with it, because the type checks need what they generate.
+
+Send the output to a file outside the repository and read the exit code of the command itself, not of a pipe. Report 124 when it takes longer than the timeout. A failure is a result like any other, so report it and leave it at that: fix nothing, try no other command, and change neither the lockfile nor any other file yourself. Quote the error lines word for word, with [redacted] in place of a secret.`,
+    { label, phase: 'Tickets', schema: INSTALL }
+  );
+  if (install?.exitCode === 0) return [];
+
+  const cause = install
+    ? `pnpm install ended with exit code ${install.exitCode}\n${install.errors}`
+    : noResultMessage(label);
+  return [
+    {
+      kind: 'install-failed',
+      message: `The dependencies could not be installed, so no ticket was built: ${cause}`
+    }
+  ];
 };
 
 const searchSecrets = async () => {
@@ -1250,6 +1498,9 @@ const describeGitHub = (reasons) => {
     : ['Not waited for, because the run stopped before them.'];
 };
 
+const hasFixesOnGitHub = () =>
+  approvedCommit !== undefined && pushedCommit !== approvedCommit;
+
 const commentBody = (reasons) => {
   const section = (title, items) =>
     `### ${title}\n\n${items.length ? items.join('\n') : 'None.'}`;
@@ -1277,7 +1528,11 @@ const commentBody = (reasons) => {
           .filter((finding) => !isOpen(finding))
           .map(describeFinding)
       ),
+    review.bugsOnMain &&
+      section('Bugs that were already on main', listBugsOnMain()),
     approvedCommits && section('Commits after the review', laterCommits()),
+    hasFixesOnGitHub() &&
+      section('Review of those commits', describeFixesReview()),
     section('Checks on GitHub', describeGitHub(reasons)),
     section('Verification', triedResults()),
     section(
@@ -1290,6 +1545,7 @@ const commentBody = (reasons) => {
       'Assumptions',
       doubts.assumptions.map((assumption) => `- ${assumption}`)
     ),
+    warnings.boardProblem && section('Project board', [warnings.boardProblem]),
     section(
       'To check by hand',
       doubts.pending.map(({ ticket, check }) => `- [ ] #${ticket}: ${check}`)
@@ -1629,7 +1885,10 @@ const markReady = async () => {
 };
 
 const settleOnGitHub = async () => {
+  approvedCommit = pushedCommit;
   const reasons = await passGitHub();
+  if (!reasons.length && hasFixesOnGitHub())
+    reasons.push(...(await reviewFixes()));
   reasons.push(...(await publishComment(reasons)));
   if (reasons.length) return reasons;
 
@@ -1671,6 +1930,55 @@ const continueBranch = async (name) => {
     : `The current branch is "${continuation.branch}"`;
 };
 
+const numbersOf = (tickets) => tickets.map(({ number }) => number);
+
+const planFrom = ({ tickets, pullRequests, branch }) => {
+  const openTickets = tickets.filter(({ open }) => open);
+  const ownPullRequests = pullRequests.filter(({ fromFork }) => !fromFork);
+  const draft = draftToContinue(branch, ownPullRequests);
+  const isDeclared = (ticket) =>
+    draft?.closes.includes(ticket.number) && hasCommit(ticket, draft.commits);
+  return {
+    openTickets,
+    ownPullRequests,
+    draft,
+    remaining: openTickets.filter((ticket) => !isDeclared(ticket))
+  };
+};
+
+const recordDoubts = (openTickets, draft) => {
+  doubts.assumptions = [
+    ...new Set([
+      ...(draft?.assumptions ?? []),
+      ...doubts.assumptions,
+      ...scope.assumptions
+    ])
+  ];
+  doubts.pending = openTickets.flatMap(({ number, manualChecks }) =>
+    manualChecks.map((check) => ({ ticket: number, check }))
+  );
+};
+
+const createTickets = async () => {
+  const label = 'create tickets';
+  const creation = await askWithSkill(
+    'spec-tickets',
+    [
+      `Create the missing tickets of spec #${spec}. Change no file and no branch.`,
+      settledAssumptions()
+    ]
+      .filter(Boolean)
+      .join('\n\n'),
+    { label, phase: 'Scope', schema: CREATED_TICKETS }
+  );
+  if (creation?.boardProblem) warnings.boardProblem = creation.boardProblem;
+  return creation?.created
+    ? null
+    : stopped(
+        `The tickets of #${spec} could not be created: ${problemOf(creation, label)} Launch the same command again to create the missing ones.`
+      );
+};
+
 phase('Scope');
 
 if (answers) {
@@ -1690,40 +1998,59 @@ ${answers}
     );
 }
 
-const scopeLabel = 'read scope';
-const scope = await askWithSkill(
-  'spec-scope',
-  `Read the scope of spec #${spec}. Change no file, branch or issue.`,
-  { label: scopeLabel, phase: 'Scope', schema: SCOPE }
-);
-if (!scope) return noResultFrom(scopeLabel);
+const doubts = { assumptions: [], pending: [] };
+let scope;
+let plan;
 
-const openTickets = scope.tickets.filter(({ open }) => open);
-const numbersOf = (tickets) => tickets.map(({ number }) => number);
-const ownPullRequests = scope.pullRequests.filter(({ fromFork }) => !fromFork);
-const draft = draftToContinue(scope.branch, ownPullRequests);
-const isDeclared = (ticket) =>
-  draft?.closes.includes(ticket.number) && hasCommit(ticket, draft.commits);
-const remaining = openTickets.filter((ticket) => !isDeclared(ticket));
-const doubts = {
-  assumptions: [
-    ...new Set([...(draft?.assumptions ?? []), ...scope.assumptions])
-  ],
-  pending: openTickets.flatMap(({ number, manualChecks }) =>
-    manualChecks.map((check) => ({ ticket: number, check }))
-  )
+const readScope = async () => {
+  const label = 'read scope';
+  scope = await askWithSkill(
+    'spec-scope',
+    [
+      `Read the scope of spec #${spec}. Change no file, branch or issue.`,
+      settledAssumptions()
+    ]
+      .filter(Boolean)
+      .join('\n\n'),
+    { label, phase: 'Scope', schema: SCOPE }
+  );
+  if (!scope) return noResultFrom(label);
+
+  plan = planFrom(scope);
+  recordDoubts(plan.openTickets, plan.draft);
+  return null;
 };
 
-const scopeReasons = reasonsToStop(scope, remaining, ownPullRequests, draft);
+const scopeStop = await readScope();
+if (scopeStop) return scopeStop;
+
+const willCreateTickets = needsTickets(scope);
+let scopeReasons = [
+  ...(willCreateTickets ? [] : absentTickets(scope)),
+  ...reasonsToStop(plan)
+];
+
+if (willCreateTickets && !scopeReasons.length) {
+  const creationStop = (await createTickets()) ?? (await readScope());
+  if (creationStop) return creationStop;
+  scopeReasons = [
+    ...absentTickets(scope),
+    ...unfinishedSplit(scope),
+    ...reasonsToStop(plan)
+  ];
+}
+
 if (scopeReasons.length)
   return {
     status: 'needs-person',
     spec,
     reasons: scopeReasons,
     next: nextLaunch(scope.questions),
+    ...warnings,
     ...doubts
   };
 
+const { openTickets, remaining, draft } = plan;
 const queue = sortTickets(remaining);
 const finished = numbersOf(
   scope.tickets.filter((ticket) => !remaining.includes(ticket))
@@ -1734,12 +2061,23 @@ let branchCommits = [];
 let seenCommits = {};
 let checkedCommit;
 let approvedCommits;
+let approvedCommit;
+let fixesReview;
 let pushedCommit = draft?.head;
 let pushedCommits = [];
 const githubReports = [];
 let isReady = false;
 let latestResults = [];
-const review = { rounds: [], findings: [], scores: undefined };
+const review = {
+  rounds: [],
+  findings: [],
+  scores: undefined,
+  bugsOnMain: undefined
+};
+
+const hasOpenImprovements = () =>
+  review.findings.some(isOpen) ||
+  fixesReview?.some(({ findings }) => findings.length);
 
 const ended = (reasons, details = {}) => ({
   status: isReady ? 'ready' : pullRequest ? 'draft' : 'stopped',
@@ -1749,11 +2087,12 @@ const ended = (reasons, details = {}) => ({
   reasons,
   next: reasons.length
     ? nextLaunch(reasons.filter(({ kind }) => kind === 'blocking-question'))
-    : `The review approved the branch${review.findings.some(isOpen) ? ', with improvements still open,' : ''} and every check passed on GitHub. Read the comment of the pull request, with what is left to check by hand, then merge it.`,
+    : `The review approved the branch${hasOpenImprovements() ? ', with improvements still open,' : ''} and every check passed on GitHub. Read the comment of the pull request, with what is left to check by hand, then merge it.`,
   branch,
   finished,
   ...(review.scores && { scores: review.scores }),
   notVerified: notVerified(),
+  ...warnings,
   ...doubts
 });
 
@@ -1792,6 +2131,11 @@ if (draft) {
       `The new branch "${creation.branch}" needs a name like feat/export-mockup, without "spec-". Rename it, then launch the same command again.`
     );
   branch = creation.branch;
+}
+
+if (openTickets.length) {
+  const installReasons = await installDependencies();
+  if (installReasons.length) return ended(installReasons);
 }
 
 let stop;
