@@ -107,9 +107,23 @@ const QUESTIONS = objects({
 const UNCOMMITTED_CHANGES = { ...strings, description: 'Paths' };
 const COMMIT = {
   hash: { type: 'string' },
-  message: { type: 'string', description: 'Subject and body' }
+  message: { type: 'string', description: 'Subject and body' },
+  files: {
+    ...strings,
+    description:
+      'Every path it changes, with both the old and the new one of a rename'
+  }
 };
 const COMMITS = objects(COMMIT);
+const DOCUMENT_CHANGES = objects({
+  path: { type: 'string' },
+  change: { type: 'string', enum: ['created', 'changed', 'deleted'] },
+  unrelated: {
+    type: 'string',
+    description:
+      'What it is about when it has nothing to do with the spec, or an empty string'
+  }
+});
 const PROBLEM = {
   type: 'string',
   description: 'Why it could not be done, or an empty string'
@@ -174,7 +188,19 @@ const SCOPE = object({
     description: 'The current branch, or an empty string when HEAD is detached'
   },
   uncommittedChanges: UNCOMMITTED_CHANGES,
+  uncommittedDocuments: {
+    ...DOCUMENT_CHANGES,
+    description: 'Changes of documents in the worktree that HEAD lacks'
+  },
   branchCommits: COMMITS,
+  branchDocuments: {
+    ...DOCUMENT_CHANGES,
+    description: 'Changes of documents committed on the current branch'
+  },
+  adrsOnMain: {
+    ...strings,
+    description: 'The path of every ADR that origin/main has'
+  },
   pullRequests: objects({
     url: { type: 'string' },
     branch: { type: 'string' },
@@ -186,7 +212,17 @@ const SCOPE = object({
       items: { type: 'integer' },
       description: 'Issues its body declares with Closes'
     },
-    commits: COMMITS,
+    commits: objects({
+      ...COMMIT,
+      pushed: {
+        type: 'boolean',
+        description: 'True when the branch on GitHub has it'
+      }
+    }),
+    documents: {
+      ...DOCUMENT_CHANGES,
+      description: 'Changes of documents committed on its branch'
+    },
     assumptions: {
       ...strings,
       description: 'The ones listed in its report comment'
@@ -210,6 +246,10 @@ const CREATED_TICKETS = object({
 
 const CURRENT_BRANCH = object({
   branch: { type: 'string', description: 'The current branch afterwards' },
+  restoredDocuments: {
+    ...strings,
+    description: 'Documents deleted before that are on disk again'
+  },
   problem: PROBLEM
 });
 
@@ -222,6 +262,10 @@ const INSTALL = object({
 });
 
 const LEFTOVERS = object({ uncommittedChanges: UNCOMMITTED_CHANGES });
+const DOCUMENTS_COMMIT = object({
+  uncommittedChanges: UNCOMMITTED_CHANGES,
+  problem: PROBLEM
+});
 
 const WORK = {
   skillLoaded: { type: 'boolean' },
@@ -269,10 +313,7 @@ const CHECK_RESULTS = object({
     }
   }),
   uncommittedChanges: UNCOMMITTED_CHANGES,
-  branchCommits: objects({
-    ...COMMIT,
-    files: { ...strings, description: 'Paths it changes' }
-  })
+  branchCommits: COMMITS
 });
 
 const EVIDENCE = {
@@ -528,15 +569,102 @@ const uncommittedReasons = (paths) =>
       ]
     : [];
 
-const unrelatedCommits = (commits) => {
+const isDocument = (path) => {
+  if (path === 'GLOSSARY-MAP.md') return true;
+  const [, context] =
+    path.match(/^((?:[^/]+\/)*?)(?:GLOSSARY\.md|docs\/adr\/.+)$/) ?? [];
+  return (
+    context !== undefined && !/(^|\/)(docs\/agents|\.[^/]*)\//.test(context)
+  );
+};
+
+const onlyTouchesDocuments = ({ files }) =>
+  files.length > 0 && files.every(isDocument);
+
+const commitsWithoutNumber = (commits) => {
   const numbers = [spec, ...scope.tickets.map(({ number }) => number)];
   return commits.filter((commit) => !namesAny(commit, numbers));
 };
 
-const listCommits = (commits) =>
-  commits
-    .map(({ hash, message }) => `${hash} ${message.split('\n')[0]}`)
-    .join('; ');
+const unrelatedCommits = (commits) =>
+  commitsWithoutNumber(commits).filter(
+    (commit) => !onlyTouchesDocuments(commit)
+  );
+
+const documentChangesWith = (draft) =>
+  [
+    ...(draft ? draft.documents : scope.branchDocuments),
+    ...scope.uncommittedDocuments
+  ].filter(({ path }) => isDocument(path));
+
+const uncommittedDocumentPaths = () =>
+  scope.uncommittedDocuments.map(({ path }) => path).filter(isDocument);
+
+const uncomparedDocuments = () => {
+  const compared = uncommittedDocumentPaths();
+  const uncompared = scope.uncommittedChanges.filter(
+    (path) => isDocument(path) && !compared.includes(path)
+  );
+  return uncompared.length
+    ? [
+        {
+          kind: 'unread',
+          message: `These uncommitted documents were not compared with #${spec}: ${uncompared.join(', ')}. If one only has a change in the index, which the worktree undid, unstage it with "git restore --staged <path>"`
+        }
+      ]
+    : [];
+};
+
+const unrelatedDocuments = (changes) => {
+  const unrelated = new Set(
+    changes
+      .filter((change) => change.unrelated)
+      .map((change) => `${change.path} (${change.unrelated})`)
+  );
+  return unrelated.size
+    ? [
+        {
+          kind: 'unrelated-documents',
+          message: `These documents have nothing to do with #${spec}, so move their changes to another branch or discard them: ${[...unrelated].join(', ')}`
+        }
+      ]
+    : [];
+};
+
+const adrNumber = (path) => {
+  const [, folder, digits] =
+    path.match(/^(.*docs\/adr\/)(\d+)[^/]*\.md$/) ?? [];
+  return digits && `${folder}${Number(digits)}`;
+};
+
+const repeatedAdrNumbers = (changes) => {
+  const lastChange = new Map(changes.map(({ path, change }) => [path, change]));
+  const isKept = (path) => lastChange.get(path) !== 'deleted';
+  const created = new Set(
+    changes
+      .filter(({ change }) => change === 'created')
+      .map(({ path }) => path)
+      .filter(
+        (path) =>
+          adrNumber(path) && isKept(path) && !scope.adrsOnMain.includes(path)
+      )
+  );
+  const keptOnMain = scope.adrsOnMain.filter(isKept);
+
+  return [...created].flatMap((path) =>
+    keptOnMain
+      .filter((other) => adrNumber(other) === adrNumber(path))
+      .map((other) => ({
+        kind: 'repeated-adr-number',
+        message: `${path} has the number of ${other}, which main already has. Give the new one a free number and correct what cites it`
+      }))
+  );
+};
+
+const hashAndSubject = ({ hash, message }) =>
+  `${hash} ${message.split('\n')[0]}`;
+
+const listCommits = (commits) => commits.map(hashAndSubject).join('; ');
 
 const needsTickets = ({ split, tickets }) =>
   split === 'incomplete' || (split === 'none' && !tickets.length);
@@ -570,6 +698,7 @@ const reasonsToStop = ({ openTickets, remaining, ownPullRequests, draft }) => {
   const unrelated = unrelatedCommits(
     draft ? draft.commits : scope.branchCommits
   );
+  const documentChanges = documentChangesWith(draft);
 
   return [
     unread.length && {
@@ -591,7 +720,9 @@ const reasonsToStop = ({ openTickets, remaining, ownPullRequests, draft }) => {
       kind: 'blocking-question',
       ...question
     })),
-    ...uncommittedReasons(uncommittedChanges),
+    ...uncommittedReasons(
+      uncommittedChanges.filter((path) => !isDocument(path))
+    ),
     ownPullRequests.length &&
       !draft && {
         kind: 'pull-request-elsewhere',
@@ -600,7 +731,10 @@ const reasonsToStop = ({ openTickets, remaining, ownPullRequests, draft }) => {
     unrelated.length && {
       kind: 'unrelated-commits',
       message: `The branch has commits that name neither the spec nor its tickets: ${listCommits(unrelated)}`
-    }
+    },
+    ...uncomparedDocuments(),
+    ...unrelatedDocuments(documentChanges),
+    ...repeatedAdrNumbers(documentChanges)
   ].filter(Boolean);
 };
 
@@ -765,7 +899,7 @@ const runChecks = async (target, stage, named = []) => {
         ]
       : [])
   ];
-  if (!failures.length) checkedCommit = results.commit;
+  if (!failures.length) lastPassed = results;
   return {
     failures,
     commit: results.commit,
@@ -1315,10 +1449,13 @@ const describeFixesReview = () => {
   ];
 };
 
+const LIST_UNCOMMITTED =
+  'git -c core.quotePath=false status --porcelain --untracked-files=all --no-renames';
+
 const readLeftovers = async (stage) => {
   const label = 'read leftovers';
   const leftovers = await ask(
-    'List the paths in "git status --porcelain --untracked-files=all". Change nothing.',
+    `List the paths in "${LIST_UNCOMMITTED}", without the quotes that git adds. Change nothing.`,
     { label, phase: stage, schema: LEFTOVERS }
   );
   if (!leftovers)
@@ -1334,6 +1471,34 @@ const readLeftovers = async (stage) => {
 const isValidBranch = (name) =>
   /^[a-z]+\/[a-z0-9]+(-[a-z0-9]+)*$/.test(name) && !name.includes('spec-');
 
+const KEEP_UNCOMMITTED =
+  'Uncommitted changes go along to the branch as they are: do not discard, stash or commit them. If git refuses to switch or fast-forward because of them, stop there and report that as the problem.';
+
+const deletedDocuments = () =>
+  scope.uncommittedDocuments
+    .filter(({ path, change }) => change === 'deleted' && isDocument(path))
+    .map(({ path }) => path);
+
+const keepUncommitted = () => {
+  const deleted = deletedDocuments();
+  return deleted.length
+    ? `${KEEP_UNCOMMITTED}
+
+The documents below were deleted without a commit, and git can write them back without refusing. At the end, also after a problem, list the ones that are on disk in restoredDocuments, and leave them there:
+
+${listed(deleted)}`
+    : `${KEEP_UNCOMMITTED} Leave restoredDocuments empty.`;
+};
+
+const problemWithRestored = (answer) => {
+  const restored = deletedDocuments().filter((path) =>
+    answer?.restoredDocuments.includes(path)
+  );
+  return restored.length
+    ? `Git wrote back documents whose deletion was not committed, so delete them again on the branch "${answer.branch}" before the next launch: ${restored.join(', ')}`
+    : '';
+};
+
 const createBranch = async () => {
   const label = 'create branch';
   const creation = await ask(
@@ -1341,10 +1506,18 @@ const createBranch = async () => {
 
 Name it <type>/<description>, in lowercase words joined by hyphens, after what the spec's title delivers, like the other branches in "git branch -a", for example feat/export-mockup. The name never contains "spec-". If the name is taken, choose another.
 
-Start it from origin/main without tracking it, or from HEAD when HEAD has commits that origin/main lacks.`,
+Start it from origin/main without tracking it, or from HEAD when HEAD has commits that origin/main lacks. ${keepUncommitted()}`,
     { label, phase: 'Tickets', schema: CURRENT_BRANCH }
   );
-  return creation ?? { problem: noResultMessage(label) };
+  const problem = problemOf(creation, label);
+  const problems = [
+    problem && `The branch could not be created: ${problem}`,
+    !problem &&
+      !isValidBranch(creation.branch) &&
+      `The new branch "${creation.branch}" needs a name like feat/export-mockup, without "spec-". Rename it, then launch the same command again.`,
+    problemWithRestored(creation)
+  ].filter(Boolean);
+  return { branch: creation?.branch, problem: problems.join('\n') };
 };
 
 const installDependencies = async () => {
@@ -1368,10 +1541,36 @@ Send the output to a file outside the repository and read the exit code of the c
   ];
 };
 
+const commitDocuments = async (paths) => {
+  const label = 'commit documents';
+  const commit = await ask(
+    `Commit the documents that the design of spec #${spec} left uncommitted in the current directory, before its first ticket is built. Commit only the paths below, created, changed and deleted ones alike, all in one commit:
+
+${listed(paths)}
+
+The commit is of type docs, in the style of "git log", without AI attribution. Its message names #${spec} and no other issue, without a closing keyword such as Closes. Let the hooks run, and give the command a timeout of 600000 ms. When an earlier try already committed all of them, make no other commit.
+
+If the commit fails, report its error as the problem, with [redacted] in place of a secret, and leave the files where they are. Correct nothing in them, skip no hook, keep the existing history as it is and push nothing. At the end, list the paths that "${LIST_UNCOMMITTED}" still shows in uncommittedChanges, without the quotes that git adds.`,
+    { label, phase: 'Tickets', schema: DOCUMENTS_COMMIT }
+  );
+  const causes = [
+    problemOf(commit, label),
+    ...leftBehind(commit?.uncommittedChanges.filter(isDocument) ?? [])
+  ].filter(Boolean);
+  return causes.length
+    ? [
+        {
+          kind: 'documents-not-committed',
+          message: `The documents of the design could not be committed, so no ticket was built: ${causes.join('\n')}`
+        }
+      ]
+    : [];
+};
+
 const searchSecrets = async () => {
   const label = 'search secrets';
   const search = await ask(
-    `Search what the next push would publish for secrets: every line that the commits in origin/main..HEAD add, also the ones a later commit removes. Return those commits in branchCommits, from "git log --no-merges --format='%h %B' origin/main..HEAD", with their full messages. Look for private keys, tokens, passwords, connection strings with credentials, and committed .env files. Names of variables, placeholders and values made up for a test are not secrets.
+    `Search what the next push would publish for secrets: every line that the commits in origin/main..HEAD add, also the ones a later commit removes. Return those commits in branchCommits, from "git -c core.quotePath=false log --no-merges --name-only --no-renames --format='%h %B' origin/main..HEAD", with their full messages and every path each one changes. Look for private keys, tokens, passwords, connection strings with credentials, and committed .env files. Names of variables, placeholders and values made up for a test are not secrets.
 
 Report each find as its file, line and commit. The value itself goes nowhere: not in your answer, a file or a command. Change nothing and push nothing.`,
     { label, phase: 'Pull request', schema: SECRET_SEARCH }
@@ -1484,7 +1683,7 @@ const triedResults = () => {
 const laterCommits = () =>
   pushedCommits
     .filter(({ hash }) => !approvedCommits.some((item) => item.hash === hash))
-    .map(({ hash, message }) => `- ${hash} ${message.split('\n')[0]}`);
+    .map((commit) => `- ${hashAndSubject(commit)}`);
 
 const describeGitHub = (reasons) => {
   const isJudged = githubReports.some(({ commit }) => commit === pushedCommit);
@@ -1533,6 +1732,11 @@ const commentBody = (reasons) => {
     approvedCommits && section('Commits after the review', laterCommits()),
     hasFixesOnGitHub() &&
       section('Review of those commits', describeFixesReview()),
+    pushedWithoutNumber.length &&
+      section(
+        'Commits without a number',
+        pushedWithoutNumber.map((commit) => `- ${hashAndSubject(commit)}`)
+      ),
     section('Checks on GitHub', describeGitHub(reasons)),
     section('Verification', triedResults()),
     section(
@@ -1612,7 +1816,9 @@ const publish = async (isStopped) => {
   if (changeReasons.length) return changeReasons;
 
   const unrelated = unrelatedCommits(search.branchCommits);
-  const commit = unrelated.length ? checkedCommit : search.commit;
+  const { commit, branchCommits: commitsToPush } = unrelated.length
+    ? lastPassed
+    : search;
   const commitReasons = unrelated.length
     ? [
         {
@@ -1628,6 +1834,7 @@ const publish = async (isStopped) => {
 
   pushedCommit = commit;
   pushedCommits = branchCommits;
+  pushedWithoutNumber = commitsWithoutNumber(commitsToPush);
 
   const label = 'publish pull request';
   const published = await askWithSkill('pr', pullRequestPrompt(isIncomplete), {
@@ -1920,14 +2127,19 @@ const draftToContinue = (branch, ownPullRequests) =>
 const continueBranch = async (name) => {
   const label = 'continue branch';
   const continuation = await ask(
-    `Bring the current directory to the branch ${name}, so that work can continue on it: run "git fetch origin", switch to ${name} with "git switch" if it is not the current branch, and fast-forward it to origin/${name} when it is behind. Commits it has and origin lacks stay. If the branches diverged, or it is in use in another worktree, stop there and report that as the problem. Rewrite and discard nothing, and push nothing.`,
+    `Bring the current directory to the branch ${name}, so that work can continue on it: run "git fetch origin", switch to ${name} with "git switch" if it is not the current branch, and fast-forward it to origin/${name} when it is behind. Commits it has and origin lacks stay. If the branches diverged, or it is in use in another worktree, stop there and report that as the problem. Rewrite and discard nothing, and push nothing. ${keepUncommitted()}`,
     { label, phase: 'Tickets', schema: CURRENT_BRANCH }
   );
   const problem = problemOf(continuation, label);
-  if (problem) return problem;
-  return continuation.branch === name
-    ? ''
-    : `The current branch is "${continuation.branch}"`;
+  return [
+    problem,
+    !problem &&
+      continuation.branch !== name &&
+      `The current branch is "${continuation.branch}"`,
+    problemWithRestored(continuation)
+  ]
+    .filter(Boolean)
+    .join('\n');
 };
 
 const numbersOf = (tickets) => tickets.map(({ number }) => number);
@@ -2059,12 +2271,15 @@ let { branch } = scope;
 let pullRequest = draft?.url;
 let branchCommits = [];
 let seenCommits = {};
-let checkedCommit;
+let lastPassed = { branchCommits: [] };
 let approvedCommits;
 let approvedCommit;
 let fixesReview;
 let pushedCommit = draft?.head;
 let pushedCommits = [];
+let pushedWithoutNumber = commitsWithoutNumber(
+  draft?.commits.filter(({ pushed }) => pushed) ?? []
+);
 const githubReports = [];
 let isReady = false;
 let latestResults = [];
@@ -2124,18 +2339,19 @@ if (draft) {
   branch = draft.branch;
 } else if (queue.length && isMainOrDetached(branch)) {
   const creation = await createBranch();
-  if (creation.problem)
-    return stopped(`The branch could not be created: ${creation.problem}`);
-  if (!isValidBranch(creation.branch))
-    return stopped(
-      `The new branch "${creation.branch}" needs a name like feat/export-mockup, without "spec-". Rename it, then launch the same command again.`
-    );
+  if (creation.problem) return stopped(creation.problem);
   branch = creation.branch;
 }
 
 if (openTickets.length) {
   const installReasons = await installDependencies();
   if (installReasons.length) return ended(installReasons);
+
+  const documents = uncommittedDocumentPaths();
+  if (documents.length) {
+    const commitReasons = await commitDocuments(documents);
+    if (commitReasons.length) return ended(commitReasons);
+  }
 }
 
 let stop;
