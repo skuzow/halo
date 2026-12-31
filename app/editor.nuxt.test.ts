@@ -544,7 +544,7 @@ describe('editor', () => {
     await startBusyRetry();
 
     captureAnswers(pngAnswer);
-    vi.advanceTimersByTime(10_000);
+    vi.advanceTimersByTime(20_000);
     vi.useRealTimers();
 
     await reachPath('/editor');

@@ -196,29 +196,36 @@ describe('create form', () => {
     }
   );
 
-  it('says Halo is trying again when it is busy, and asks once more after 10 seconds', async () => {
-    await mountCreatePage();
+  it.each([
+    ['Light', 'light'],
+    ['Dark', 'dark']
+  ])(
+    'says Halo is trying again when it is busy, and asks for the same %s Capture once more after 20 seconds',
+    async (option, colourScheme) => {
+      await mountCreatePage();
+      await colourSchemeOption(option).trigger('click');
 
-    await startBusyRetry('vuejs.org/guide');
-    await createForm().trigger('submit');
-    vi.advanceTimersByTime(9000);
-    await flushPromises();
+      await startBusyRetry('vuejs.org/guide');
+      await createForm().trigger('submit');
+      vi.advanceTimersByTime(19_000);
+      await flushPromises();
 
-    expect(formStatus().attributes('aria-live')).toBe('polite');
-    expect(formStatus().classes()).not.toContain('text-destructive');
-    expect(generateButton().attributes('aria-disabled')).toBe('true');
-    expect(generateButton().find('.animate-spin').exists()).toBe(true);
-    expect(askedCaptures()).toHaveLength(1);
+      expect(formStatus().attributes('aria-live')).toBe('polite');
+      expect(formStatus().classes()).not.toContain('text-destructive');
+      expect(generateButton().attributes('aria-disabled')).toBe('true');
+      expect(generateButton().find('.animate-spin').exists()).toBe(true);
+      expect(askedCaptures()).toHaveLength(1);
 
-    vi.advanceTimersByTime(1000);
+      vi.advanceTimersByTime(1000);
 
-    await vi.waitFor(() =>
-      expect(askedCaptures()).toEqual([
-        { address: 'https://vuejs.org/guide', colourScheme: 'light' },
-        { address: 'https://vuejs.org/guide', colourScheme: 'light' }
-      ])
-    );
-  });
+      await vi.waitFor(() =>
+        expect(askedCaptures()).toEqual([
+          { address: 'https://vuejs.org/guide', colourScheme },
+          { address: 'https://vuejs.org/guide', colourScheme }
+        ])
+      );
+    }
+  );
 
   it.each([
     ['busy', 503, 'Halo is busy. Try again later, or upload a screenshot.'],
@@ -240,7 +247,7 @@ describe('create form', () => {
       await startBusyRetry('vuejs.org/guide');
 
       captureFailsAs(kind, status);
-      vi.advanceTimersByTime(10_000);
+      vi.advanceTimersByTime(20_000);
       await vi.waitFor(() => expect(formStatus().text()).toBe(message));
       vi.advanceTimersByTime(60_000);
       await flushPromises();
@@ -259,9 +266,9 @@ describe('create form', () => {
 
     await startBusyRetry('vuejs.org', {
       formLabel: 'Crear un mockup',
-      message: 'Halo está ocupado. Volviendo a intentarlo en unos segundos…'
+      message: 'Halo está ocupado. Volviendo a intentarlo en unos 20 segundos…'
     });
-    vi.advanceTimersByTime(10_000);
+    vi.advanceTimersByTime(20_000);
     await vi.waitFor(() =>
       expect(formStatus('Crear un mockup').text()).toBe(
         'Halo está ocupado. Inténtalo más tarde o sube una captura.'

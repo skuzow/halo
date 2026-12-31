@@ -2,7 +2,7 @@ import type { CaptureFailure } from '#layers/capture/shared/domain/capture';
 import type { ColourScheme } from '#layers/capture/shared/domain/colourScheme';
 import { CAPTURE_FAILURES } from '#layers/capture/shared/domain/capture';
 
-const RETRY_DELAY = 10_000;
+const RETRY_DELAY = 20_000;
 
 type CaptureRequest = { address: string; colourScheme: ColourScheme };
 
