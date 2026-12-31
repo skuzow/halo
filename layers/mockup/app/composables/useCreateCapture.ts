@@ -35,9 +35,14 @@ const IMAGE_PROBLEMS = {
   unreadable: true
 } satisfies Record<ImageProblem, true>;
 
+type Phase =
+  'capturing' | 'stillOpening' | 'retrying' | 'secondTry' | 'openingEditor';
+
+const SLOW_PAGE_DELAY = 8000;
+
 export type Status =
   | { tone: 'error'; key: `create.${Problem}`; about: 'address' | 'image' }
-  | { tone: 'info'; key: 'create.capturing' | 'create.retrying' };
+  | { tone: 'info'; key: `create.${Phase}`; wait?: number };
 
 type UploadReading = ScreenshotReading | { kind: EditorRefusal };
 
@@ -75,6 +80,10 @@ export const useCreateCapture = () => {
       key: `create.${kind}`,
       about: kind in IMAGE_PROBLEMS ? 'image' : 'address'
     };
+  };
+
+  const showPhase = (phase: Phase, wait?: number) => {
+    status.value = { tone: 'info', key: `create.${phase}`, wait };
   };
 
   const dropUploadCheck = () => {
@@ -126,7 +135,6 @@ export const useCreateCapture = () => {
     onNotOpened?: () => void
   ) => {
     handOffSource(source);
-    status.value = undefined;
 
     let isOpening = false;
 
@@ -145,20 +153,33 @@ export const useCreateCapture = () => {
     dropUploadCheck();
     const running = new AbortController();
     runningCapture.value = running;
-    status.value = { tone: 'info', key: 'create.capturing' };
+
+    let slowPageTimer: ReturnType<typeof setTimeout> | undefined;
+    const stopSlowPageTimer = () => clearTimeout(slowPageTimer);
+    running.signal.addEventListener('abort', stopSlowPageTimer);
+
+    const startTry = (phase: Phase) => {
+      showPhase(phase);
+      slowPageTimer = setTimeout(
+        () => showPhase('stillOpening'),
+        SLOW_PAGE_DELAY
+      );
+    };
+
+    startTry('capturing');
 
     const answer = await requestCapture(url, {
       signal: running.signal,
-      onRetry: () => {
-        status.value = { tone: 'info', key: 'create.retrying' };
-      }
+      onBusy: (wait) => {
+        stopSlowPageTimer();
+        showPhase('retrying', wait);
+      },
+      onSecondTry: () => startTry('secondTry')
     });
 
-    if (answer.kind === 'dropped') return;
+    stopSlowPageTimer();
 
-    const stopCapturing = () => {
-      if (runningCapture.value === running) runningCapture.value = undefined;
-    };
+    if (answer.kind === 'dropped') return;
 
     if (answer.kind === 'captured') {
       finishedCapture = {
@@ -166,10 +187,16 @@ export const useCreateCapture = () => {
         address: tidyWebAddress(url, typed),
         screenshot: answer.screenshot
       };
-      await openEditor(finishedCapture, stopCapturing);
+      showPhase('openingEditor');
+      await openEditor(finishedCapture, () => {
+        if (runningCapture.value !== running) return;
+
+        runningCapture.value = undefined;
+        if (status.value?.tone === 'info') status.value = undefined;
+      });
     } else {
       showProblem(answer.kind);
-      stopCapturing();
+      runningCapture.value = undefined;
     }
   };
 

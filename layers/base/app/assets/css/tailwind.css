@@ -264,6 +264,24 @@
   }
 }
 
+@utility emptying-ring {
+  stroke-dasharray: 100px;
+  animation: ring-empty var(--ring-length) linear forwards;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation-timing-function: steps(5, end);
+  }
+}
+
+@keyframes ring-empty {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -100px;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

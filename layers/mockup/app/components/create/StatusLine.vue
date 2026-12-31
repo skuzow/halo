@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CircleAlert, Globe } from '@lucide/vue';
+import { Check, CircleAlert, Globe } from '@lucide/vue';
 import type { Status } from '#layers/mockup/app/composables/useCreateCapture';
 
 const props = defineProps<{ id: string; status: Status | undefined }>();
@@ -11,10 +11,17 @@ const LOOKS = {
   error: 'text-destructive'
 } satisfies Record<Status['tone'], string>;
 
-const ICONS = { info: Globe, error: CircleAlert } satisfies Record<
-  Status['tone'],
-  unknown
->;
+const ICON_CLASSES = 'mr-2 inline-block size-4 align-[-3px]';
+
+const icon = computed(() => {
+  if (props.status?.tone === 'error') return CircleAlert;
+
+  return props.status?.key === 'create.openingEditor' ? Check : Globe;
+});
+
+const wait = computed(() =>
+  props.status?.tone === 'info' ? props.status.wait : undefined
+);
 </script>
 
 <template>
@@ -33,11 +40,8 @@ const ICONS = { info: Globe, error: CircleAlert } satisfies Record<
         props.status && LOOKS[props.status.tone]
       ]"
     >
-      <component
-        :is="ICONS[props.status.tone]"
-        v-if="props.status"
-        class="mr-2 inline-block size-4 align-[-3px]"
-      />
+      <CreateBusyRing v-if="wait" :wait="wait" :class="ICON_CLASSES" />
+      <component :is="icon" v-else-if="props.status" :class="ICON_CLASSES" />
       <output :id="props.id" aria-live="polite">{{
         props.status ? t(props.status.key) : ''
       }}</output>

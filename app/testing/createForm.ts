@@ -8,7 +8,16 @@ export const formStatus = (label?: string) => createForm(label).find('output');
 export const statusMessage = (label?: string) =>
   createForm(label).find('[data-slot="status-message"]');
 
-export const statusTone = () => statusMessage().attributes('data-tone');
+export const statusTone = (label?: string) =>
+  statusMessage(label).attributes('data-tone');
+
+export const statusIcon = (label?: string) => {
+  const icons = statusMessage(label).findAll('svg');
+
+  return icons.length === 1 && icons[0]!.attributes('aria-hidden') === 'true'
+    ? icons[0]!.classes()
+    : [];
+};
 
 export const addressInput = () =>
   createForm().find<HTMLInputElement>('input[type="url"]');

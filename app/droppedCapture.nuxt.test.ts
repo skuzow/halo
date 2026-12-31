@@ -25,6 +25,7 @@ import {
   imageFile,
   isFieldCapturing,
   isFieldInvalid,
+  statusIcon,
   statusTone,
   submitAddress,
   transferFile,
@@ -35,7 +36,7 @@ import {
   imagesFailToDecode,
   imagesFailToDecodeLater
 } from './testing/imageDecoding';
-import { currentPath, reachPath } from './testing/navigation';
+import { currentPath, holdNavigation, reachPath } from './testing/navigation';
 import { settle } from './testing/settle';
 import { shotReading } from './testing/shot';
 import { slowFile } from './testing/slowFile';
@@ -57,13 +58,17 @@ vi.mock(import('#layers/mockup/app/utils/paintMockup'), () => ({
 }));
 
 const CAPTURING = 'Opening that page for a screenshot…';
+const SLOW = 'Still opening. Some pages take a little longer…';
 const UNREADABLE = "Couldn't read that image. Try another screenshot.";
 
 let mounted: Awaited<ReturnType<typeof mountSuspended>> | undefined;
 
-const mountCreatePage = async (errorHandler?: (error: unknown) => void) => {
+const mountCreatePage = async (
+  errorHandler?: (error: unknown) => void,
+  route = '/'
+) => {
   mounted = await mountSuspended(App, {
-    route: '/',
+    route,
     attachTo: document.body,
     global: { config: { errorHandler } }
   });
@@ -78,10 +83,14 @@ const requestSignals = () =>
     .mock.calls.filter(([url]) => url === '/api/capture')
     .map(([, request]) => request?.signal?.aborted);
 
-const startCapture = async (late = pngAnswer, address = 'vuejs.org') => {
+const startCapture = async (
+  late = pngAnswer,
+  address = 'vuejs.org',
+  formLabel?: string
+) => {
   const finish = captureFinishesLater(late);
   const asked = askedCaptures().length;
-  await submitAddress(address);
+  await submitAddress(address, formLabel);
   await askedFor(asked + 1);
 
   return async () => {
@@ -128,36 +137,6 @@ const watchNavigations = () => {
   onTestFinished(useRouter().beforeEach((to) => started(to.path)));
 
   return started;
-};
-
-const holdNavigation = () => {
-  let release = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  const arrived = vi.fn();
-  const stopHolding = useRouter().beforeEach(async () => {
-    arrived();
-    await held;
-  });
-  const ended = vi.fn();
-  const stopWatching = useRouter().afterEach(() => ended());
-  onTestFinished(() => {
-    stopHolding();
-    stopWatching();
-  });
-
-  return {
-    arrived: (times = 1) =>
-      vi.waitFor(() => expect(arrived).toHaveBeenCalledTimes(times)),
-    release: async () => {
-      release();
-      await vi.waitFor(() =>
-        expect(ended).toHaveBeenCalledTimes(arrived.mock.calls.length)
-      );
-      await settle();
-    }
-  };
 };
 
 const expectIdleForm = () => {
@@ -257,6 +236,83 @@ describe('editing the address while a Capture runs', () => {
 
     expectIdleForm();
     expect(askedCaptures()).toHaveLength(1);
+  });
+});
+
+describe('the slow page message of a Capture that is over', () => {
+  const pass = async (milliseconds: number) => {
+    vi.advanceTimersByTime(milliseconds);
+    await settle();
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  });
+
+  it('never appears after the Capture is dropped on its first try', async () => {
+    await mountCreatePage();
+    await startCapture();
+
+    await editAddress();
+    await pass(60_000);
+
+    expectIdleForm();
+  });
+
+  it('never appears after the Capture is dropped on its second try', async () => {
+    await mountCreatePage();
+    await startBusyRetry();
+    captureFinishesLater();
+    await pass(10_000);
+    expect(formStatus().text()).toBe('Trying that page again…');
+
+    await editAddress();
+    await pass(60_000);
+
+    expectIdleForm();
+  });
+
+  it('counts from the start of a newer Capture', async () => {
+    await mountCreatePage();
+    await startBusyRetry();
+    captureFinishesLater();
+    await pass(10_000);
+    await pass(5000);
+
+    await editAddress();
+    captureFinishesLater();
+    await submitAddress('skuz.link');
+    await pass(7999);
+    const underOlderTimer = formStatus().text();
+    await pass(1);
+
+    expect(underOlderTimer).toBe(CAPTURING);
+    expect(formStatus().text()).toBe(SLOW);
+  });
+
+  it('never replaces the error of a failed Capture', async () => {
+    await mountCreatePage();
+    const finish = await startCapture(unopenedAnswer);
+    await finish();
+    const error = formStatus().text();
+
+    await pass(60_000);
+
+    expect(error).toContain("Couldn't open that page.");
+    expect(formStatus().text()).toBe(error);
+  });
+
+  it('never replaces the opening of the editor', async () => {
+    await mountCreatePage();
+    const finish = await startCapture();
+    const navigation = holdNavigation();
+    await finish();
+    await navigation.arrived();
+
+    await pass(60_000);
+
+    expect(formStatus().text()).toBe('Opening the editor…');
+    await navigation.release();
   });
 });
 
@@ -372,6 +428,36 @@ describe('giving an image while a Capture runs', () => {
     expect(isFieldCapturing()).toBe(true);
   });
 
+  it('brings the pill back when the page turns out slow after an unusable one', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await mountCreatePage();
+    await startCapture();
+    await uploadFile(imageFile({ type: 'image/gif' }));
+    const underError = statusTone();
+
+    vi.advanceTimersByTime(8000);
+    await settle();
+
+    expect(underError).toBe('error');
+    expect(formStatus().text()).toBe(SLOW);
+    expect(statusTone()).toBe('info');
+  });
+
+  it('brings the pill back when the second try starts after an unusable one', async () => {
+    await mountCreatePage();
+    await startBusyRetry();
+    await uploadFile(imageFile({ type: 'image/gif' }));
+    const underError = statusTone();
+    captureFinishesLater();
+
+    vi.advanceTimersByTime(10_000);
+    await settle();
+
+    expect(underError).toBe('error');
+    expect(formStatus().text()).toBe('Trying that page again…');
+    expect(statusTone()).toBe('info');
+  });
+
   it('opens the editor with the Capture that finished before the image turned out unreadable', async () => {
     const decoding = imagesFailToDecodeLater();
     await mountCreatePage();
@@ -445,10 +531,13 @@ describe('leaving the Create page while a Capture runs', () => {
 });
 
 describe('opening the editor with a finished Capture', () => {
-  const recordFieldStates = () => {
-    const states: boolean[] = [];
+  const recordWhileFormExists = <State>(
+    read: () => State,
+    formLabel?: string
+  ) => {
+    const states: State[] = [];
     const observer = new MutationObserver(() => {
-      if (createForm().exists()) states.push(isFieldCapturing());
+      if (createForm(formLabel).exists()) states.push(read());
     });
     observer.observe(document.body, {
       attributes: true,
@@ -467,7 +556,7 @@ describe('opening the editor with a finished Capture', () => {
     await finish();
     await navigation.arrived();
     const whileOpening = isFieldCapturing();
-    const states = recordFieldStates();
+    const states = recordWhileFormExists(isFieldCapturing);
 
     await navigation.release();
     await vi.waitFor(() => expect(createForm().exists()).toBe(false));
@@ -475,6 +564,30 @@ describe('opening the editor with a finished Capture', () => {
     expect(whileOpening).toBe(true);
     expect(states).not.toContain(false);
   });
+
+  it.each([
+    ['English', '/', 'Create a mockup', 'Opening the editor…'],
+    ['Spanish', '/es', 'Crear un mockup', 'Abriendo el editor…']
+  ])(
+    'says in %s that the editor is opening until it takes the place of the form',
+    async (_name, route, label, message) => {
+      await mountCreatePage(undefined, route);
+      const finish = await startCapture(pngAnswer, 'vuejs.org', label);
+      const navigation = holdNavigation();
+      await finish();
+      await navigation.arrived();
+      const opening = formStatus(label).element.innerHTML;
+      const icon = statusIcon(label);
+      const said = recordWhileFormExists(() => formStatus(label).text(), label);
+
+      await navigation.release();
+      await vi.waitFor(() => expect(createForm(label).exists()).toBe(false));
+
+      expect(opening).toBe(message);
+      expect(icon).toContain('lucide-check');
+      expect(said.filter((text) => text !== message)).toEqual([]);
+    }
+  );
 
   it.each([
     ['is refused', () => false],
@@ -504,6 +617,35 @@ describe('opening the editor with a finished Capture', () => {
       expectIdleForm();
     }
   );
+});
+
+describe('opening the editor with a given image', () => {
+  it.each(GIVING_AN_IMAGE)(
+    'shows no progress on %s one',
+    async (_name, give) => {
+      await mountCreatePage();
+      const navigation = holdNavigation();
+
+      await give(imageFile());
+      await navigation.arrived();
+
+      expectIdleForm();
+      expect(statusTone()).toBeUndefined();
+      await navigation.release();
+    }
+  );
+
+  it('takes the pill of a dropped Capture away', async () => {
+    await mountCreatePage();
+    await startCapture();
+    const navigation = holdNavigation();
+
+    await uploadFile(imageFile());
+    await navigation.arrived();
+
+    expectIdleForm();
+    await navigation.release();
+  });
 });
 
 describe('changing your mind while a finished Capture opens the editor', () => {
