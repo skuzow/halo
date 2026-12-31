@@ -17,7 +17,7 @@ const props = defineProps<{ wait: number }>();
       cy="8"
       r="6"
       pathLength="100"
-      class="emptying-ring stroke-foreground"
+      class="emptying-ring stroke-foreground motion-reduce:[animation-timing-function:steps(5,end)]"
     />
   </svg>
 </template>
