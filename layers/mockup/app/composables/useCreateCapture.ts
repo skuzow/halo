@@ -1,8 +1,11 @@
 import { isNavigationFailure } from 'vue-router';
 import type { CaptureFailure } from '#layers/capture/shared/domain/capture';
-import type { WebAddressReading } from '#layers/capture/shared/domain/webAddress';
-import type { ScreenshotReading } from '#layers/mockup/shared/domain/screenshot';
-import type { Source, Upload } from '#layers/mockup/shared/domain/source';
+import type { WebAddressRefusal } from '#layers/capture/shared/domain/webAddress';
+import type {
+  ScreenshotReading,
+  ScreenshotRefusal
+} from '#layers/mockup/shared/domain/screenshot';
+import type { Upload } from '#layers/mockup/shared/domain/source';
 import type {
   EditorRefusal,
   FinishedCapture,
@@ -19,12 +22,11 @@ import {
   takeEditorRefusal
 } from '#layers/mockup/app/utils/handOffSource';
 
-export type Refusal = Exclude<WebAddressReading | ScreenshotReading, Source>;
+export type Refusal = WebAddressRefusal | ScreenshotRefusal;
 
-type AddressProblem =
-  Exclude<WebAddressReading, Source>['kind'] | CaptureFailure;
+type AddressProblem = WebAddressRefusal['kind'] | CaptureFailure;
 
-type ImageProblem = Exclude<ScreenshotReading, Source>['kind'] | EditorRefusal;
+type ImageProblem = ScreenshotRefusal['kind'] | EditorRefusal;
 
 type Problem = AddressProblem | ImageProblem;
 
