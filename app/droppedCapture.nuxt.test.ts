@@ -22,6 +22,7 @@ import {
   formStatus,
   generateButton,
   imageFile,
+  isFieldCapturing,
   submitAddress,
   transferFile,
   uploadFile
@@ -47,8 +48,12 @@ const CAPTURING = 'Opening that page for a screenshot…';
 
 let mounted: Awaited<ReturnType<typeof mountSuspended>> | undefined;
 
-const mountCreatePage = async () => {
-  mounted = await mountSuspended(App, { route: '/', attachTo: document.body });
+const mountCreatePage = async (errorHandler?: (error: unknown) => void) => {
+  mounted = await mountSuspended(App, {
+    route: '/',
+    attachTo: document.body,
+    global: { config: { errorHandler } }
+  });
 };
 
 const askedFor = (count: number) =>
@@ -147,6 +152,7 @@ const expectIdleForm = () => {
   expect(formStatus().text()).toBe('');
   expect(generateButton().attributes('aria-disabled')).toBeUndefined();
   expect(generateButton().find('.animate-spin').exists()).toBe(false);
+  expect(isFieldCapturing()).toBe(false);
 };
 
 const busyAnswer = () => Response.json({ kind: 'busy' }, { status: 503 });
@@ -222,6 +228,7 @@ describe('editing the address while a Capture runs', () => {
       expect(currentPath()).toBe('/');
       expect(formStatus().text()).toBe(CAPTURING);
       expect(generateButton().attributes('aria-disabled')).toBe('true');
+      expect(isFieldCapturing()).toBe(true);
     }
   );
 
@@ -290,6 +297,7 @@ describe('giving an image while a Capture runs', () => {
 
       expect(formStatus().text()).toBe(message);
       expect(generateButton().attributes('aria-disabled')).toBe('true');
+      expect(isFieldCapturing()).toBe(true);
       expect(requestSignals()).toEqual([false]);
 
       await finish();
@@ -352,6 +360,68 @@ describe('leaving the Create page while a Capture runs', () => {
   });
 });
 
+describe('opening the editor with a finished Capture', () => {
+  const recordFieldStates = () => {
+    const states: boolean[] = [];
+    const observer = new MutationObserver(() => {
+      if (createForm().exists()) states.push(isFieldCapturing());
+    });
+    observer.observe(document.body, {
+      attributes: true,
+      childList: true,
+      subtree: true
+    });
+    onTestFinished(() => observer.disconnect());
+
+    return states;
+  };
+
+  it('keeps the field capturing until the editor takes the place of the form', async () => {
+    await mountCreatePage();
+    const finish = await startCapture();
+    const navigation = holdNavigation();
+    await finish();
+    await navigation.arrived();
+    const whileOpening = isFieldCapturing();
+    const states = recordFieldStates();
+
+    await navigation.release();
+    await vi.waitFor(() => expect(createForm().exists()).toBe(false));
+
+    expect(whileOpening).toBe(true);
+    expect(states).not.toContain(false);
+  });
+
+  it.each([
+    ['is refused', () => false],
+    [
+      'breaks',
+      () => {
+        throw new Error('The editor did not load');
+      }
+    ]
+  ])(
+    'goes back to an idle form when the way there %s',
+    async (_name, block) => {
+      await mountCreatePage(vi.fn());
+      const finish = await startCapture();
+      const arrived = vi.fn();
+      onTestFinished(
+        useRouter().beforeEach(() => {
+          arrived();
+          return block();
+        })
+      );
+
+      await finish();
+      await vi.waitFor(() => expect(arrived).toHaveBeenCalledOnce());
+      await settle();
+
+      expectIdleForm();
+    }
+  );
+});
+
 describe('changing your mind while a finished Capture opens the editor', () => {
   const openSlowly = async () => {
     await mountCreatePage();
@@ -382,6 +452,7 @@ describe('changing your mind while a finished Capture opens the editor', () => {
     expect(currentPath()).toBe('/');
     expect(formStatus().text()).toBe(CAPTURING);
     expect(generateButton().attributes('aria-disabled')).toBe('true');
+    expect(isFieldCapturing()).toBe(true);
   });
 
   it('opens the editor with an image given instead', async () => {
@@ -389,6 +460,7 @@ describe('changing your mind while a finished Capture opens the editor', () => {
     const file = imageFile();
 
     await uploadFile(file);
+    expect(isFieldCapturing()).toBe(false);
     await navigation.release();
 
     await expectEditorWith(file);

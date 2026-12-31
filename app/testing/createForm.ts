@@ -13,6 +13,12 @@ export const submitAddress = async (typed: string, formLabel?: string) => {
 export const generateButton = (formLabel?: string) =>
   createForm(formLabel).find<HTMLButtonElement>('button[type="submit"]');
 
+export const addressField = (formLabel?: string) =>
+  createForm(formLabel).find('[data-slot="input-group"]');
+
+export const isFieldCapturing = () =>
+  addressField().attributes('data-capturing') === 'true';
+
 export const imageFile = ({
   type = 'image/png',
   name = 'landing.png',

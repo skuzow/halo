@@ -85,12 +85,24 @@ export const useCreateCapture = () => {
     runningCapture.value?.abort();
   });
 
-  const openEditor = async (source: HandedOffSource) => {
+  const openEditor = async (
+    source: HandedOffSource,
+    onNotOpened?: () => void
+  ) => {
     handOffSource(source);
     status.value = undefined;
 
-    const failure = await navigateTo(localePath('/editor'));
-    if (isNavigationFailure(failure)) dropHandedOffSource(source);
+    let isOpening = false;
+
+    try {
+      const failure = await navigateTo(localePath('/editor'));
+      isOpening = !isNavigationFailure(failure);
+    } finally {
+      if (!isOpening) {
+        dropHandedOffSource(source);
+        onNotOpened?.();
+      }
+    }
   };
 
   const capture = async (url: string, typed: string) => {
@@ -108,18 +120,21 @@ export const useCreateCapture = () => {
 
     if (answer.kind === 'dropped') return;
 
+    const stopCapturing = () => {
+      if (runningCapture.value === running) runningCapture.value = undefined;
+    };
+
     if (answer.kind === 'captured') {
       finishedCapture = {
         kind: 'capture',
         address: tidyWebAddress(url, typed),
         screenshot: answer.screenshot
       };
-      await openEditor(finishedCapture);
+      await openEditor(finishedCapture, stopCapturing);
     } else {
       showProblem(answer.kind);
+      stopCapturing();
     }
-
-    if (runningCapture.value === running) runningCapture.value = undefined;
   };
 
   const openUpload = async (upload: Upload) => {

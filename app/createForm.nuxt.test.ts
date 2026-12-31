@@ -12,12 +12,14 @@ import {
   resetCaptures
 } from './testing/captureEndpoint';
 import {
+  addressField,
   createForm,
   dispatchTransfer,
   fileTransfer,
   formStatus,
   generateButton,
   imageFile,
+  isFieldCapturing,
   submitAddress as submit,
   transferFile,
   uploadFile
@@ -50,8 +52,6 @@ const field = () =>
   createForm().find<HTMLInputElement>(
     'input[aria-label="Website link or image"]'
   );
-
-const well = () => createForm().find('[data-slot="input-group"]');
 
 const onPlatform = (platform: string) => {
   vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
@@ -122,6 +122,22 @@ describe('create form', () => {
     expect(askedCaptures()).toHaveLength(1);
   });
 
+  it('runs a light around the field only while a Capture runs, silent for screen readers', async () => {
+    captureFinishesLater();
+    await mountCreatePage();
+    const idle = isFieldCapturing();
+    const idleLights = addressField().findAll(':scope > svg').length;
+
+    await submit('vuejs.org');
+
+    const lights = addressField().findAll(':scope > svg');
+    expect(idle).toBe(false);
+    expect(idleLights).toBe(0);
+    expect(isFieldCapturing()).toBe(true);
+    expect(lights).toHaveLength(1);
+    expect(lights[0]!.attributes('aria-hidden')).toBe('true');
+  });
+
   it.each([
     [
       'a page that cannot be opened',
@@ -162,6 +178,7 @@ describe('create form', () => {
       expect(formStatus().classes()).toContain('text-destructive');
       expect(field().element.value).toBe('vuejs.org/guide');
       expect(generateButton().attributes('aria-disabled')).toBeUndefined();
+      expect(isFieldCapturing()).toBe(false);
       expect(handOffSource).not.toHaveBeenCalled();
     }
   );
@@ -178,8 +195,10 @@ describe('create form', () => {
     expect(formStatus().classes()).not.toContain('text-destructive');
     expect(generateButton().attributes('aria-disabled')).toBe('true');
     expect(generateButton().find('.animate-spin').exists()).toBe(true);
+    expect(isFieldCapturing()).toBe(true);
     expect(askedCaptures()).toHaveLength(1);
 
+    captureFinishesLater();
     vi.advanceTimersByTime(1000);
 
     await vi.waitFor(() =>
@@ -188,6 +207,7 @@ describe('create form', () => {
         { address: 'https://vuejs.org/guide' }
       ])
     );
+    expect(isFieldCapturing()).toBe(true);
   });
 
   it.each([
@@ -219,6 +239,7 @@ describe('create form', () => {
       expect(formStatus().classes()).toContain('text-destructive');
       expect(field().element.value).toBe('vuejs.org/guide');
       expect(generateButton().attributes('aria-disabled')).toBeUndefined();
+      expect(isFieldCapturing()).toBe(false);
       expect(askedCaptures()).toHaveLength(2);
       expect(handOffSource).not.toHaveBeenCalled();
     }
@@ -592,13 +613,13 @@ describe('create form', () => {
       fileTransfer([imageFile()])
     );
     await nextTick();
-    const dragging = well().attributes('data-drag');
+    const dragging = addressField().attributes('data-drag');
     dispatchTransfer(document.body, 'dragleave', fileTransfer([imageFile()]));
     await nextTick();
 
     expect(over.defaultPrevented).toBe(true);
     expect(dragging).toBe('true');
-    expect(well().attributes('data-drag')).toBeUndefined();
+    expect(addressField().attributes('data-drag')).toBeUndefined();
   });
 
   it('ignores a drag that carries no files', async () => {
@@ -613,7 +634,7 @@ describe('create form', () => {
     await nextTick();
 
     expect(over.defaultPrevented).toBe(false);
-    expect(well().attributes('data-drag')).toBeUndefined();
+    expect(addressField().attributes('data-drag')).toBeUndefined();
   });
 
   it('takes the first file dropped anywhere on the page', async () => {
@@ -634,7 +655,7 @@ describe('create form', () => {
       kind: 'upload',
       file: first
     });
-    expect(well().attributes('data-drag')).toBeUndefined();
+    expect(addressField().attributes('data-drag')).toBeUndefined();
     expect(formStatus().text()).toBe('');
   });
 

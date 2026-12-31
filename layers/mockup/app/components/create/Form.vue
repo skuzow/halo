@@ -134,7 +134,7 @@ const pick = (event: Event) => {
     class="mx-auto grid w-full max-w-[760px] gap-3 px-6"
     @submit.prevent="generate"
   >
-    <UiInputGroup size="lg" :dragging="dragDepth > 0">
+    <UiInputGroup size="lg" :dragging="dragDepth > 0" :capturing="isCapturing">
       <UiInputGroupAddon>
         <Link />
       </UiInputGroupAddon>

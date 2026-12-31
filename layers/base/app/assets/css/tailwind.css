@@ -103,6 +103,9 @@
 :root,
 .dark {
   --radius: 16px;
+  --capturing-lap: 3s;
+  --capturing-width: 2px;
+  --capturing-tail: 0.25;
   color-scheme: dark;
   --background: #000000;
   --foreground: #ffffff;
@@ -222,6 +225,43 @@
 
 @utility sheen-panel {
   background-image: linear-gradient(var(--bevel-sheen), transparent 45%);
+}
+
+@utility capturing-outline {
+  x: calc(var(--capturing-width) / 2);
+  y: calc(var(--capturing-width) / 2);
+  width: calc(100% - var(--capturing-width));
+  height: calc(100% - var(--capturing-width));
+  rx: calc(var(--light-radius) - var(--capturing-width) / 2);
+}
+
+@utility capturing-dash {
+  --dash: calc(100px * var(--capturing-tail) * var(--share));
+  stroke-dasharray: var(--dash) calc(100px - var(--dash));
+  animation: capturing-lap var(--capturing-lap) linear infinite;
+}
+
+@utility capturing-pulse {
+  animation: capturing-pulse var(--capturing-lap) ease-in-out infinite;
+}
+
+@keyframes capturing-lap {
+  from {
+    stroke-dashoffset: var(--dash);
+  }
+  to {
+    stroke-dashoffset: calc(var(--dash) - 100px);
+  }
+}
+
+@keyframes capturing-pulse {
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 1;
+  }
 }
 
 @layer base {
