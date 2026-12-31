@@ -14,6 +14,7 @@ import {
 } from './testing/captureEndpoint';
 import {
   addressField,
+  addressInput,
   createForm,
   dispatchTransfer,
   fileTransfer,
@@ -56,11 +57,6 @@ const mountCreatePage = async (route = '/') => {
   return mounted;
 };
 
-const field = () =>
-  createForm().find<HTMLInputElement>(
-    'input[aria-label="Website link or image"]'
-  );
-
 const onPlatform = (platform: string) => {
   vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
 };
@@ -87,7 +83,10 @@ describe('create form', () => {
   it('offers a labelled field for a link and a Generate button', async () => {
     await mountCreatePage();
 
-    expect(field().attributes('placeholder')).toBe(
+    expect(addressInput().attributes('aria-label')).toBe(
+      'Website link or image'
+    );
+    expect(addressInput().attributes('placeholder')).toBe(
       'Paste a link, or drop an image here'
     );
     expect(createForm().find('button[type="submit"]').text()).toBe('Generate');
@@ -128,7 +127,7 @@ describe('create form', () => {
     expect(generateButton().text()).toBe('Generate');
     expect(formStatus().text()).toBe('Opening that page for a screenshot…');
     expect(statusTone()).not.toBe('error');
-    expect(field().attributes('aria-describedby')).toBeUndefined();
+    expect(addressInput().attributes('aria-describedby')).toBeUndefined();
     expect(askedCaptures()).toHaveLength(1);
   });
 
@@ -187,10 +186,10 @@ describe('create form', () => {
       await vi.waitFor(() => expect(formStatus().text()).toBe(message));
       expect(statusTone()).toBe('error');
       expect(isFieldInvalid()).toBe(true);
-      expect(field().attributes('aria-describedby')).toBe(
+      expect(addressInput().attributes('aria-describedby')).toBe(
         formStatus().attributes('id')
       );
-      expect(field().element.value).toBe('vuejs.org/guide');
+      expect(addressInput().element.value).toBe('vuejs.org/guide');
       expect(generateButton().attributes('aria-disabled')).toBeUndefined();
       expect(isFieldCapturing()).toBe(false);
       expect(handOffSource).not.toHaveBeenCalled();
@@ -252,10 +251,10 @@ describe('create form', () => {
       expect(formStatus().text()).toBe(message);
       expect(statusTone()).toBe('error');
       expect(isFieldInvalid()).toBe(true);
-      expect(field().attributes('aria-describedby')).toBe(
+      expect(addressInput().attributes('aria-describedby')).toBe(
         formStatus().attributes('id')
       );
-      expect(field().element.value).toBe('vuejs.org/guide');
+      expect(addressInput().element.value).toBe('vuejs.org/guide');
       expect(generateButton().attributes('aria-disabled')).toBeUndefined();
       expect(isFieldCapturing()).toBe(false);
       expect(askedCaptures()).toHaveLength(2);
@@ -370,7 +369,7 @@ describe('create form', () => {
     expect(statusTone()).toBe('error');
     expect(isFieldInvalid()).toBe(true);
     expect(formStatus().attributes('id')).toBeTruthy();
-    expect(field().attributes('aria-describedby')).toBe(
+    expect(addressInput().attributes('aria-describedby')).toBe(
       formStatus().attributes('id')
     );
   });
@@ -391,10 +390,10 @@ describe('create form', () => {
       );
       expect(statusTone()).toBe('error');
       expect(isFieldInvalid()).toBe(true);
-      expect(field().attributes('aria-describedby')).toBe(
+      expect(addressInput().attributes('aria-describedby')).toBe(
         formStatus().attributes('id')
       );
-      expect(document.activeElement).toBe(field().element);
+      expect(document.activeElement).toBe(addressInput().element);
     }
   );
 
@@ -428,7 +427,7 @@ describe('create form', () => {
 
     await submit('vuejs');
     const underMessage = help().classes();
-    await field().setValue('vuejs.');
+    await addressInput().setValue('vuejs.');
 
     expect(idle).not.toContain('invisible');
     expect(underMessage).toContain('invisible');
@@ -471,7 +470,7 @@ describe('create form', () => {
     await mountCreatePage();
     await submit('vuejs');
 
-    await field().setValue('vuejs.');
+    await addressInput().setValue('vuejs.');
 
     expect(formStatus().text()).toBe('');
   });
@@ -492,7 +491,7 @@ describe('create form', () => {
       'vuejs.org',
       'shadcn-vue.com'
     ]);
-    expect(field().element.value).toBe('vuejs.org');
+    expect(addressInput().element.value).toBe('vuejs.org');
     expect(formStatus().text()).toBe('');
     expect(askedCaptures()).toEqual([]);
   });
@@ -611,7 +610,7 @@ describe('create form', () => {
     );
     expect(statusTone()).toBe('error');
     expect(isFieldInvalid()).toBe(false);
-    expect(field().attributes('aria-describedby')).toBeUndefined();
+    expect(addressInput().attributes('aria-describedby')).toBeUndefined();
   });
 
   it.each(['image/png', 'image/jpeg', 'image/webp'])(
@@ -627,7 +626,7 @@ describe('create form', () => {
       );
       expect(statusTone()).toBe('error');
       expect(isFieldInvalid()).toBe(false);
-      expect(field().attributes('aria-describedby')).toBeUndefined();
+      expect(addressInput().attributes('aria-describedby')).toBeUndefined();
     }
   );
 
@@ -651,7 +650,7 @@ describe('create form', () => {
       );
       expect(statusTone()).toBe('error');
       expect(isFieldInvalid()).toBe(false);
-      expect(field().attributes('aria-describedby')).toBeUndefined();
+      expect(addressInput().attributes('aria-describedby')).toBeUndefined();
       expect(handOffSource).not.toHaveBeenCalled();
       expect(decode).not.toHaveBeenCalled();
     }
@@ -670,7 +669,7 @@ describe('create form', () => {
     );
     expect(statusTone()).toBe('error');
     expect(isFieldInvalid()).toBe(false);
-    expect(field().attributes('aria-describedby')).toBeUndefined();
+    expect(addressInput().attributes('aria-describedby')).toBeUndefined();
     expect(handOffSource).not.toHaveBeenCalled();
   });
 
@@ -740,7 +739,7 @@ describe('create form', () => {
     await mountCreatePage();
 
     const paste = dispatchTransfer(
-      field().element,
+      addressInput().element,
       'paste',
       fileTransfer([], 'vuejs.org')
     );

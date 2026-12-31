@@ -19,14 +19,14 @@ export const statusIcon = (label?: string) => {
     : [];
 };
 
-export const addressInput = () =>
-  createForm().find<HTMLInputElement>('input[type="url"]');
+export const addressInput = (formLabel?: string) =>
+  createForm(formLabel).find<HTMLInputElement>('input[type="url"]');
 
 export const isFieldInvalid = () =>
   addressInput().attributes('aria-invalid') === 'true';
 
 export const submitAddress = async (typed: string, formLabel?: string) => {
-  await createForm(formLabel).find('input[type="url"]').setValue(typed);
+  await addressInput(formLabel).setValue(typed);
   await createForm(formLabel).trigger('submit');
 };
 

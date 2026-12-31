@@ -112,7 +112,7 @@ const passRetryDelay = async () => {
 };
 
 const editAddress = (typed = 'vuejs.org/guide') =>
-  createForm().find('input[type="url"]').setValue(typed);
+  addressInput().setValue(typed);
 
 const pickSample = () =>
   createForm()
