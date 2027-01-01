@@ -5,13 +5,39 @@ export const createForm = (label = 'Create a mockup') =>
 
 export const formStatus = (label?: string) => createForm(label).find('output');
 
+export const statusMessage = (label?: string) =>
+  createForm(label).find('[data-slot="status-message"]');
+
+export const statusTone = (label?: string) =>
+  statusMessage(label).attributes('data-tone');
+
+export const statusIcon = (label?: string) => {
+  const icons = statusMessage(label).findAll('svg');
+
+  return icons.length === 1 && icons[0]!.attributes('aria-hidden') === 'true'
+    ? icons[0]!.classes()
+    : [];
+};
+
+export const addressInput = (formLabel?: string) =>
+  createForm(formLabel).find<HTMLInputElement>('input[type="url"]');
+
+export const isFieldInvalid = () =>
+  addressInput().attributes('aria-invalid') === 'true';
+
 export const submitAddress = async (typed: string, formLabel?: string) => {
-  await createForm(formLabel).find('input[type="url"]').setValue(typed);
+  await addressInput(formLabel).setValue(typed);
   await createForm(formLabel).trigger('submit');
 };
 
 export const generateButton = (formLabel?: string) =>
   createForm(formLabel).find<HTMLButtonElement>('button[type="submit"]');
+
+export const addressField = (formLabel?: string) =>
+  createForm(formLabel).find('[data-slot="input-group"]');
+
+export const isFieldCapturing = () =>
+  addressField().attributes('data-capturing') === 'true';
 
 export const imageFile = ({
   type = 'image/png',

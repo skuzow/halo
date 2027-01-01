@@ -2,6 +2,7 @@ import { mountSuspended } from '@nuxt/test-utils/runtime';
 import { DOMWrapper, flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './app.vue';
+import { imagesDecode } from './testing/imageDecoding';
 import { startBusyRetry } from './testing/busyRetry';
 import {
   askedCaptures,
@@ -16,6 +17,8 @@ import {
   fileTransfer,
   sampleButtons,
   formStatus,
+  isFieldInvalid,
+  statusTone,
   generateButton,
   imageFile,
   submitAddress,
@@ -403,6 +406,7 @@ const pickSwatch = async (hex: string) => {
 
 beforeEach(() => {
   readsAs(shotReading());
+  imagesDecode();
   vi.mocked(paintMockup).mockResolvedValue(true);
   vi.spyOn(
     HTMLCanvasElement.prototype,
@@ -684,7 +688,8 @@ describe('editor', () => {
       )
     );
     expect(currentPath()).toBe('/');
-    expect(formStatus().classes()).toContain('text-destructive');
+    expect(statusTone()).toBe('error');
+    expect(isFieldInvalid()).toBe(false);
     expect(paintMockup).not.toHaveBeenCalled();
   });
 

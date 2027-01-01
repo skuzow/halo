@@ -1,5 +1,5 @@
 import { expect, vi } from 'vitest';
-import { captureFailsAs } from './captureEndpoint';
+import { busyAnswer, captureAnswers } from './captureEndpoint';
 import { formStatus, submitAddress } from './createForm';
 
 export const startBusyRetry = async (
@@ -9,7 +9,7 @@ export const startBusyRetry = async (
     message = 'Halo is busy. Trying again in about 20 seconds…'
   }: { formLabel?: string; message?: string } = {}
 ) => {
-  captureFailsAs('busy', 503);
+  captureAnswers(busyAnswer);
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   await submitAddress(address, formLabel);
   await vi.waitFor(() => expect(formStatus(formLabel).text()).toBe(message));

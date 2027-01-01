@@ -6,12 +6,15 @@ import App from './app.vue';
 import { startBusyRetry } from './testing/busyRetry';
 import {
   askedCaptures,
+  busyAnswer,
   captureAnswers,
   captureFailsAs,
   captureFinishesLater,
   resetCaptures
 } from './testing/captureEndpoint';
 import {
+  addressField,
+  addressInput,
   chosenColourSchemes,
   colourSchemeChoice,
   colourSchemeOption,
@@ -21,11 +24,19 @@ import {
   formStatus,
   generateButton,
   imageFile,
+  isFieldCapturing,
+  isFieldInvalid,
+  statusIcon,
+  statusMessage,
+  statusTone,
   sampleButtons,
   submitAddress as submit,
   transferFile,
   uploadFile
 } from './testing/createForm';
+import { imagesDecode, imagesFailToDecode } from './testing/imageDecoding';
+import { passTime } from './testing/passTime';
+import { settle } from './testing/settle';
 import { reachPath } from './testing/navigation';
 import {
   detectSystemTheme,
@@ -59,13 +70,6 @@ const mountCreatePage = async (route = '/') => {
   return mounted;
 };
 
-const field = () =>
-  createForm().find<HTMLInputElement>(
-    'input[aria-label="Website link or image"]'
-  );
-
-const well = () => createForm().find('[data-slot="input-group"]');
-
 const switchTheme = (name: string) =>
   new DOMWrapper(
     document.querySelector(`footer button[aria-label="${name}"]`)
@@ -87,6 +91,7 @@ const help = () =>
     .findAll('p')
     .find((paragraph) => paragraph.find('kbd').exists())!;
 
+beforeEach(imagesDecode);
 beforeEach(startInLightSystem);
 
 afterEach(() => {
@@ -105,7 +110,10 @@ describe('create form', () => {
   it('offers a labelled field for a link and a Generate button', async () => {
     await mountCreatePage();
 
-    expect(field().attributes('placeholder')).toBe(
+    expect(addressInput().attributes('aria-label')).toBe(
+      'Website link or image'
+    );
+    expect(addressInput().attributes('placeholder')).toBe(
       'Paste a link, or drop an image here'
     );
     expect(createForm().find('button[type="submit"]').text()).toBe('Generate');
@@ -147,9 +155,25 @@ describe('create form', () => {
     expect(generateButton().find('.animate-spin').exists()).toBe(true);
     expect(generateButton().text()).toBe('Generate');
     expect(formStatus().text()).toBe('Opening that page for a screenshot…');
-    expect(formStatus().classes()).not.toContain('text-destructive');
-    expect(field().attributes('aria-describedby')).toBeUndefined();
+    expect(statusTone()).not.toBe('error');
+    expect(addressInput().attributes('aria-describedby')).toBeUndefined();
     expect(askedCaptures()).toHaveLength(1);
+  });
+
+  it('runs a light around the field only while a Capture runs, silent for screen readers', async () => {
+    captureFinishesLater();
+    await mountCreatePage();
+    const idle = isFieldCapturing();
+    const idleLights = addressField().findAll(':scope > svg').length;
+
+    await submit('vuejs.org');
+
+    const lights = addressField().findAll(':scope > svg');
+    expect(idle).toBe(false);
+    expect(idleLights).toBe(0);
+    expect(isFieldCapturing()).toBe(true);
+    expect(lights).toHaveLength(1);
+    expect(lights[0]!.attributes('aria-hidden')).toBe('true');
   });
 
   it.each([
@@ -189,9 +213,14 @@ describe('create form', () => {
       await submit('vuejs.org/guide');
 
       await vi.waitFor(() => expect(formStatus().text()).toBe(message));
-      expect(formStatus().classes()).toContain('text-destructive');
-      expect(field().element.value).toBe('vuejs.org/guide');
+      expect(statusTone()).toBe('error');
+      expect(isFieldInvalid()).toBe(true);
+      expect(addressInput().attributes('aria-describedby')).toBe(
+        formStatus().attributes('id')
+      );
+      expect(addressInput().element.value).toBe('vuejs.org/guide');
       expect(generateButton().attributes('aria-disabled')).toBeUndefined();
+      expect(isFieldCapturing()).toBe(false);
       expect(handOffSource).not.toHaveBeenCalled();
     }
   );
@@ -211,11 +240,13 @@ describe('create form', () => {
       await flushPromises();
 
       expect(formStatus().attributes('aria-live')).toBe('polite');
-      expect(formStatus().classes()).not.toContain('text-destructive');
+      expect(statusTone()).not.toBe('error');
       expect(generateButton().attributes('aria-disabled')).toBe('true');
       expect(generateButton().find('.animate-spin').exists()).toBe(true);
+      expect(isFieldCapturing()).toBe(true);
       expect(askedCaptures()).toHaveLength(1);
 
+      captureFinishesLater();
       vi.advanceTimersByTime(1000);
 
       await vi.waitFor(() =>
@@ -224,6 +255,7 @@ describe('create form', () => {
           { address: 'https://vuejs.org/guide', colourScheme }
         ])
       );
+      expect(isFieldCapturing()).toBe(true);
     }
   );
 
@@ -253,11 +285,80 @@ describe('create form', () => {
       await flushPromises();
 
       expect(formStatus().text()).toBe(message);
-      expect(formStatus().classes()).toContain('text-destructive');
-      expect(field().element.value).toBe('vuejs.org/guide');
+      expect(statusTone()).toBe('error');
+      expect(isFieldInvalid()).toBe(true);
+      expect(addressInput().attributes('aria-describedby')).toBe(
+        formStatus().attributes('id')
+      );
+      expect(addressInput().element.value).toBe('vuejs.org/guide');
       expect(generateButton().attributes('aria-disabled')).toBeUndefined();
+      expect(isFieldCapturing()).toBe(false);
       expect(askedCaptures()).toHaveLength(2);
       expect(handOffSource).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    [
+      'English',
+      '/',
+      'Create a mockup',
+      {
+        firstTry: 'Opening that page for a screenshot…',
+        slow: 'Still opening. Some pages take a little longer…',
+        busy: 'Halo is busy. Trying again in about 20 seconds…',
+        secondTry: 'Trying that page again…'
+      }
+    ],
+    [
+      'Spanish',
+      '/es',
+      'Crear un mockup',
+      {
+        firstTry: 'Abriendo esa página para capturarla…',
+        slow: 'Seguimos abriéndola. Algunas páginas tardan un poco más…',
+        busy: 'Halo está ocupado. Volviendo a intentarlo en unos 20 segundos…',
+        secondTry: 'Probando otra vez con esa página…'
+      }
+    ]
+  ])(
+    'says in %s what Halo is doing at each phase of both tries',
+    async (_name, route, label, says) => {
+      await mountCreatePage(route);
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const said = () => formStatus(label).element.innerHTML;
+      const finishFirstTry = captureFinishesLater(busyAnswer);
+
+      await submit('vuejs.org', label);
+      await passTime(7999);
+      expect(said()).toBe(says.firstTry);
+      expect(statusIcon(label)).toContain('lucide-globe');
+
+      await passTime(1);
+      expect(said()).toBe(says.slow);
+      expect(statusIcon(label)).toContain('lucide-globe');
+
+      finishFirstTry();
+      await settle();
+      captureFinishesLater();
+      await passTime(19_999);
+      expect(said()).toBe(says.busy);
+      const ring = statusMessage(label).find('svg[data-slot="busy-ring"]');
+      expect(statusIcon(label)).not.toEqual([]);
+      expect(statusIcon(label)).not.toContain('lucide-globe');
+      expect(ring.attributes('style')).toContain('--ring-length: 20000ms');
+
+      await passTime(1);
+      expect(askedCaptures()).toHaveLength(2);
+      expect(said()).toBe(says.secondTry);
+      expect(statusIcon(label)).toContain('lucide-globe');
+
+      await passTime(7999);
+      expect(said()).toBe(says.secondTry);
+
+      await passTime(1);
+      expect(said()).toBe(says.slow);
+      expect(statusTone(label)).toBe('info');
     }
   );
 
@@ -301,9 +402,10 @@ describe('create form', () => {
     expect(formStatus().text()).toBe(
       "That isn't a web address. Try one like vuejs.org."
     );
-    expect(formStatus().classes()).toContain('text-destructive');
+    expect(statusTone()).toBe('error');
+    expect(isFieldInvalid()).toBe(true);
     expect(formStatus().attributes('id')).toBeTruthy();
-    expect(field().attributes('aria-describedby')).toBe(
+    expect(addressInput().attributes('aria-describedby')).toBe(
       formStatus().attributes('id')
     );
   });
@@ -322,16 +424,89 @@ describe('create form', () => {
       expect(formStatus().text()).toBe(
         'Paste a link or add a screenshot first.'
       );
-      expect(formStatus().classes()).toContain('text-destructive');
-      expect(document.activeElement).toBe(field().element);
+      expect(statusTone()).toBe('error');
+      expect(isFieldInvalid()).toBe(true);
+      expect(addressInput().attributes('aria-describedby')).toBe(
+        formStatus().attributes('id')
+      );
+      expect(document.activeElement).toBe(addressInput().element);
     }
   );
+
+  it('shows progress as a raised pill and an error as a plain red line, each with its own silent icon', async () => {
+    captureFinishesLater();
+    await mountCreatePage();
+    await submit('vuejs.org');
+    const pill = statusMessage();
+    const pillClasses = pill.classes();
+    const pillIcons = pill.findAll('svg').map((icon) => icon.attributes());
+
+    await submit('vuejs');
+
+    const line = statusMessage();
+    const lineIcons = line.findAll('svg').map((icon) => icon.attributes());
+    expect(pillClasses).toContain('shadow-raised');
+    expect(pillClasses).not.toContain('text-destructive');
+    expect(pillIcons).toHaveLength(1);
+    expect(pillIcons[0]!.class).toContain('lucide-globe');
+    expect(pillIcons[0]!['aria-hidden']).toBe('true');
+    expect(line.classes()).toContain('text-destructive');
+    expect(line.classes()).not.toContain('shadow-raised');
+    expect(lineIcons).toHaveLength(1);
+    expect(lineIcons[0]!.class).toContain('lucide-circle-alert');
+    expect(lineIcons[0]!['aria-hidden']).toBe('true');
+  });
+
+  it('puts a message in the place of the help, which returns when the message clears', async () => {
+    await mountCreatePage();
+    const idle = help().classes();
+
+    await submit('vuejs');
+    const underMessage = help().classes();
+    await addressInput().setValue('vuejs.');
+
+    expect(idle).not.toContain('invisible');
+    expect(underMessage).toContain('invisible');
+    expect(help().classes()).not.toContain('invisible');
+    expect(statusMessage().find('svg').exists()).toBe(false);
+    expect(statusTone()).toBeUndefined();
+  });
+
+  it('announces every message in one polite region that holds only the sentence', async () => {
+    await mountCreatePage();
+    const region = formStatus();
+    const idle = region.element.innerHTML;
+    captureFailsAs('unopened', 502);
+
+    await submit('vuejs.org');
+    const progress = region.element.innerHTML;
+    await vi.waitFor(() => expect(statusTone()).toBe('error'));
+
+    expect(region.attributes('aria-live')).toBe('polite');
+    expect(formStatus().element).toBe(region.element);
+    expect(idle).toBe('');
+    expect(progress).toBe('Opening that page for a screenshot…');
+    expect(region.element.innerHTML).toBe(
+      "Couldn't open that page. Check the link, or upload a screenshot."
+    );
+  });
+
+  it('stops marking the field when an unusable image replaces an address error', async () => {
+    await mountCreatePage();
+    await submit('vuejs');
+    const underAddressError = isFieldInvalid();
+
+    await uploadFile(imageFile({ type: 'image/gif' }));
+
+    expect(underAddressError).toBe(true);
+    expect(isFieldInvalid()).toBe(false);
+  });
 
   it('clears the message once the field is edited', async () => {
     await mountCreatePage();
     await submit('vuejs');
 
-    await field().setValue('vuejs.');
+    await addressInput().setValue('vuejs.');
 
     expect(formStatus().text()).toBe('');
   });
@@ -350,7 +525,7 @@ describe('create form', () => {
       'vuejs.org',
       'shadcn-vue.com'
     ]);
-    expect(field().element.value).toBe('vuejs.org');
+    expect(addressInput().element.value).toBe('vuejs.org');
     expect(formStatus().text()).toBe('');
     expect(askedCaptures()).toEqual([]);
   });
@@ -449,7 +624,7 @@ describe('create form', () => {
       file
     });
     expect(formStatus().text()).toBe('');
-    expect(formStatus().classes()).not.toContain('text-destructive');
+    expect(statusTone()).not.toBe('error');
   });
 
   it.each([
@@ -467,7 +642,9 @@ describe('create form', () => {
     expect(formStatus().text()).toBe(
       "That file isn't a PNG, JPG or WebP. Try another screenshot."
     );
-    expect(formStatus().classes()).toContain('text-destructive');
+    expect(statusTone()).toBe('error');
+    expect(isFieldInvalid()).toBe(false);
+    expect(addressInput().attributes('aria-describedby')).toBeUndefined();
   });
 
   it.each(['image/png', 'image/jpeg', 'image/webp'])(
@@ -481,7 +658,9 @@ describe('create form', () => {
       expect(formStatus().text()).toBe(
         'That image is over 10 MB. Try a smaller screenshot.'
       );
-      expect(formStatus().classes()).toContain('text-destructive');
+      expect(statusTone()).toBe('error');
+      expect(isFieldInvalid()).toBe(false);
+      expect(addressInput().attributes('aria-describedby')).toBeUndefined();
     }
   );
 
@@ -503,11 +682,30 @@ describe('create form', () => {
           'That image has too many pixels. Try a smaller screenshot.'
         )
       );
-      expect(formStatus().classes()).toContain('text-destructive');
+      expect(statusTone()).toBe('error');
+      expect(isFieldInvalid()).toBe(false);
+      expect(addressInput().attributes('aria-describedby')).toBeUndefined();
       expect(handOffSource).not.toHaveBeenCalled();
       expect(decode).not.toHaveBeenCalled();
     }
   );
+
+  it('refuses an unreadable screenshot without leaving the page or marking the field', async () => {
+    imagesFailToDecode();
+    await mountCreatePage();
+
+    await uploadFile(imageFile());
+
+    await vi.waitFor(() =>
+      expect(formStatus().text()).toBe(
+        "Couldn't read that image. Try another screenshot."
+      )
+    );
+    expect(statusTone()).toBe('error');
+    expect(isFieldInvalid()).toBe(false);
+    expect(addressInput().attributes('aria-describedby')).toBeUndefined();
+    expect(handOffSource).not.toHaveBeenCalled();
+  });
 
   it('explains a screenshot with too many pixels in Spanish on /es', async () => {
     await mountCreatePage('/es');
@@ -575,7 +773,7 @@ describe('create form', () => {
     await mountCreatePage();
 
     const paste = dispatchTransfer(
-      field().element,
+      addressInput().element,
       'paste',
       fileTransfer([], 'vuejs.org')
     );
@@ -627,13 +825,13 @@ describe('create form', () => {
       fileTransfer([imageFile()])
     );
     await nextTick();
-    const dragging = well().attributes('data-drag');
+    const dragging = addressField().attributes('data-drag');
     dispatchTransfer(document.body, 'dragleave', fileTransfer([imageFile()]));
     await nextTick();
 
     expect(over.defaultPrevented).toBe(true);
     expect(dragging).toBe('true');
-    expect(well().attributes('data-drag')).toBeUndefined();
+    expect(addressField().attributes('data-drag')).toBeUndefined();
   });
 
   it('ignores a drag that carries no files', async () => {
@@ -648,7 +846,7 @@ describe('create form', () => {
     await nextTick();
 
     expect(over.defaultPrevented).toBe(false);
-    expect(well().attributes('data-drag')).toBeUndefined();
+    expect(addressField().attributes('data-drag')).toBeUndefined();
   });
 
   it('takes the first file dropped anywhere on the page', async () => {
@@ -669,7 +867,7 @@ describe('create form', () => {
       kind: 'upload',
       file: first
     });
-    expect(well().attributes('data-drag')).toBeUndefined();
+    expect(addressField().attributes('data-drag')).toBeUndefined();
     expect(formStatus().text()).toBe('');
   });
 
@@ -770,6 +968,24 @@ describe('create form', () => {
 });
 
 describe('Colour scheme of a Capture', () => {
+  it('sits under the status message and above the Samples', async () => {
+    await mountCreatePage();
+    const rows = [
+      addressField().element,
+      statusMessage().element,
+      colourSchemeChoice().element,
+      sampleButtons()[0]!.element
+    ];
+
+    const inPageOrder = rows.toSorted((one, other) =>
+      one.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING
+        ? -1
+        : 1
+    );
+
+    expect(inPageOrder).toEqual(rows);
+  });
+
   it.each([
     ['light', 'dark', 'Light'],
     ['dark', 'light', 'Dark']
@@ -900,7 +1116,7 @@ describe('Colour scheme of a Capture', () => {
       "That isn't a web address. Try one like vuejs.org."
     );
     expect(formStatus().text()).toBe('');
-    expect(field().element.value).toBe('vuejs');
+    expect(addressInput().element.value).toBe('vuejs');
   });
 
   it('is named in Spanish on /es', async () => {

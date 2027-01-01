@@ -1,7 +1,8 @@
 export type WebAddress = { kind: 'address'; url: string };
 
-export type WebAddressReading =
-  WebAddress | { kind: 'empty' } | { kind: 'invalid' };
+export type WebAddressRefusal = { kind: 'empty' } | { kind: 'invalid' };
+
+export type WebAddressReading = WebAddress | WebAddressRefusal;
 
 const SCHEME_AHEAD = /^[a-z][a-z0-9+.-]*:/i;
 

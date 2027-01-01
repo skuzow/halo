@@ -76,6 +76,7 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-ring-capturing: var(--ring-capturing);
   --color-knob: var(--knob);
   --color-thumb: var(--thumb);
   --color-overlay: var(--overlay);
@@ -103,6 +104,9 @@
 :root,
 .dark {
   --radius: 16px;
+  --capturing-lap: 3s;
+  --capturing-width: 2px;
+  --capturing-tail: 0.25;
   color-scheme: dark;
   --background: #000000;
   --foreground: #ffffff;
@@ -138,6 +142,7 @@
   --border: #ffffff24;
   --input: #ffffff5c;
   --ring: var(--primary-ink);
+  --ring-capturing: #ffffff73;
   --knob: var(--card);
   --thumb: #f6f7f8;
   --overlay: #000000b3;
@@ -198,6 +203,7 @@
   --border: #0b101524;
   --input: #0b101575;
   --ring: var(--primary-ink);
+  --ring-capturing: #0b101580;
   --knob: var(--background);
   --thumb: #ffffff;
   --overlay: #0b101566;
@@ -222,6 +228,57 @@
 
 @utility sheen-panel {
   background-image: linear-gradient(var(--bevel-sheen), transparent 45%);
+}
+
+@utility capturing-outline {
+  x: calc(var(--capturing-width) / 2);
+  y: calc(var(--capturing-width) / 2);
+  width: calc(100% - var(--capturing-width));
+  height: calc(100% - var(--capturing-width));
+  rx: calc(var(--light-radius) - var(--capturing-width) / 2);
+}
+
+@utility capturing-dash {
+  --dash: calc(100px * var(--capturing-tail) * var(--share));
+  stroke-dasharray: var(--dash) calc(100px - var(--dash));
+  animation: capturing-lap var(--capturing-lap) linear infinite;
+}
+
+@utility capturing-pulse {
+  animation: capturing-pulse var(--capturing-lap) ease-in-out infinite;
+}
+
+@keyframes capturing-lap {
+  from {
+    stroke-dashoffset: var(--dash);
+  }
+  to {
+    stroke-dashoffset: calc(var(--dash) - 100px);
+  }
+}
+
+@keyframes capturing-pulse {
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@utility emptying-ring {
+  stroke-dasharray: 100px;
+  animation: ring-empty var(--ring-length) linear forwards;
+}
+
+@keyframes ring-empty {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -100px;
+  }
 }
 
 @layer base {

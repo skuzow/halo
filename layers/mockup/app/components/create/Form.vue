@@ -26,6 +26,7 @@ const SAMPLES = ['skuz.link', 'vuejs.org', 'shadcn-vue.com'];
 const { t } = useI18n();
 const {
   status,
+  isAddressRefused,
   isCapturing,
   refuse,
   capture,
@@ -148,7 +149,7 @@ const pick = (event: Event) => {
     class="mx-auto grid w-full max-w-[760px] gap-3 px-6"
     @submit.prevent="generate"
   >
-    <UiInputGroup size="lg" :dragging="dragDepth > 0">
+    <UiInputGroup size="lg" :dragging="dragDepth > 0" :capturing="isCapturing">
       <UiInputGroupAddon>
         <Link />
       </UiInputGroupAddon>
@@ -159,10 +160,8 @@ const pick = (event: Event) => {
         autocomplete="url"
         :aria-label="t('create.field')"
         :placeholder="t('create.placeholder')"
-        :aria-invalid="status?.tone === 'error' || undefined"
-        :aria-describedby="
-          status?.tone === 'error' ? 'create-status' : undefined
-        "
+        :aria-invalid="isAddressRefused || undefined"
+        :aria-describedby="isAddressRefused ? 'create-status' : undefined"
       />
       <UiButton
         type="button"
@@ -188,6 +187,25 @@ const pick = (event: Event) => {
         <ArrowRight v-else />
       </UiButton>
     </UiInputGroup>
+    <label for="create-screenshot-picker" hidden>
+      {{ t('create.upload') }}
+    </label>
+    <input
+      id="create-screenshot-picker"
+      ref="picker"
+      type="file"
+      :accept="SCREENSHOT_TYPES.join(',')"
+      hidden
+      tabindex="-1"
+      @change="pick"
+    />
+    <CreateStatusLine id="create-status" :status="status">
+      <i18n-t keypath="create.help" tag="span">
+        <template #shortcut>
+          <UiKbd>{{ pasteShortcut }}</UiKbd>
+        </template>
+      </i18n-t>
+    </CreateStatusLine>
     <div class="flex items-center justify-center gap-3">
       <UiLabel :id="colourSchemeLabelId" as="span">
         {{ t('create.colourScheme.label') }}
@@ -209,37 +227,6 @@ const pick = (event: Event) => {
         </UiToggleGroupItem>
       </UiToggleGroup>
     </div>
-    <label for="create-screenshot-picker" hidden>
-      {{ t('create.upload') }}
-    </label>
-    <input
-      id="create-screenshot-picker"
-      ref="picker"
-      type="file"
-      :accept="SCREENSHOT_TYPES.join(',')"
-      hidden
-      tabindex="-1"
-      @change="pick"
-    />
-    <i18n-t
-      keypath="create.help"
-      tag="p"
-      class="text-prose text-center text-[13px]/5"
-    >
-      <template #shortcut>
-        <UiKbd>{{ pasteShortcut }}</UiKbd>
-      </template>
-    </i18n-t>
-    <output
-      id="create-status"
-      aria-live="polite"
-      :class="[
-        'min-h-5 text-center text-sm/5',
-        status?.tone === 'error' ? 'text-destructive' : 'text-prose'
-      ]"
-    >
-      {{ status ? t(status.key) : '' }}
-    </output>
     <div class="flex flex-wrap items-center justify-center gap-2">
       <span class="text-prose text-sm/5">{{ t('create.samples') }}</span>
       <UiButton

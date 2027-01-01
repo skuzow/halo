@@ -57,14 +57,26 @@ const waitToRetry = (signal: AbortSignal) =>
 
 export const requestCapture = async (
   request: CaptureRequest,
-  { onRetry, signal }: { onRetry: () => void; signal: AbortSignal }
+  {
+    onBusy,
+    onSecondTry,
+    signal
+  }: {
+    onBusy: (wait: number) => void;
+    onSecondTry: () => void;
+    signal: AbortSignal;
+  }
 ): Promise<CaptureAnswer> => {
   const first = await askOnce(request, signal);
 
   if (first.kind !== 'busy') return first;
 
-  onRetry();
+  onBusy(RETRY_DELAY);
   await waitToRetry(signal);
 
-  return signal.aborted ? { kind: 'dropped' } : askOnce(request, signal);
+  if (signal.aborted) return { kind: 'dropped' };
+
+  onSecondTry();
+
+  return askOnce(request, signal);
 };

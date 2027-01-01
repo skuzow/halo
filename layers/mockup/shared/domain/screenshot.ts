@@ -7,11 +7,10 @@ export const SCREENSHOT_MAX_BYTES = 10 * 1024 * 1024;
 
 const SCREENSHOT_MAX_PIXELS = 64_000_000;
 
-export type ScreenshotReading =
-  | Upload
-  | { kind: 'wrongType' }
-  | { kind: 'tooLarge' }
-  | { kind: 'tooManyPixels' };
+export type ScreenshotRefusal =
+  { kind: 'wrongType' } | { kind: 'tooLarge' } | { kind: 'tooManyPixels' };
+
+export type ScreenshotReading = Upload | ScreenshotRefusal;
 
 export const readScreenshot = (file: File): ScreenshotReading => {
   if (!SCREENSHOT_TYPES.includes(file.type)) {
