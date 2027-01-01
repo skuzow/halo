@@ -76,6 +76,7 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-ring-capturing: var(--ring-capturing);
   --color-knob: var(--knob);
   --color-thumb: var(--thumb);
   --color-overlay: var(--overlay);
@@ -141,6 +142,7 @@
   --border: #ffffff24;
   --input: #ffffff5c;
   --ring: var(--primary-ink);
+  --ring-capturing: #ffffff66;
   --knob: var(--card);
   --thumb: #f6f7f8;
   --overlay: #000000b3;
@@ -201,6 +203,7 @@
   --border: #0b101524;
   --input: #0b101575;
   --ring: var(--primary-ink);
+  --ring-capturing: #0b101580;
   --knob: var(--background);
   --thumb: #ffffff;
   --overlay: #0b101566;
