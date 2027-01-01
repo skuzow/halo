@@ -1,52 +1,100 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
-import { PNG_SIGNATURE } from './pngSignature';
+import type { BrowserSession, PageBehaviour } from './devToolsConversation';
+import { converse } from './devToolsConversation';
 
-export type BrowserAnswer = 'image' | 'rateLimited' | 'cannotOpen' | 'breaks';
+export type BrowserAnswer =
+  | PageBehaviour
+  | 'cannotConnect'
+  | 'opensSlowly'
+  | 'opensTooLate'
+  | 'rateLimited'
+  | 'usedUp';
 
-type ScreenshotOptions = Extract<BrowserRunScreenshotOptions, { url: string }>;
+const SESSIONS_PATH = '/v1/devtools/browser';
 
-export type BrowserRequest = { action: string; options: ScreenshotOptions };
-
-const refusal = (
-  status: number,
-  error: { code: number; message: string; detail?: string }
-) => Response.json({ success: false, errors: [error] }, { status });
-
-const ANSWERS: Record<BrowserAnswer, (address: string) => Response> = {
-  image: () =>
-    new Response(new Uint8Array(PNG_SIGNATURE), {
-      headers: { 'content-type': 'image/png' }
-    }),
-  rateLimited: () =>
-    refusal(429, { code: 2001, message: 'Rate limit exceeded' }),
-  cannotOpen: () =>
-    refusal(422, {
-      code: 5006,
-      message: 'Network connection closed.',
-      detail: 'Can also happen due to failure to resolve DNS.'
-    }),
-  breaks: (address) => {
-    throw new Error(`The browser broke at ${address}`);
-  }
+const OPENING_TIMES: Partial<Record<BrowserAnswer, number>> = {
+  opensSlowly: 2_000,
+  opensTooLate: 27_000
 };
 
-let answer: BrowserAnswer = 'image';
+const LIMIT_MESSAGES: Partial<Record<BrowserAnswer, string>> = {
+  rateLimited: 'Rate limit exceeded',
+  usedUp: 'Browser time limit exceeded for today'
+};
 
-let requests: BrowserRequest[] = [];
+let answer: BrowserAnswer = 'opens';
+
+let sessions: BrowserSession[] = [];
+
+const disconnections = new Map<string, () => void>();
+
+const openSession = (options: URLSearchParams) => {
+  const id = crypto.randomUUID();
+  sessions.push({
+    id,
+    options: Object.fromEntries(options),
+    visits: [],
+    screenshots: [],
+    closed: false
+  });
+
+  return Response.json({ sessionId: id });
+};
+
+const closeSession = (session: BrowserSession) => {
+  session.closed = true;
+  disconnections.get(session.id)?.();
+
+  return Response.json({ status: 'closed' });
+};
+
+const untilClosed = (session: BrowserSession) =>
+  new Promise<void>((resolve) => {
+    disconnections.set(session.id, resolve);
+  });
 
 export default class BrowserStandIn extends WorkerEntrypoint {
   answerWith(next: BrowserAnswer) {
     answer = next;
-    requests = [];
+    sessions = [];
   }
 
-  requests() {
-    return requests;
+  sessions() {
+    return sessions;
   }
 
-  quickAction(action: string, options: ScreenshotOptions) {
-    requests.push({ action, options });
+  override async fetch(request: Request) {
+    const { pathname, searchParams } = new URL(request.url);
+    const limitMessage = LIMIT_MESSAGES[answer];
 
-    return ANSWERS[answer](options.url);
+    if (limitMessage) return new Response(limitMessage, { status: 429 });
+
+    if (request.method === 'POST' && pathname === SESSIONS_PATH) {
+      await scheduler.wait(OPENING_TIMES[answer] ?? 0);
+
+      return openSession(searchParams);
+    }
+
+    const session = sessions.find(
+      ({ id }) => pathname === `${SESSIONS_PATH}/${id}`
+    );
+
+    if (!session) return new Response('Not found', { status: 404 });
+
+    if (request.method === 'DELETE') return closeSession(session);
+
+    if (answer === 'cannotConnect') {
+      return new Response('Internal server error', { status: 500 });
+    }
+
+    return this.converseIn(session, answer as PageBehaviour);
+  }
+
+  private converseIn(session: BrowserSession, behaviour: PageBehaviour) {
+    const { 0: client, 1: server } = new WebSocketPair();
+    converse(server, session, behaviour);
+    this.ctx.waitUntil(untilClosed(session).then(() => server.close()));
+
+    return new Response(null, { status: 101, webSocket: client });
   }
 }

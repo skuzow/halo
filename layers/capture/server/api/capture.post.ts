@@ -17,19 +17,23 @@ const isSentAsJson = (event: H3Event) =>
     ?.trim()
     .toLowerCase() === 'application/json';
 
-const readAddress = async (event: H3Event) => {
-  if (!isSentAsJson(event)) return undefined;
+const readCaptureRequest = async (event: H3Event) => {
+  if (!isSentAsJson(event)) return {};
 
   try {
-    return (await readBody<{ address?: unknown } | null>(event))?.address;
+    return (
+      (await readBody<{ address?: unknown; colourScheme?: unknown } | null>(
+        event
+      )) ?? {}
+    );
   } catch {
-    return undefined;
+    return {};
   }
 };
 
 export default defineEventHandler(async (event) => {
   const result = await useCaptureService(event).capture(
-    await readAddress(event),
+    await readCaptureRequest(event),
     getRequestHeader(event, 'cf-connecting-ip') ?? UNKNOWN_VISITOR
   );
 

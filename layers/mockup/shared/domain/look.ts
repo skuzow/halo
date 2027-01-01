@@ -28,11 +28,15 @@ export const CANVAS_SIZES: Record<CanvasName, Size> = {
 
 export const DEFAULT_CANVAS: CanvasName = '16:9';
 
-export const defaultLook = (accent: number, address = ''): Look => ({
+export const defaultLook = (
+  accent: number,
+  address = '',
+  frame: FrameName = 'dark'
+): Look => ({
   canvas: DEFAULT_CANVAS,
   style: 'glow',
   accent,
-  frame: 'dark',
+  frame,
   address,
   padding: 12,
   radius: 12,

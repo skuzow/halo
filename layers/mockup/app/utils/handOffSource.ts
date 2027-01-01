@@ -1,8 +1,10 @@
+import type { ColourScheme } from '#layers/capture/shared/domain/colourScheme';
 import type { Upload } from '#layers/mockup/shared/domain/source';
 
 export type FinishedCapture = {
   kind: 'capture';
   address: string;
+  colourScheme: ColourScheme;
   screenshot: Blob;
 };
 

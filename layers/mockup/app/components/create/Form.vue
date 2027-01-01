@@ -8,6 +8,7 @@ import {
   SCREENSHOT_TYPES,
   readScreenshot
 } from '#layers/mockup/shared/domain/screenshot';
+import { COLOUR_SCHEMES } from '#layers/capture/shared/domain/colourScheme';
 import { readWebAddress } from '#layers/capture/shared/domain/webAddress';
 
 const REFUSALS = new Set<string>([
@@ -23,8 +24,17 @@ const isRefusal = (reading: Source | Refusal): reading is Refusal =>
 const SAMPLES = ['skuz.link', 'vuejs.org', 'shadcn-vue.com'];
 
 const { t } = useI18n();
-const { status, isCapturing, refuse, capture, dropPendingSource, openUpload } =
-  useCreateCapture();
+const {
+  status,
+  isCapturing,
+  refuse,
+  capture,
+  dropPendingCapture,
+  dropPendingSource,
+  openUpload
+} = useCreateCapture();
+const { colourScheme, pickColourScheme } = useColourScheme();
+const colourSchemeLabelId = useId();
 
 const address = ref('');
 const field = useTemplateRef<ComponentPublicInstance>('field');
@@ -32,8 +42,12 @@ const picker = useTemplateRef<HTMLInputElement>('picker');
 
 watch(address, dropPendingSource);
 
+watch(colourScheme, (_chosen, previous) => {
+  if (previous) dropPendingCapture();
+});
+
 const generate = async () => {
-  if (isCapturing.value) return;
+  if (isCapturing.value || !colourScheme.value) return;
 
   const reading = readWebAddress(address.value);
 
@@ -44,7 +58,7 @@ const generate = async () => {
     return;
   }
 
-  await capture(reading.url, address.value);
+  await capture(reading.url, address.value, colourScheme.value);
 };
 
 const take = async (file: File) => {
@@ -174,6 +188,27 @@ const pick = (event: Event) => {
         <ArrowRight v-else />
       </UiButton>
     </UiInputGroup>
+    <div class="flex items-center justify-center gap-3">
+      <UiLabel :id="colourSchemeLabelId" as="span">
+        {{ t('create.colourScheme.label') }}
+      </UiLabel>
+      <UiToggleGroup
+        type="single"
+        variant="outline"
+        size="sm"
+        :aria-labelledby="colourSchemeLabelId"
+        :model-value="colourScheme ?? null"
+        @update:model-value="pickColourScheme"
+      >
+        <UiToggleGroupItem
+          v-for="option in COLOUR_SCHEMES"
+          :key="option"
+          :value="option"
+        >
+          {{ t(`create.colourScheme.${option}`) }}
+        </UiToggleGroupItem>
+      </UiToggleGroup>
+    </div>
     <label for="create-screenshot-picker" hidden>
       {{ t('create.upload') }}
     </label>
