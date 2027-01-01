@@ -12,7 +12,7 @@ const captionId = useId();
     role="region"
     :aria-labelledby="captionId"
     tabindex="0"
-    class="focus-visible:outline-ring mt-1 mb-6 overflow-x-auto rounded-[6px] focus-visible:outline-2 focus-visible:outline-offset-2"
+    class="focus-ring mt-1 mb-6 overflow-x-auto rounded-[6px]"
   >
     <table
       :class="columns > 2 ? 'min-w-[480px]' : 'min-w-0'"

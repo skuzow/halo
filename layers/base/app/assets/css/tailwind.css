@@ -222,6 +222,15 @@
     0 24px 48px -16px #0b101540;
 }
 
+@utility focus-ring {
+  &:focus-visible {
+    outline-color: var(--ring);
+    outline-style: solid;
+    outline-width: 2px;
+    outline-offset: 2px;
+  }
+}
+
 @utility sheen {
   background-image: linear-gradient(var(--bevel-hi-soft), transparent 70%);
 }

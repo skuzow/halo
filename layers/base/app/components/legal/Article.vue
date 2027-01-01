@@ -31,6 +31,13 @@ const documents = computed(() =>
   }))
 );
 
+const revealFocusedLink = ({ currentTarget }: FocusEvent) => {
+  const link = currentTarget as HTMLElement;
+  if (!link.matches(':focus-visible')) return;
+
+  link.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+};
+
 const currentSectionId = ref<string>();
 
 const markSection = (id: string) => {
@@ -69,15 +76,19 @@ onMounted(() => {
     class="site-container grid grid-cols-[minmax(0,640px)] justify-center pt-8 pb-24 min-[1100px]:grid-cols-[minmax(0,1fr)_minmax(0,640px)_minmax(0,1fr)] min-[1100px]:gap-x-12 min-[1100px]:pt-12"
   >
     <article :aria-labelledby="titleId" class="min-[1100px]:col-start-2">
-      <nav :aria-label="$t('legal.documents')">
+      <nav
+        :aria-label="$t('legal.documents')"
+        class="border-border mb-12 flow-root h-10 border-b"
+      >
         <ul
-          class="border-border mb-12 flex h-10 [scrollbar-width:none] gap-5 overflow-x-auto border-b"
+          class="-m-1 flex h-[calc(100%+--spacing(2))] scroll-px-1 [scrollbar-width:none] gap-5 overflow-x-auto p-1"
         >
           <li v-for="document in documents" :key="document.to" class="flex">
             <NuxtLinkLocale
               :to="document.to"
               :aria-current="document.current ? 'page' : undefined"
-              class="text-muted-foreground hover:text-foreground aria-[current=page]:text-foreground focus-visible:outline-ring relative flex items-center rounded-[6px] text-[13px]/4 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 aria-[current=page]:after:absolute aria-[current=page]:after:inset-x-0 aria-[current=page]:after:-bottom-px aria-[current=page]:after:h-0.5 aria-[current=page]:after:rounded-[2px] aria-[current=page]:after:bg-current"
+              class="text-muted-foreground hover:text-foreground aria-[current=page]:text-foreground focus-ring relative flex items-center text-[13px]/4 whitespace-nowrap focus-visible:rounded-[4px] aria-[current=page]:after:absolute aria-[current=page]:after:inset-x-0 aria-[current=page]:after:bottom-0 aria-[current=page]:after:h-px aria-[current=page]:after:rounded-[2px] aria-[current=page]:after:bg-current"
+              @focus="revealFocusedLink"
             >
               {{ $t(`legal.${document.key}.title`) }}
             </NuxtLinkLocale>
@@ -111,7 +122,7 @@ onMounted(() => {
       </header>
 
       <div
-        class="text-prose [&_:is(p,li,td)_a]:text-foreground [&_:is(p,li,td)_a]:decoration-foreground/35 [&_:is(p,li,td)_a:hover]:decoration-foreground [&_li]:marker:text-faint [&_strong]:text-foreground [&_h3]:text-foreground [&_code]:bg-secondary [&_code]:text-foreground font-sans text-base/[27px] [&_:is(p,li,td)_a]:underline [&_:is(p,li,td)_a]:decoration-1 [&_:is(p,li,td)_a]:underline-offset-4 [&_code]:rounded-[7px] [&_code]:px-1.5 [&_code]:py-px [&_code]:font-mono [&_code]:text-[13px]/5 [&_code]:whitespace-nowrap [&_h2+h3]:mt-0 [&_h3]:mt-7 [&_h3]:mb-2 [&_h3]:text-base/6 [&_h3]:font-semibold [&_li]:mb-2 [&_li]:pl-1 [&_ol]:mb-4 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:mb-4 [&_p]:text-pretty [&_strong]:font-semibold [&_ul]:mb-4 [&_ul]:list-disc [&_ul]:pl-5"
+        class="text-prose [&_:is(p,li,td)_a]:focus-ring [&_:is(p,li,td)_a]:text-foreground [&_:is(p,li,td)_a]:decoration-foreground/35 [&_:is(p,li,td)_a:hover]:decoration-foreground [&_li]:marker:text-faint [&_strong]:text-foreground [&_h3]:text-foreground [&_code]:bg-secondary [&_code]:text-foreground font-sans text-base/[27px] [&_:is(p,li,td)_a]:underline [&_:is(p,li,td)_a]:decoration-1 [&_:is(p,li,td)_a]:underline-offset-4 [&_code]:rounded-[7px] [&_code]:px-1.5 [&_code]:py-px [&_code]:font-mono [&_code]:text-[13px]/5 [&_code]:whitespace-nowrap [&_h2+h3]:mt-0 [&_h3]:mt-7 [&_h3]:mb-2 [&_h3]:text-base/6 [&_h3]:font-semibold [&_li]:mb-2 [&_li]:pl-1 [&_ol]:mb-4 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:mb-4 [&_p]:text-pretty [&_strong]:font-semibold [&_ul]:mb-4 [&_ul]:list-disc [&_ul]:pl-5"
       >
         <component :is="version?.default" />
       </div>
@@ -135,7 +146,7 @@ onMounted(() => {
             :aria-current="
               currentSectionId === section.id ? 'location' : undefined
             "
-            class="text-muted-foreground hover:text-foreground aria-[current=location]:text-foreground aria-[current=location]:border-foreground focus-visible:outline-ring -ml-px flex gap-2.5 border-l border-transparent py-[5px] pl-3 text-[13px]/[18px] focus-visible:outline-2 focus-visible:outline-offset-2"
+            class="text-muted-foreground hover:text-foreground aria-[current=location]:text-foreground aria-[current=location]:border-foreground focus-ring -ml-px flex gap-2.5 border-l border-transparent py-[5px] pl-3 text-[13px]/[18px] focus-visible:rounded-[4px]"
             @click="markSection(section.id)"
           >
             <span class="text-faint font-mono text-[11px]/[18px] font-medium">

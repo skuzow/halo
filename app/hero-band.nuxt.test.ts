@@ -511,7 +511,7 @@ describe('hero band', () => {
       expect(button?.classList).toContain('absolute');
       expect(button?.classList).toContain('right-4');
       expect(button?.classList).toContain('bottom-4');
-      expect(button?.classList).toContain('focus-visible:outline-ring');
+      expect(button?.classList).toContain('focus-ring');
       expect(button?.tabIndex).toBe(0);
       expect(button?.disabled).toBe(false);
 

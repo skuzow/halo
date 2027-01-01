@@ -1,7 +1,18 @@
 import { compile } from 'tailwindcss';
+import { readTailwindCss } from './tailwindCss';
 
 const REGISTERED_PROPERTY =
   /@property (--[\w-]+) \{[^}]*initial-value: ([^;]+);/g;
+
+const FOCUS_RING_UTILITY = /^@utility focus-ring \{.*?^\}/ms;
+
+const focusRingUtility = () => {
+  const [utility] = readTailwindCss().match(FOCUS_RING_UTILITY) ?? [];
+
+  if (!utility) throw new Error('tailwind.css has no focus-ring utility');
+
+  return utility;
+};
 
 const initialValues = (css: string) =>
   [...css.matchAll(REGISTERED_PROPERTY)]
@@ -17,7 +28,9 @@ const classesInUse = () => [
 ];
 
 export const injectUtilityStyles = async () => {
-  const { build } = await compile('@tailwind utilities;');
+  const { build } = await compile(
+    `${focusRingUtility()}\n@tailwind utilities;`
+  );
   const css = build(classesInUse());
   const style = document.createElement('style');
   // why: happy-dom ignores @property, so its initial values are set on every element
