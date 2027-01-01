@@ -9,11 +9,16 @@
     "field": "Enlace web o imagen",
     "placeholder": "Pega un enlace o suelta una imagen aquí",
     "generate": "Generar",
+    "colourScheme": {
+      "label": "Esquema de color",
+      "light": "Claro",
+      "dark": "Oscuro"
+    },
     "empty": "Primero pega un enlace o añade una captura de pantalla.",
     "invalid": "Eso no es una dirección web. Prueba con una como vuejs.org.",
     "capturing": "Abriendo esa página para capturarla…",
     "stillOpening": "Seguimos abriéndola. Algunas páginas tardan un poco más…",
-    "retrying": "Halo está ocupado. Volviendo a intentarlo en unos segundos…",
+    "retrying": "Halo está ocupado. Volviendo a intentarlo en unos 20 segundos…",
     "secondTry": "Probando otra vez con esa página…",
     "openingEditor": "Abriendo el editor…",
     "busy": "Halo está ocupado. Inténtalo más tarde o sube una captura.",
@@ -24,7 +29,7 @@
     "wrongType": "Ese archivo no es PNG, JPG ni WebP. Prueba con otra captura.",
     "tooLarge": "Esa imagen pasa de 10 MB. Prueba con una captura más pequeña.",
     "tooManyPixels": "Esa imagen tiene demasiados píxeles. Prueba con una captura más pequeña.",
-    "help": "Funciona con cualquier URL pública o un PNG, JPG o WebP. También puedes pegar una imagen con {shortcut} o soltarla en cualquier parte de la página.",
+    "help": "Funciona con cualquier URL pública o un PNG, JPG o WebP. También puedes pegar una imagen con {shortcut} o soltarla en cualquier parte de la página. Los sitios que no siguen el ajuste del sistema se ven igual en claro y en oscuro.",
     "unreadable": "No se pudo leer esa imagen. Prueba con otra captura."
   },
   "editor": {
@@ -67,7 +72,7 @@
       "label": "Estilo del fondo",
       "glow": "Brillo",
       "mesh": "Malla",
-      "blur": "Desenfoque",
+      "blur": "Difuso",
       "solid": "Sólido",
       "none": "Ninguno"
     },

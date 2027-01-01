@@ -6,7 +6,7 @@ export const startBusyRetry = async (
   address = 'vuejs.org',
   {
     formLabel,
-    message = 'Halo is busy. Trying again in a few seconds…'
+    message = 'Halo is busy. Trying again in about 20 seconds…'
   }: { formLabel?: string; message?: string } = {}
 ) => {
   captureAnswers(busyAnswer);

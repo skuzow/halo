@@ -20,6 +20,8 @@ import {
 } from './testing/captureEndpoint';
 import {
   addressInput,
+  chosenColourSchemes,
+  colourSchemeOption,
   createForm,
   formStatus,
   generateButton,
@@ -120,6 +122,22 @@ const pickSample = () =>
     .find((button) => button.text() === 'skuz.link')!
     .trigger('click');
 
+const pickDark = () => colourSchemeOption('Dark').trigger('click');
+
+const switchToDarkTheme = async () => {
+  useColorMode().preference = 'dark';
+  await settle();
+  expect(chosenColourSchemes()).toEqual(['Dark']);
+};
+
+const CHANGING_THE_COLOUR_SCHEME = [
+  ['picking another Colour scheme', pickDark],
+  ['switching the theme', switchToDarkTheme]
+] as const;
+
+const typedAddress = () =>
+  createForm().find<HTMLInputElement>('input[type="url"]').element.value;
+
 const GIVING_AN_IMAGE = [
   ['uploading', uploadFile],
   ['pasting', transferFile('paste')],
@@ -164,6 +182,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
+  useColorMode().preference = 'light';
   vi.spyOn(globalThis, 'fetch');
   imagesDecode();
   vi.mocked(readShot).mockResolvedValue(shotReading());
@@ -178,6 +197,7 @@ afterEach(() => {
   mounted?.unmount();
   mounted = undefined;
   document.body.innerHTML = '';
+  useColorMode().preference = 'system';
 });
 
 describe('editing the address while a Capture runs', () => {
@@ -257,7 +277,7 @@ describe('the slow page message of a Capture that is over', () => {
     await mountCreatePage();
     await startBusyRetry();
     captureFinishesLater();
-    await passTime(10_000);
+    await passTime(20_000);
     expect(formStatus().text()).toBe('Trying that page again…');
 
     await editAddress();
@@ -270,7 +290,7 @@ describe('the slow page message of a Capture that is over', () => {
     await mountCreatePage();
     await startBusyRetry();
     captureFinishesLater();
-    await passTime(10_000);
+    await passTime(20_000);
     await passTime(5000);
 
     await editAddress();
@@ -307,6 +327,66 @@ describe('the slow page message of a Capture that is over', () => {
 
     expect(formStatus().text()).toBe('Opening the editor…');
     await navigation.release();
+  });
+});
+
+describe('changing the Colour scheme while a Capture runs', () => {
+  it.each(CHANGING_THE_COLOUR_SCHEME)(
+    'drops the Capture and keeps the address on %s',
+    async (_name, change) => {
+      await mountCreatePage();
+      const finish = await startCapture();
+      const navigations = watchNavigations();
+
+      await change();
+      expectIdleForm();
+      await finish();
+
+      expect(requestSignals()).toEqual([true]);
+      expectIdleForm();
+      expect(typedAddress()).toBe('vuejs.org');
+      expect(navigations).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(CHANGING_THE_COLOUR_SCHEME)(
+    'cancels a pending retry on %s',
+    async (_name, change) => {
+      await mountCreatePage();
+      await startBusyRetry();
+
+      await change();
+      expectIdleForm();
+      await passRetryDelay();
+
+      expectIdleForm();
+      expect(typedAddress()).toBe('vuejs.org');
+      expect(askedCaptures()).toHaveLength(1);
+    }
+  );
+
+  it('keeps the Capture running when the selected one is pressed', async () => {
+    await mountCreatePage();
+    await startCapture();
+
+    await colourSchemeOption('Light').trigger('click');
+
+    expect(requestSignals()).toEqual([false]);
+    expect(formStatus().text()).toBe(CAPTURING);
+  });
+
+  it('keeps the Capture running when the theme switches after a pick', async () => {
+    await mountCreatePage();
+    await pickDark();
+    await startCapture();
+
+    for (const theme of ['dark', 'light']) {
+      useColorMode().preference = theme;
+      await settle();
+    }
+
+    expect(requestSignals()).toEqual([false]);
+    expect(formStatus().text()).toBe(CAPTURING);
   });
 });
 
@@ -415,7 +495,7 @@ describe('giving an image while a Capture runs', () => {
 
     await vi.waitFor(() =>
       expect(formStatus().text()).toBe(
-        'Halo is busy. Trying again in a few seconds…'
+        'Halo is busy. Trying again in about 20 seconds…'
       )
     );
     expect(statusTone()).toBe('info');
@@ -443,7 +523,7 @@ describe('giving an image while a Capture runs', () => {
     const underError = statusTone();
     captureFinishesLater();
 
-    await passTime(10_000);
+    await passTime(20_000);
 
     expect(underError).toBe('error');
     expect(formStatus().text()).toBe('Trying that page again…');
@@ -661,6 +741,20 @@ describe('changing your mind while a finished Capture opens the editor', () => {
     expectIdleForm();
   });
 
+  it.each(CHANGING_THE_COLOUR_SCHEME)(
+    'stays on the Create page on %s',
+    async (_name, change) => {
+      const navigation = await openSlowly();
+
+      await change();
+      expectIdleForm();
+      await navigation.release();
+
+      expectIdleForm();
+      expect(typedAddress()).toBe('vuejs.org');
+    }
+  );
+
   it('keeps a newer Capture running', async () => {
     const navigation = await openSlowly();
 
@@ -753,6 +847,17 @@ describe('changing your mind while Halo reads the size of a screenshot', () => {
       expect(navigations).not.toHaveBeenCalled();
     }
   );
+
+  it('still opens the editor with the screenshot when the Colour scheme changes', async () => {
+    await mountCreatePage();
+    const { file, finishReading } = slowFile();
+    await uploadFile(file);
+
+    await pickDark();
+    await finishReading();
+
+    await expectEditorWith(file);
+  });
 
   it('drops the screenshot when the address is submitted', async () => {
     await mountCreatePage();

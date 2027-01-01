@@ -1,6 +1,6 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { flushPromises } from '@vue/test-utils';
+import { DOMWrapper, flushPromises } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import App from './app.vue';
 import { startBusyRetry } from './testing/busyRetry';
@@ -15,6 +15,9 @@ import {
 import {
   addressField,
   addressInput,
+  chosenColourSchemes,
+  colourSchemeChoice,
+  colourSchemeOption,
   createForm,
   dispatchTransfer,
   fileTransfer,
@@ -26,6 +29,7 @@ import {
   statusIcon,
   statusMessage,
   statusTone,
+  sampleButtons,
   submitAddress as submit,
   transferFile,
   uploadFile
@@ -33,6 +37,13 @@ import {
 import { imagesDecode, imagesFailToDecode } from './testing/imageDecoding';
 import { passTime } from './testing/passTime';
 import { settle } from './testing/settle';
+import { reachPath } from './testing/navigation';
+import {
+  detectSystemTheme,
+  startInLightSystem,
+  switchSystemTheme
+} from './testing/systemTheme';
+import { injectUtilityStyles } from './testing/utilityStyles';
 import {
   TOO_MANY_PIXELS,
   headerFile,
@@ -49,6 +60,8 @@ vi.mock(
   }
 );
 
+detectSystemTheme();
+
 let mounted: Awaited<ReturnType<typeof mountSuspended>> | undefined;
 
 const mountCreatePage = async (route = '/') => {
@@ -56,6 +69,18 @@ const mountCreatePage = async (route = '/') => {
 
   return mounted;
 };
+
+const switchTheme = (name: string) =>
+  new DOMWrapper(
+    document.querySelector(`footer button[aria-label="${name}"]`)
+  ).trigger('click');
+
+const keptInBrowser = () => ({
+  address: useRouter().currentRoute.value.fullPath,
+  cookies: document.cookie,
+  localStorage: { ...localStorage },
+  sessionStorage: { ...sessionStorage }
+});
 
 const onPlatform = (platform: string) => {
   vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
@@ -67,8 +92,10 @@ const help = () =>
     .find((paragraph) => paragraph.find('kbd').exists())!;
 
 beforeEach(imagesDecode);
+beforeEach(startInLightSystem);
 
 afterEach(() => {
+  useColorMode().preference = 'system';
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -107,7 +134,9 @@ describe('create form', () => {
     await submit(typed);
 
     await vi.waitFor(() =>
-      expect(askedCaptures()).toEqual([{ address: href }])
+      expect(askedCaptures()).toEqual([
+        { address: href, colourScheme: 'light' }
+      ])
     );
   });
 
@@ -196,32 +225,39 @@ describe('create form', () => {
     }
   );
 
-  it('says Halo is trying again when it is busy, and asks once more after 10 seconds', async () => {
-    await mountCreatePage();
+  it.each([
+    ['Light', 'light'],
+    ['Dark', 'dark']
+  ])(
+    'says Halo is trying again when it is busy, and asks for the same %s Capture once more after 20 seconds',
+    async (option, colourScheme) => {
+      await mountCreatePage();
+      await colourSchemeOption(option).trigger('click');
 
-    await startBusyRetry('vuejs.org/guide');
-    await createForm().trigger('submit');
-    vi.advanceTimersByTime(9000);
-    await flushPromises();
+      await startBusyRetry('vuejs.org/guide');
+      await createForm().trigger('submit');
+      vi.advanceTimersByTime(19_000);
+      await flushPromises();
 
-    expect(formStatus().attributes('aria-live')).toBe('polite');
-    expect(statusTone()).not.toBe('error');
-    expect(generateButton().attributes('aria-disabled')).toBe('true');
-    expect(generateButton().find('.animate-spin').exists()).toBe(true);
-    expect(isFieldCapturing()).toBe(true);
-    expect(askedCaptures()).toHaveLength(1);
+      expect(formStatus().attributes('aria-live')).toBe('polite');
+      expect(statusTone()).not.toBe('error');
+      expect(generateButton().attributes('aria-disabled')).toBe('true');
+      expect(generateButton().find('.animate-spin').exists()).toBe(true);
+      expect(isFieldCapturing()).toBe(true);
+      expect(askedCaptures()).toHaveLength(1);
 
-    captureFinishesLater();
-    vi.advanceTimersByTime(1000);
+      captureFinishesLater();
+      vi.advanceTimersByTime(1000);
 
-    await vi.waitFor(() =>
-      expect(askedCaptures()).toEqual([
-        { address: 'https://vuejs.org/guide' },
-        { address: 'https://vuejs.org/guide' }
-      ])
-    );
-    expect(isFieldCapturing()).toBe(true);
-  });
+      await vi.waitFor(() =>
+        expect(askedCaptures()).toEqual([
+          { address: 'https://vuejs.org/guide', colourScheme },
+          { address: 'https://vuejs.org/guide', colourScheme }
+        ])
+      );
+      expect(isFieldCapturing()).toBe(true);
+    }
+  );
 
   it.each([
     ['busy', 503, 'Halo is busy. Try again later, or upload a screenshot.'],
@@ -243,7 +279,7 @@ describe('create form', () => {
       await startBusyRetry('vuejs.org/guide');
 
       captureFailsAs(kind, status);
-      vi.advanceTimersByTime(10_000);
+      vi.advanceTimersByTime(20_000);
       await vi.waitFor(() => expect(formStatus().text()).toBe(message));
       vi.advanceTimersByTime(60_000);
       await flushPromises();
@@ -270,7 +306,7 @@ describe('create form', () => {
       {
         firstTry: 'Opening that page for a screenshot…',
         slow: 'Still opening. Some pages take a little longer…',
-        busy: 'Halo is busy. Trying again in a few seconds…',
+        busy: 'Halo is busy. Trying again in about 20 seconds…',
         secondTry: 'Trying that page again…'
       }
     ],
@@ -281,7 +317,7 @@ describe('create form', () => {
       {
         firstTry: 'Abriendo esa página para capturarla…',
         slow: 'Seguimos abriéndola. Algunas páginas tardan un poco más…',
-        busy: 'Halo está ocupado. Volviendo a intentarlo en unos segundos…',
+        busy: 'Halo está ocupado. Volviendo a intentarlo en unos 20 segundos…',
         secondTry: 'Probando otra vez con esa página…'
       }
     ]
@@ -305,12 +341,12 @@ describe('create form', () => {
       finishFirstTry();
       await settle();
       captureFinishesLater();
-      await passTime(9999);
+      await passTime(19_999);
       expect(said()).toBe(says.busy);
       const ring = statusMessage(label).find('svg[data-slot="busy-ring"]');
       expect(statusIcon(label)).not.toEqual([]);
       expect(statusIcon(label)).not.toContain('lucide-globe');
-      expect(ring.attributes('style')).toContain('--ring-length: 10000ms');
+      expect(ring.attributes('style')).toContain('--ring-length: 20000ms');
 
       await passTime(1);
       expect(askedCaptures()).toHaveLength(2);
@@ -331,9 +367,9 @@ describe('create form', () => {
 
     await startBusyRetry('vuejs.org', {
       formLabel: 'Crear un mockup',
-      message: 'Halo está ocupado. Volviendo a intentarlo en unos segundos…'
+      message: 'Halo está ocupado. Volviendo a intentarlo en unos 20 segundos…'
     });
-    vi.advanceTimersByTime(10_000);
+    vi.advanceTimersByTime(20_000);
     await vi.waitFor(() =>
       expect(formStatus('Crear un mockup').text()).toBe(
         'Halo está ocupado. Inténtalo más tarde o sube una captura.'
@@ -479,9 +515,7 @@ describe('create form', () => {
     await mountCreatePage();
     await submit('');
 
-    const samples = createForm().findAll(
-      'button[type="button"]:not([aria-label])'
-    );
+    const samples = sampleButtons();
     await samples
       .find((sample) => sample.text() === 'vuejs.org')!
       .trigger('click');
@@ -875,7 +909,7 @@ describe('create form', () => {
 
     expect(help().find('kbd').text()).toBe(shortcut);
     expect(help().text()).toBe(
-      `Works with any public URL or a PNG, JPG or WebP. You can also paste an image with ${shortcut} or drop it anywhere on the page.`
+      `Works with any public URL or a PNG, JPG or WebP. You can also paste an image with ${shortcut} or drop it anywhere on the page. Sites that don't follow the system setting look the same in light and dark.`
     );
   });
 
@@ -922,7 +956,7 @@ describe('create form', () => {
         .find((paragraph) => paragraph.find('kbd').exists())!
         .text()
     ).toBe(
-      'Funciona con cualquier URL pública o un PNG, JPG o WebP. También puedes pegar una imagen con Ctrl V o soltarla en cualquier parte de la página.'
+      'Funciona con cualquier URL pública o un PNG, JPG o WebP. También puedes pegar una imagen con Ctrl V o soltarla en cualquier parte de la página. Los sitios que no siguen el ajuste del sistema se ven igual en claro y en oscuro.'
     );
     expect(wrongType).toBe(
       'Ese archivo no es PNG, JPG ni WebP. Prueba con otra captura.'
@@ -930,5 +964,195 @@ describe('create form', () => {
     expect(tooLarge).toBe(
       'Esa imagen pasa de 10 MB. Prueba con una captura más pequeña.'
     );
+  });
+});
+
+describe('Colour scheme of a Capture', () => {
+  it('sits under the status message and above the Samples', async () => {
+    await mountCreatePage();
+    const rows = [
+      addressField().element,
+      statusMessage().element,
+      colourSchemeChoice().element,
+      sampleButtons()[0]!.element
+    ];
+
+    const inPageOrder = rows.toSorted((one, other) =>
+      one.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING
+        ? -1
+        : 1
+    );
+
+    expect(inPageOrder).toEqual(rows);
+  });
+
+  it.each([
+    ['light', 'dark', 'Light'],
+    ['dark', 'light', 'Dark']
+  ] as const)(
+    'starts from the %s theme Halo is showing on a %s system',
+    async (theme, system, option) => {
+      switchSystemTheme(system);
+      useColorMode().preference = theme;
+
+      await mountCreatePage();
+
+      expect(chosenColourSchemes()).toEqual([option]);
+    }
+  );
+
+  it.each([
+    ['light', 'Light'],
+    ['dark', 'Dark']
+  ] as const)(
+    'starts from the theme a %s system resolves to',
+    async (system, option) => {
+      switchSystemTheme(system);
+
+      await mountCreatePage();
+
+      expect(useColorMode().preference).toBe('system');
+      expect(chosenColourSchemes()).toEqual([option]);
+    }
+  );
+
+  it('follows theme switches until the person picks one', async () => {
+    await mountCreatePage();
+
+    await switchTheme('Dark theme');
+    const afterDark = chosenColourSchemes();
+    await switchTheme('Light theme');
+    const afterLight = chosenColourSchemes();
+    await colourSchemeOption('Dark').trigger('click');
+    await colourSchemeOption('Dark').trigger('click');
+    await switchTheme('Dark theme');
+    await switchTheme('Light theme');
+
+    expect(afterDark).toEqual(['Dark']);
+    expect(afterLight).toEqual(['Light']);
+    expect(chosenColourSchemes()).toEqual(['Dark']);
+  });
+
+  it('follows a system that switches theme', async () => {
+    await mountCreatePage();
+    expect(chosenColourSchemes()).toEqual(['Light']);
+
+    switchSystemTheme('dark');
+
+    await vi.waitFor(() => expect(chosenColourSchemes()).toEqual(['Dark']));
+  });
+
+  it('changes nothing when the selected option is pressed, so it still follows the theme', async () => {
+    await mountCreatePage();
+
+    await colourSchemeOption('Light').trigger('click');
+    const afterPress = chosenColourSchemes();
+    await switchTheme('Dark theme');
+
+    expect(afterPress).toEqual(['Light']);
+    expect(chosenColourSchemes()).toEqual(['Dark']);
+  });
+
+  it('starts from the theme again after leaving the page, and keeps the pick nowhere', async () => {
+    await mountCreatePage();
+    const kept = keptInBrowser();
+
+    await colourSchemeOption('Dark').trigger('click');
+    const keptAfterPick = keptInBrowser();
+    await useRouter().push('/privacy');
+    await reachPath('/privacy');
+    await useRouter().push('/');
+    await reachPath('/');
+
+    await vi.waitFor(() => expect(chosenColourSchemes()).toEqual(['Light']));
+    expect(keptAfterPick).toEqual(kept);
+  });
+
+  it.each([
+    ['a typed address', () => submit('vuejs.org')],
+    [
+      'a Sample',
+      async () => {
+        await sampleButtons()
+          .find((sample) => sample.text() === 'vuejs.org')!
+          .trigger('click');
+        await createForm().trigger('submit');
+      }
+    ]
+  ])('sends the pick with the Capture of %s', async (_name, generate) => {
+    await mountCreatePage();
+    await colourSchemeOption('Dark').trigger('click');
+
+    await generate();
+
+    await vi.waitFor(() =>
+      expect(askedCaptures()).toEqual([
+        { address: 'https://vuejs.org/', colourScheme: 'dark' }
+      ])
+    );
+  });
+
+  it('moves between the options with the arrow keys, without submitting', async () => {
+    await mountCreatePage();
+    const light = colourSchemeOption('Light');
+    const dark = colourSchemeOption('Dark');
+
+    (light.element as HTMLElement).focus();
+    await light.trigger('keydown', { key: 'ArrowRight' });
+
+    expect(document.activeElement).toBe(dark.element);
+    expect(dark.attributes('type')).toBe('button');
+  });
+
+  it('clears the message on a change, and keeps it when the selected option is pressed', async () => {
+    await mountCreatePage();
+    await submit('vuejs');
+
+    await colourSchemeOption('Light').trigger('click');
+    const afterSelected = formStatus().text();
+    await colourSchemeOption('Dark').trigger('click');
+
+    expect(afterSelected).toBe(
+      "That isn't a web address. Try one like vuejs.org."
+    );
+    expect(formStatus().text()).toBe('');
+    expect(addressInput().element.value).toBe('vuejs');
+  });
+
+  it('is named in Spanish on /es', async () => {
+    await mountCreatePage('/es');
+
+    expect(
+      colourSchemeChoice('Esquema de color')
+        .findAll('button')
+        .map((option) => option.text())
+    ).toEqual(['Claro', 'Oscuro']);
+  });
+});
+
+describe('keyboard focus on the Create page', () => {
+  it('rings every option, button and link', async () => {
+    await mountCreatePage();
+    const removeUtilityStyles = await injectUtilityStyles();
+    const controls = [
+      ...document.querySelectorAll<HTMLElement>('button, a[href]')
+    ];
+
+    const rings = controls.map((control) => {
+      control.focus();
+      const { outlineStyle, outlineWidth, outlineOffset } =
+        getComputedStyle(control);
+
+      return [
+        control.getAttribute('aria-label') ?? control.textContent.trim(),
+        `${outlineWidth} ${outlineStyle}, ${outlineOffset} away`
+      ];
+    });
+    removeUtilityStyles();
+
+    expect(rings.map(([name]) => name)).toEqual(
+      expect.arrayContaining(['Light', 'Dark', 'Upload image', 'Generate'])
+    );
+    expect(rings).toEqual(rings.map(([name]) => [name, '2px solid, 2px away']));
   });
 });

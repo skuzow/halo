@@ -2,22 +2,12 @@ import { mountSuspended } from '@nuxt/test-utils/runtime';
 import { DOMWrapper, flushPromises } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from './app.vue';
-import { script as colorModeScript } from '#build/color-mode-options.mjs';
+import { detectSystemTheme } from './testing/systemTheme';
 
-const runColorModeScriptInBrowserPreferringLight = () => {
-  vi.stubGlobal('matchMedia', (media: string) => ({
-    media,
-    matches: /prefers-color-scheme:\s*light/.test(media),
-    addEventListener: () => {},
-    removeEventListener: () => {}
-  }));
-  new Function(colorModeScript)();
-};
-
-runColorModeScriptInBrowserPreferringLight();
+detectSystemTheme();
 
 const preferenceAfterReload = () => {
-  runColorModeScriptInBrowserPreferringLight();
+  detectSystemTheme();
 
   return (window as { __NUXT_COLOR_MODE__?: { preference: string } })
     .__NUXT_COLOR_MODE__?.preference;

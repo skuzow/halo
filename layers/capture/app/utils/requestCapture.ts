@@ -1,7 +1,10 @@
 import type { CaptureFailure } from '#layers/capture/shared/domain/capture';
+import type { ColourScheme } from '#layers/capture/shared/domain/colourScheme';
 import { CAPTURE_FAILURES } from '#layers/capture/shared/domain/capture';
 
-const RETRY_DELAY = 10_000;
+const RETRY_DELAY = 20_000;
+
+type CaptureRequest = { address: string; colourScheme: ColourScheme };
 
 export type CaptureAnswer =
   | { kind: 'captured'; screenshot: Blob }
@@ -15,14 +18,14 @@ const readFailure = async (response: Response): Promise<CaptureFailure> => {
 };
 
 const send = async (
-  address: string,
+  request: CaptureRequest,
   signal: AbortSignal
 ): Promise<CaptureAnswer> => {
   try {
     const response = await fetch('/api/capture', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ address }),
+      body: JSON.stringify(request),
       signal
     });
 
@@ -35,10 +38,10 @@ const send = async (
 };
 
 const askOnce = async (
-  address: string,
+  request: CaptureRequest,
   signal: AbortSignal
 ): Promise<CaptureAnswer> => {
-  const answer = await send(address, signal);
+  const answer = await send(request, signal);
 
   return signal.aborted ? { kind: 'dropped' } : answer;
 };
@@ -53,7 +56,7 @@ const waitToRetry = (signal: AbortSignal) =>
   });
 
 export const requestCapture = async (
-  address: string,
+  request: CaptureRequest,
   {
     onBusy,
     onSecondTry,
@@ -64,7 +67,7 @@ export const requestCapture = async (
     signal: AbortSignal;
   }
 ): Promise<CaptureAnswer> => {
-  const first = await askOnce(address, signal);
+  const first = await askOnce(request, signal);
 
   if (first.kind !== 'busy') return first;
 
@@ -75,5 +78,5 @@ export const requestCapture = async (
 
   onSecondTry();
 
-  return askOnce(address, signal);
+  return askOnce(request, signal);
 };

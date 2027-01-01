@@ -79,3 +79,30 @@ export const transferFile = (type: 'paste' | 'drop') => async (file: File) => {
   dispatchTransfer(document.body, type, fileTransfer([file]));
   await flushPromises();
 };
+
+export const colourSchemeChoice = (label = 'Colour scheme') => {
+  const group = [
+    ...document.querySelectorAll<HTMLElement>('main form [role="group"]')
+  ].find((candidate) => {
+    const labelId = candidate.getAttribute('aria-labelledby');
+
+    return labelId && document.getElementById(labelId)?.textContent === label;
+  });
+
+  return new DOMWrapper(group);
+};
+
+export const colourSchemeOption = (name: string) =>
+  colourSchemeChoice()
+    .findAll('button')
+    .find((option) => option.text() === name)!;
+
+export const chosenColourSchemes = () =>
+  colourSchemeChoice()
+    .findAll('button[aria-pressed="true"]')
+    .map((option) => option.text());
+
+export const sampleButtons = () =>
+  createForm().findAll(
+    'button[type="button"]:not([aria-label]):not([aria-pressed])'
+  );

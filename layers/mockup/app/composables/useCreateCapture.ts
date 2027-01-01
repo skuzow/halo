@@ -1,5 +1,6 @@
 import { isNavigationFailure } from 'vue-router';
 import type { CaptureFailure } from '#layers/capture/shared/domain/capture';
+import type { ColourScheme } from '#layers/capture/shared/domain/colourScheme';
 import type { WebAddressRefusal } from '#layers/capture/shared/domain/webAddress';
 import type {
   ScreenshotReading,
@@ -103,12 +104,16 @@ export const useCreateCapture = () => {
   const editorRefusal = takeEditorRefusal();
   if (editorRefusal) showProblem(editorRefusal);
 
-  const dropPendingSource = () => {
-    dropUploadCheck();
+  const dropPendingCapture = () => {
     runningCapture.value?.abort();
     runningCapture.value = undefined;
     status.value = undefined;
     if (finishedCapture) dropHandedOffSource(finishedCapture);
+  };
+
+  const dropPendingSource = () => {
+    dropUploadCheck();
+    dropPendingCapture();
   };
 
   const isEditor = (path: string) => path === localePath('/editor');
@@ -154,7 +159,11 @@ export const useCreateCapture = () => {
     }
   };
 
-  const capture = async (url: string, typed: string) => {
+  const capture = async (
+    url: string,
+    typed: string,
+    colourScheme: ColourScheme
+  ) => {
     dropUploadCheck();
     const running = new AbortController();
     runningCapture.value = running;
@@ -173,14 +182,17 @@ export const useCreateCapture = () => {
 
     startTry('capturing');
 
-    const answer = await requestCapture(url, {
-      signal: running.signal,
-      onBusy: (wait) => {
-        stopSlowPageTimer();
-        showPhase({ kind: 'retrying', wait });
-      },
-      onSecondTry: () => startTry('secondTry')
-    });
+    const answer = await requestCapture(
+      { address: url, colourScheme },
+      {
+        signal: running.signal,
+        onBusy: (wait) => {
+          stopSlowPageTimer();
+          showPhase({ kind: 'retrying', wait });
+        },
+        onSecondTry: () => startTry('secondTry')
+      }
+    );
 
     stopSlowPageTimer();
 
@@ -190,6 +202,7 @@ export const useCreateCapture = () => {
       finishedCapture = {
         kind: 'capture',
         address: tidyWebAddress(url, typed),
+        colourScheme,
         screenshot: answer.screenshot
       };
       showPhase({ kind: 'openingEditor' });
@@ -229,6 +242,7 @@ export const useCreateCapture = () => {
     isCapturing,
     refuse,
     capture,
+    dropPendingCapture,
     dropPendingSource,
     openUpload
   };

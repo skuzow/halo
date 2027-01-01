@@ -5,7 +5,7 @@ const { size = 28 } = defineProps<{ size?: number }>();
 <template>
   <NuxtLinkLocale
     to="/"
-    class="text-foreground focus-visible:outline-ring inline-flex items-center gap-2.5 rounded-lg no-underline outline-none focus-visible:outline-2 focus-visible:outline-offset-2"
+    class="text-foreground focus-visible:outline-ring inline-flex items-center gap-2.5 rounded-lg no-underline focus-visible:outline-2 focus-visible:outline-offset-2"
   >
     <svg
       :width="size"

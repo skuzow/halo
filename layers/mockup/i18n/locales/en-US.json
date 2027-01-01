@@ -9,11 +9,16 @@
     "field": "Website link or image",
     "placeholder": "Paste a link, or drop an image here",
     "generate": "Generate",
+    "colourScheme": {
+      "label": "Colour scheme",
+      "light": "Light",
+      "dark": "Dark"
+    },
     "empty": "Paste a link or add a screenshot first.",
     "invalid": "That isn't a web address. Try one like vuejs.org.",
     "capturing": "Opening that page for a screenshot…",
     "stillOpening": "Still opening. Some pages take a little longer…",
-    "retrying": "Halo is busy. Trying again in a few seconds…",
+    "retrying": "Halo is busy. Trying again in about 20 seconds…",
     "secondTry": "Trying that page again…",
     "openingEditor": "Opening the editor…",
     "busy": "Halo is busy. Try again later, or upload a screenshot.",
@@ -24,7 +29,7 @@
     "wrongType": "That file isn't a PNG, JPG or WebP. Try another screenshot.",
     "tooLarge": "That image is over 10 MB. Try a smaller screenshot.",
     "tooManyPixels": "That image has too many pixels. Try a smaller screenshot.",
-    "help": "Works with any public URL or a PNG, JPG or WebP. You can also paste an image with {shortcut} or drop it anywhere on the page.",
+    "help": "Works with any public URL or a PNG, JPG or WebP. You can also paste an image with {shortcut} or drop it anywhere on the page. Sites that don't follow the system setting look the same in light and dark.",
     "unreadable": "Couldn't read that image. Try another screenshot."
   },
   "editor": {
