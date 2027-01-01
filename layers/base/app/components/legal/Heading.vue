@@ -19,7 +19,7 @@ const { id, number } = defineProps<{ id: string; number: string }>();
     <a
       :href="`#${id}`"
       :aria-label="$t('legal.anchor')"
-      class="text-faint hover:text-foreground focus-visible:outline-ring ml-2 inline-flex rounded-[6px] p-1 align-middle opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none [@media(hover:none)]:hidden"
+      class="text-faint hover:text-foreground focus-ring ml-2 inline-flex rounded-[6px] p-1 align-middle opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-offset-0 motion-reduce:transition-none [@media(hover:none)]:hidden"
     >
       <Link class="size-3.5" aria-hidden="true" />
     </a>
