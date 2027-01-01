@@ -41,7 +41,7 @@ const isCurrentPath = useIsCurrentPath();
             :key="document.to"
             :to="document.to"
             :aria-current="isCurrentPath(document.to) ? 'page' : undefined"
-            class="text-muted-foreground hover:text-foreground aria-[current=page]:text-foreground focus-visible:outline-ring rounded-[6px] text-[13px]/5 focus-visible:outline-2 focus-visible:outline-offset-2"
+            class="text-muted-foreground hover:text-foreground aria-[current=page]:text-foreground focus-ring rounded-[6px] text-[13px]/5"
           >
             {{ $t(`legal.${document.key}.link`) }}
           </NuxtLinkLocale>

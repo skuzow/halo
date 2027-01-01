@@ -30,7 +30,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
     v-bind="forwarded"
     :class="
       cn(
-        `data-[disabled]:text-faint data-[highlighted]:bg-accent hover:bg-accent focus:bg-accent focus-visible:outline-ring relative flex h-[34px] cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 font-sans text-sm/5 font-normal select-none focus-visible:outline-2 focus-visible:-outline-offset-2 data-[disabled]:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5`,
+        `data-[disabled]:text-faint data-[highlighted]:bg-accent hover:bg-accent focus:bg-accent focus-ring relative flex h-[34px] cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 font-sans text-sm/5 font-normal select-none focus-visible:-outline-offset-2 data-[disabled]:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5`,
         props.class
       )
     "

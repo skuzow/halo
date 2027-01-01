@@ -23,7 +23,7 @@ const { t } = useI18n();
         :aria-label="swatch.toUpperCase()"
         :aria-pressed="index === accent"
         :style="{ backgroundColor: swatch }"
-        class="focus-visible:outline-ring size-10 flex-none cursor-pointer rounded-sm border-0 p-0 shadow-[inset_0_1px_0_#ffffff26,inset_0_0_0_1px_#0000004d,0_0_0_1px_var(--border)] transition-transform duration-100 focus-visible:outline-2 focus-visible:outline-offset-2 active:scale-94 aria-pressed:shadow-[inset_0_1px_0_#ffffff26,0_0_0_2px_var(--card),0_0_0_4px_var(--primary-ink)] motion-reduce:transition-none"
+        class="focus-ring size-10 flex-none cursor-pointer rounded-sm border-0 p-0 shadow-[inset_0_1px_0_#ffffff26,inset_0_0_0_1px_#0000004d,0_0_0_1px_var(--border)] transition-transform duration-100 active:scale-94 aria-pressed:shadow-[inset_0_1px_0_#ffffff26,0_0_0_2px_var(--card),0_0_0_4px_var(--primary-ink)] aria-pressed:focus-visible:outline-offset-6 motion-reduce:transition-none"
         @click="emit('pick', index)"
       />
     </div>
