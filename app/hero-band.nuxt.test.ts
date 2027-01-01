@@ -251,14 +251,17 @@ describe('hero band', () => {
     }
   );
 
-  it('keeps the band min(100vh, 960px) tall instead of stretching to a taller screen', async () => {
+  it('keeps the band at least min(100vh, 960px) tall and grows it to the footer on a taller screen', async () => {
     await mountApp('/');
 
     const sizing = [...band()!.classList].filter((name) =>
-      /^(min-h|h|grow|flex-(1|\[))/.test(name)
+      /^(min-h|max-h|h|grow|flex-(1|\[))/.test(name)
     );
 
-    expect(sizing).toEqual(['min-h-[min(100vh,960px)]']);
+    expect(sizing).toHaveLength(2);
+    expect(sizing).toEqual(
+      expect.arrayContaining(['min-h-[min(100vh,960px)]', 'flex-[1_0_auto]'])
+    );
   });
 
   it('draws the gradient on a hidden canvas behind the content', async () => {
