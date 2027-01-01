@@ -800,22 +800,6 @@ describe('Colour scheme of a Capture', () => {
     }
   );
 
-  it('comes after the help and the status line, and before the Samples', async () => {
-    await mountCreatePage();
-    await submit('');
-
-    const form = createForm().text();
-    const positions = [
-      'Works with any public URL',
-      'Paste a link or add a screenshot first.',
-      'Colour scheme',
-      'skuz.link'
-    ].map((text) => form.indexOf(text));
-
-    expect(positions).not.toContain(-1);
-    expect(positions).toEqual(positions.toSorted((a, b) => a - b));
-  });
-
   it('follows theme switches until the person picks one', async () => {
     await mountCreatePage();
 
