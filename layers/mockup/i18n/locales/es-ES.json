@@ -69,7 +69,7 @@
       "label": "Estilo del fondo",
       "glow": "Brillo",
       "mesh": "Malla",
-      "blur": "Desenfoque",
+      "blur": "Difuso",
       "solid": "Sólido",
       "none": "Ninguno"
     },

@@ -1152,7 +1152,7 @@ describe('editor', () => {
       inspector('Opciones del mockup')
         .find('[role="group"][aria-label="Estilo del fondo"]')
         .text()
-    ).toBe('Brillo Malla Desenfoque Sólido Ninguno');
+    ).toBe('Brillo Malla Difuso Sólido Ninguno');
   });
 
   it('shows the four Swatches darkest first, named by hex, with the default Accent pressed', async () => {
