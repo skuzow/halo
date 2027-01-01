@@ -188,27 +188,6 @@ const pick = (event: Event) => {
         <ArrowRight v-else />
       </UiButton>
     </UiInputGroup>
-    <div class="flex items-center justify-center gap-3">
-      <UiLabel :id="colourSchemeLabelId" as="span">
-        {{ t('create.colourScheme.label') }}
-      </UiLabel>
-      <UiToggleGroup
-        type="single"
-        variant="outline"
-        size="sm"
-        :aria-labelledby="colourSchemeLabelId"
-        :model-value="colourScheme ?? null"
-        @update:model-value="pickColourScheme"
-      >
-        <UiToggleGroupItem
-          v-for="option in COLOUR_SCHEMES"
-          :key="option"
-          :value="option"
-        >
-          {{ t(`create.colourScheme.${option}`) }}
-        </UiToggleGroupItem>
-      </UiToggleGroup>
-    </div>
     <label for="create-screenshot-picker" hidden>
       {{ t('create.upload') }}
     </label>
@@ -240,6 +219,27 @@ const pick = (event: Event) => {
     >
       {{ status ? t(status.key) : '' }}
     </output>
+    <div class="flex items-center justify-center gap-3">
+      <UiLabel :id="colourSchemeLabelId" as="span">
+        {{ t('create.colourScheme.label') }}
+      </UiLabel>
+      <UiToggleGroup
+        type="single"
+        variant="outline"
+        size="sm"
+        :aria-labelledby="colourSchemeLabelId"
+        :model-value="colourScheme ?? null"
+        @update:model-value="pickColourScheme"
+      >
+        <UiToggleGroupItem
+          v-for="option in COLOUR_SCHEMES"
+          :key="option"
+          :value="option"
+        >
+          {{ t(`create.colourScheme.${option}`) }}
+        </UiToggleGroupItem>
+      </UiToggleGroup>
+    </div>
     <div class="flex flex-wrap items-center justify-center gap-2">
       <span class="text-prose text-sm/5">{{ t('create.samples') }}</span>
       <UiButton
