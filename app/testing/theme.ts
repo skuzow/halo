@@ -1,11 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { watch } from 'vue';
-
-const TAILWIND_CSS = join(
-  process.cwd(),
-  'layers/base/app/assets/css/tailwind.css'
-);
+import { readTailwindCss } from './tailwindCss';
 
 const THEME_BLOCK = /(?:^|\n)(:root,\s*\.dark|\.light) (\{[^}]*\})/g;
 
@@ -21,9 +15,7 @@ const themeBlocksOnEveryDescendant = (css: string) =>
 export const injectThemeTokens = () => {
   const style = document.createElement('style');
   // why: happy-dom does not inherit custom properties, so each theme block is applied to every descendant of the themed root
-  style.textContent = themeBlocksOnEveryDescendant(
-    readFileSync(TAILWIND_CSS, 'utf8')
-  );
+  style.textContent = themeBlocksOnEveryDescendant(readTailwindCss());
   document.head.appendChild(style);
 
   return () => style.remove();

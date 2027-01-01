@@ -1,7 +1,5 @@
-import { readFileSync } from 'node:fs';
 import { compile } from 'tailwindcss';
-
-const TAILWIND_CSS = 'layers/base/app/assets/css/tailwind.css';
+import { readTailwindCss } from './tailwindCss';
 
 const REGISTERED_PROPERTY =
   /@property (--[\w-]+) \{[^}]*initial-value: ([^;]+);/g;
@@ -9,8 +7,7 @@ const REGISTERED_PROPERTY =
 const FOCUS_RING_UTILITY = /^@utility focus-ring \{.*?^\}/ms;
 
 const focusRingUtility = () => {
-  const [utility] =
-    readFileSync(TAILWIND_CSS, 'utf8').match(FOCUS_RING_UTILITY) ?? [];
+  const [utility] = readTailwindCss().match(FOCUS_RING_UTILITY) ?? [];
 
   if (!utility) throw new Error('tailwind.css has no focus-ring utility');
 
