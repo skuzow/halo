@@ -16,4 +16,4 @@ A visual change goes into the artifact first and then into code. So does anythin
 
 The tokens live in `layers/base/app/assets/css/tailwind.css`: the colours and shadows as CSS variables in the dark theme block (`:root, .dark`) and the light one (`.light`), mapped to Tailwind in `@theme inline`, with the `sheen` and `sheen-panel` utilities below. A token changed in `tokens.json` changes there in both themes.
 
-Style components with Tailwind classes, and put shared CSS in a `.css` file. The fonts are self-hosted in `layers/base/public/fonts/`; never load one from a third-party host (ADR-0004).
+Style components with Tailwind classes, and put shared CSS in a `.css` file. Put the `focus-ring` utility of `tailwind.css` on every control that takes focus, in place of `focus-visible:outline-*` classes that draw the ring again; only a different offset goes next to it, such as `focus-visible:-outline-offset-2`. The slider and the input group are the exceptions: each draws the ring around itself while the thumb or input inside has focus. The fonts are self-hosted in `layers/base/public/fonts/`; never load one from a third-party host (ADR-0004).

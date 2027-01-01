@@ -81,7 +81,7 @@ onMounted(() => {
         class="border-border mb-12 flow-root h-10 border-b"
       >
         <ul
-          class="-m-1 flex h-[47px] scroll-px-1 [scrollbar-width:none] gap-5 overflow-x-auto p-1"
+          class="-m-1 flex h-[calc(100%+--spacing(2))] scroll-px-1 [scrollbar-width:none] gap-5 overflow-x-auto p-1"
         >
           <li v-for="document in documents" :key="document.to" class="flex">
             <NuxtLinkLocale
