@@ -277,8 +277,8 @@ describe('hero band', () => {
   });
 
   it.each([
-    ['dark', '#d4f53c', '#16181a', '#000000'],
-    ['light', '#c8e636', '#e4e7e8', '#ffffff']
+    ['dark', '#d0fa1e', '#16181a', '#000000'],
+    ['light', '#d0fa1e', '#e4e7e8', '#ffffff']
   ])(
     'draws the %s theme in its primary %s and secondary %s on %s',
     async (theme, primary, secondary, background) => {

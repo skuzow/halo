@@ -15,8 +15,8 @@ const titleId = useId();
 
 const title = computed(() => t(`legal.${documentKey}.title`));
 
-useSeoMeta({
-  title,
+usePageHead({
+  title: () => title.value,
   description: () => t(`legal.${documentKey}.description`)
 });
 

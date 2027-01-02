@@ -32,6 +32,14 @@ const themeItem = (name: string) =>
 const links = (selector: string) =>
   [...document.querySelectorAll(selector)].map((link) => new DOMWrapper(link));
 
+const drawingOf = (logo: DOMWrapper<Element>) => {
+  const drawing = logo.find('svg');
+  const width = Number(drawing.attributes('width'));
+  const height = Number(drawing.attributes('height'));
+
+  return { height, shape: width > height * 2 ? 'horizontal' : 'symbol' };
+};
+
 const languageSwitch = () =>
   new DOMWrapper(
     document.querySelector<HTMLElement>(
@@ -72,14 +80,46 @@ describe('app', () => {
     ['/', '/'],
     ['/es', '/es']
   ])(
-    'renders the header and footer on %s with the logo linking to %s',
+    'heads the page on %s with the horizontal logo, named Halo and linking to %s',
     async (route, home) => {
       const app = await mountApp(route);
 
-      expect(app.find('header a').attributes('href')).toBe(home);
-      expect(app.find('footer').exists()).toBe(true);
+      const logo = app.find('header a[aria-label="Halo"]');
+
+      expect(logo.attributes('href')).toBe(home);
+      expect(drawingOf(logo)).toEqual({ height: 28, shape: 'horizontal' });
+      expect(logo.find('svg').attributes('aria-hidden')).toBe('true');
     }
   );
+
+  it.each([
+    ['/', '/'],
+    ['/es', '/es']
+  ])(
+    'ends the page on %s with the symbol alone, named Halo and linking to %s',
+    async (route, home) => {
+      const app = await mountApp(route);
+
+      const logo = app.find('footer a[aria-label="Halo"]');
+
+      expect(logo.attributes('href')).toBe(home);
+      expect(drawingOf(logo)).toEqual({ height: 24, shape: 'symbol' });
+      expect(logo.find('svg').attributes('aria-hidden')).toBe('true');
+    }
+  );
+
+  it('cuts each logo of a page with its own mask', async () => {
+    await mountApp('/');
+
+    const masks = [...document.querySelectorAll('mask')].map(({ id }) => id);
+    const masked = [...document.querySelectorAll('[mask]')].map((shape) =>
+      shape.getAttribute('mask')
+    );
+
+    expect(masks).toHaveLength(2);
+    expect(new Set(masks).size).toBe(2);
+    expect(masked).toEqual(masks.map((id) => `url(#${id})`));
+  });
 
   it.each(['/', '/es'])(
     'keeps the plain header with only the logo on %s',

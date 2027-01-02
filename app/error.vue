@@ -7,9 +7,10 @@ const variant = computed(() => (error.status === 404 ? 'notFound' : 'generic'));
 
 const { t } = useI18n();
 
-useSeoMeta({
+usePageHead({
   title: () => t(`error.${variant.value}.title`),
-  description: () => t(`error.${variant.value}.description`)
+  description: () => t(`error.${variant.value}.description`),
+  hasAddress: false
 });
 </script>
 
