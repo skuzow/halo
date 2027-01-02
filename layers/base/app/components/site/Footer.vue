@@ -10,7 +10,7 @@ const isCurrentPath = useIsCurrentPath();
     <div class="site-container">
       <div class="flex flex-wrap items-center justify-between gap-4 pt-6 pb-5">
         <div class="flex flex-wrap items-center gap-3">
-          <SiteLogo :size="24" />
+          <SiteLogo :size="24" symbol-only />
           <span class="text-muted-foreground text-[13px]/5">
             {{ $t('site.tagline') }}
           </span>

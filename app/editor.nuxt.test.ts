@@ -811,8 +811,7 @@ describe('editor', () => {
     expect(
       header().find('a[aria-label="Back to Create"]').attributes('href')
     ).toBe('/');
-    expect(header().find('a svg').exists()).toBe(true);
-    expect(header().text()).toContain('Halo');
+    expect(header().find('a[aria-label="Halo"]').attributes('href')).toBe('/');
     expect(header().find('strong').text()).toBe('landing.png');
     expect(header().text()).toContain('Widescreen · 1920 × 1080');
     expect(document.querySelector('footer')).toBeNull();

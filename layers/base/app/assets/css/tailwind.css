@@ -53,8 +53,6 @@
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
-  --color-brand: var(--brand);
-  --color-brand-foreground: var(--brand-foreground);
   --color-primary-hi: var(--primary-hi);
   --color-primary-lo: var(--primary-lo);
   --color-primary-foreground: var(--primary-foreground);
@@ -115,8 +113,6 @@
   --popover: var(--card);
   --popover-foreground: var(--foreground);
   --primary: #d0fa1e;
-  --brand: #d4f53c;
-  --brand-foreground: #151800;
   --primary-hi: #e2ff7c;
   --primary-lo: #b0d800;
   --primary-foreground: #151800;
@@ -178,7 +174,6 @@
   --popover: var(--card);
   --popover-foreground: var(--foreground);
   --primary: #d0fa1e;
-  --brand: #c8e636;
   --primary-hi: #e4ff75;
   --primary-lo: #b8e100;
   --primary-ink: #4c5c00;
