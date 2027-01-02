@@ -482,8 +482,13 @@ describe('editor', () => {
   });
 
   it.each([
-    ['/', undefined, 'Create a mockup', 'Mockup editor'],
-    ['/es', 'Crear un mockup', 'Crear un mockup', 'Editor de mockups']
+    ['/', undefined, 'Halo - Create a mockup', 'Mockup editor - Halo'],
+    [
+      '/es',
+      'Crear un mockup',
+      'Halo - Crear un mockup',
+      'Editor de mockups - Halo'
+    ]
   ])(
     'titles Create on %s and announces the editor once a Capture opens it',
     async (route, formLabel, createTitle, editorTitle) => {

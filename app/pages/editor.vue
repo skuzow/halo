@@ -5,7 +5,10 @@ definePageMeta({ layout: 'editor', middleware: 'editor-source' });
 
 const { t } = useI18n();
 
-useSeoMeta({ title: () => t('editor.title') });
+usePageHead({
+  title: () => t('editor.title'),
+  description: () => t('create.lede')
+});
 
 const {
   namedSource,

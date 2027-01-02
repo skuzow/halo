@@ -6,7 +6,11 @@ definePageMeta({ layout: 'landing' });
 
 const { t } = useI18n();
 
-useSeoMeta({ title: () => t('create.title') });
+usePageHead({
+  title: () => t('create.title'),
+  description: () => t('create.lede'),
+  siteNameFirst: true
+});
 
 const hazeCanAnimate = ref(false);
 const hazePaused = ref(false);

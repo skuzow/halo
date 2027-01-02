@@ -1,4 +1,4 @@
-const SITE_URL = 'https://halo.skuzow.com';
+import { SITE_NAME, SITE_URL } from './layers/base/app/constants/site';
 
 export default defineNuxtConfig({
   compatibilityDate: '2026-10-23',
@@ -39,7 +39,7 @@ export default defineNuxtConfig({
 
   site: {
     url: SITE_URL,
-    name: 'Halo',
+    name: SITE_NAME,
     indexable: false
   },
 

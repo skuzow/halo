@@ -2,6 +2,12 @@ import { mountSuspended } from '@nuxt/test-utils/runtime';
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ErrorPage from './error.vue';
+import {
+  canonicalLinks,
+  languageLinks,
+  namedContents,
+  ogContents
+} from './testing/head';
 import { drawNotFoundShot } from '#layers/mockup/app/utils/drawNotFoundShot';
 import {
   paintMockup,
@@ -362,40 +368,53 @@ describe('error page', () => {
     [
       404,
       '/typo',
-      'Page not found',
+      'en_US',
+      'Page not found - Halo',
       "The page you're looking for doesn't exist."
     ],
     [
       404,
       '/es/typo',
-      'Página no encontrada',
+      'es_ES',
+      'Página no encontrada - Halo',
       'La página que buscas no existe.'
     ],
     [
       500,
       '/',
-      'Something went wrong',
+      'en_US',
+      'Something went wrong - Halo',
       'An unexpected error occurred. Please try again later.'
     ],
     [
       500,
       '/es',
-      'Algo salió mal',
+      'es_ES',
+      'Algo salió mal - Halo',
       'Ha ocurrido un error inesperado. Inténtalo de nuevo más tarde.'
     ]
   ])(
-    'sets the page title and description of a %i at %s',
-    async (status, route, title, description) => {
+    'names Halo on the share card of a %i at %s, without an address of its own',
+    async (status, route, locale, title, description) => {
       await mountErrorPage(status, route);
 
       await vi.waitFor(() => {
-        expect(document.title).toContain(title);
-        expect(
-          document
-            .querySelector('meta[name="description"]')
-            ?.getAttribute('content')
-        ).toBe(description);
+        expect(document.title).toBe(title);
+        expect(ogContents('og:title')).toEqual([title]);
+        expect(namedContents('twitter:title')).toEqual([title]);
+        expect(namedContents('description')).toEqual([description]);
+        expect(ogContents('og:description')).toEqual([description]);
+        expect(namedContents('twitter:description')).toEqual([description]);
+        expect(ogContents('og:image')).toEqual([
+          'https://halo.skuzow.com/images/website.png'
+        ]);
+        expect(ogContents('og:image:alt')).toEqual([title]);
+        expect(ogContents('og:site_name')).toEqual(['Halo']);
+        expect(ogContents('og:locale')).toEqual([locale]);
       });
+      expect(canonicalLinks()).toEqual([]);
+      expect(ogContents('og:url')).toEqual([]);
+      expect(languageLinks()).toEqual([]);
     }
   );
 
